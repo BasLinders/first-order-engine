@@ -233,13 +233,32 @@ class SequentialEngine:
         current_llr: float,
         upper_bound: float,
         lower_bound: float,
-        days_elapsed: int
+        days_elapsed: int,
+        observed_diff: Optional[float] = None,
     ) -> str:
         """
         Evaluates the current LLR against the stopping boundaries and generates
         a definitive, UI-agnostic status string.
+
+        The mSPRT statistic is two-sided (it depends on diff**2), so crossing
+        the upper boundary means the variant differs from control in either
+        direction. `observed_diff` (variant minus control, e.g. the row's
+        `observed_diff` column) sets the direction. Without it, the conclusion
+        reports significance but does not claim a winner.
         """
         if current_llr >= upper_bound:
+            if observed_diff is None:
+                return (
+                    f"Significant Difference: '{variant_name}' has crossed the upper "
+                    f"significance boundary after {days_elapsed} days. Check the direction "
+                    "of the observed difference before acting on it."
+                )
+            if observed_diff < 0:
+                return (
+                    f"Significant Loss: '{variant_name}' has crossed the upper significance "
+                    f"boundary after {days_elapsed} days, and it is performing worse than "
+                    "control. The test should be stopped and the variant not rolled out."
+                )
             return (
                 f"Winner Declared: '{variant_name}' has crossed the upper significance boundary "
                 f"after {days_elapsed} days. The test can be stopped early, and the variant can "
@@ -270,10 +289,22 @@ class SequentialEngine:
         visitors_col: str,
         max_visitors: Optional[int]
     ) -> np.ndarray:
-        """Assigns a status label to each row based on LLR position and visitor cap."""
+        """
+        Assigns a status label to each row based on LLR position, the sign of
+        the observed difference, and the visitor cap.
+
+        The mSPRT statistic is two-sided, so an upper-boundary crossing is a
+        'winner' only when the variant is ahead of control; a crossing with
+        the variant behind is 'significant_loss'. 'loser' stays the futility
+        (lower-boundary) label.
+        """
+        crossed = merged["llr"] >= upper
         base = np.where(
-            merged["llr"] >= upper, "winner",
-            np.where(merged["llr"] <= lower, "loser", "continue")
+            crossed & (merged["observed_diff"] > 0), "winner",
+            np.where(
+                crossed, "significant_loss",
+                np.where(merged["llr"] <= lower, "loser", "continue")
+            )
         )
         if max_visitors is not None:
             return np.where(
@@ -310,7 +341,10 @@ class SequentialEngine:
             llr          — Log-Likelihood Ratio at that data point
             upper_bound  — Success boundary (Bonferroni-corrected for num_variants)
             lower_bound  — Futility boundary
-            status       — 'winner' | 'loser' | 'continue' | 'cap_reached'
+            observed_diff — variant CR minus control CR (or minus baseline_cr
+                            for One-Sample); its sign gives the direction
+            status       — 'winner' | 'significant_loss' | 'loser' (futility)
+                           | 'continue' | 'cap_reached'
             power        — Estimated power (fixed-horizon approximation, optimistic)
             est_beta     — Estimated false negative risk (1 - power)
         """
@@ -362,6 +396,11 @@ class SequentialEngine:
                     n_ctrl=n_ctrl, x_ctrl=x_ctrl,
                     tau=tau
                 )
+                merged["observed_diff"] = np.where(
+                    (n_var > 0) & (n_ctrl > 0),
+                    x_var / np.maximum(n_var, 1) - x_ctrl / np.maximum(n_ctrl, 1),
+                    0.0,
+                )
 
                 # Per-row baseline: observed control CR at each date
                 p0_arr = np.where(
@@ -396,6 +435,9 @@ class SequentialEngine:
                 merged["llr"] = self.calculate_llr_vectorized(
                     n_var=n_var, x_var=x_var,
                     tau=tau, fixed_baseline_cr=baseline_cr
+                )
+                merged["observed_diff"] = np.where(
+                    n_var > 0, x_var / np.maximum(n_var, 1) - baseline_cr, 0.0
                 )
 
                 merged["power"] = self.calculate_instantaneous_power_vectorized(

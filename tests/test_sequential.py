@@ -1,0 +1,72 @@
+"""mSPRT status direction: the statistic is two-sided (diff**2), so an
+upper-boundary crossing must only be a 'winner' when the variant is ahead."""
+
+import pandas as pd
+import pytest
+
+from foe.sequential.operations import SequentialEngine, TestType
+
+
+def _trajectory(ctrl_cr: float, var_cr: float, days: int = 14, daily_n: int = 2000):
+    rows = []
+    for d in range(1, days + 1):
+        n = daily_n * d
+        rows.append(dict(measurement_date=d, variant_name="Control",
+                         visitors=n, conversions=int(n * ctrl_cr)))
+        rows.append(dict(measurement_date=d, variant_name="B",
+                         visitors=n, conversions=int(n * var_cr)))
+    return pd.DataFrame(rows)
+
+
+def _run(df, **kw):
+    return SequentialEngine().process_test_trajectory(
+        df, TestType.MULTI_SAMPLE, tau=0.005 ** 2, alpha=0.05, beta=0.2, **kw
+    )
+
+
+def test_better_variant_is_winner():
+    out = _run(_trajectory(0.04, 0.05))
+    last = out.iloc[-1]
+    assert last["llr"] >= last["upper_bound"]
+    assert last["observed_diff"] > 0
+    assert last["status"] == "winner"
+
+
+def test_worse_variant_is_significant_loss_not_winner():
+    out = _run(_trajectory(0.05, 0.04))
+    last = out.iloc[-1]
+    assert last["llr"] >= last["upper_bound"]
+    assert last["observed_diff"] < 0
+    assert last["status"] == "significant_loss"
+    assert "winner" not in set(out["status"])
+
+
+def test_worse_variant_keeps_significant_loss_at_cap():
+    out = _run(_trajectory(0.05, 0.04), max_visitors=1000)
+    assert out.iloc[-1]["status"] == "significant_loss"
+
+
+def test_one_sample_direction():
+    df = _trajectory(0.05, 0.04)
+    out = SequentialEngine().process_test_trajectory(
+        df, TestType.ONE_SAMPLE, tau=0.005 ** 2, alpha=0.05, beta=0.2,
+        baseline_cr=0.05,
+    )
+    last = out.iloc[-1]
+    assert last["llr"] >= last["upper_bound"]
+    assert last["status"] == "significant_loss"
+
+
+@pytest.mark.parametrize("diff, prefix", [
+    (0.01, "Winner Declared"),
+    (-0.01, "Significant Loss"),
+    (None, "Significant Difference"),
+])
+def test_conclusion_uses_direction(diff, prefix):
+    text = SequentialEngine.generate_sequential_conclusion(
+        "B", current_llr=5.0, upper_bound=3.0, lower_bound=-1.6,
+        days_elapsed=10, observed_diff=diff,
+    )
+    assert text.startswith(prefix)
+    if diff is None or diff < 0:
+        assert "confidently rolled out" not in text
