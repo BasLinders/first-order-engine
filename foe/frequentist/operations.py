@@ -274,9 +274,18 @@ class FrequentistEngine:
         The ratio φ = observed / expected scales standard errors in run_synthesis
         via ExperimentInput.reduction_factor (φ scales variance, so SE ∝ √φ).
 
-            φ < 1  -> rate more stable than binomial theory predicts; SE shrinks.
+            φ < 1  -> rate more stable than binomial theory predicts; reported,
+                      but the applied factor is floored at 1.0 (SE unchanged).
             φ ≈ 1  -> rate behaves as binomial; no meaningful adjustment.
             φ > 1  -> overdispersion (campaign bursts, seasonality); SE inflates.
+
+        The floor makes φ a one-way safety net. Binomial variance is the floor
+        for independent visitors, so a daily rate that looks steadier than that
+        points to the data (deduplicated or bot traffic, smoothed exports, a
+        short window), not to a more precise experiment. Shrinking the SE on
+        that basis would be anti-conservative. Also, in a concurrent A/B test
+        day-to-day swings shared by both arms largely cancel out of the
+        difference, so an inflating φ already errs on the wide side.
 
         Both variances are visitor-weighted so low-traffic days don't distort the
         estimate. Two refinements over a naive ratio (parity with the corrected
@@ -297,9 +306,11 @@ class FrequentistEngine:
            baseline is the per-weekday rate rather than a single global mean, so
            recurring weekly seasonality is not mistaken for overdispersion.
 
-        Returns a dict: reduction_factor (clipped φ), phi (raw), regime
-        ('stable'|'neutral'|'noisy'|'high_noise'), n_periods, n_effective,
-        dow_controlled, clipped.
+        Returns a dict: reduction_factor (φ clipped to [1.0, phi_upper]), phi
+        (raw), regime ('stable'|'neutral'|'noisy'|'high_noise', from raw φ),
+        n_periods, n_effective, dow_controlled, clipped (raw φ outside the
+        plausible range [0.10, phi_upper], a data-quality flag), floored (raw
+        φ below 1.0, so the floor was applied).
         """
         n_periods = len(df)
         if n_periods < min_periods:
@@ -356,11 +367,13 @@ class FrequentistEngine:
                 "n_effective": n_effective,
                 "dow_controlled": dow_controlled,
                 "clipped": False,
+                "floored": False,
             }
 
         phi = observed_var / expected_binomial_var
-        reduction_factor = float(np.clip(phi, 0.10, phi_upper))
+        reduction_factor = float(np.clip(phi, 1.0, phi_upper))
         clipped = bool(phi > phi_upper or phi < 0.10)
+        floored = bool(phi < 1.0)
 
         if phi < 0.80:
             regime = "stable"
@@ -379,6 +392,7 @@ class FrequentistEngine:
             "n_effective": n_effective,
             "dow_controlled": dow_controlled,
             "clipped": clipped,
+            "floored": floored,
         }
 
     # ------------------------------------------------------------------ #

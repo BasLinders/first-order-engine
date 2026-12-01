@@ -236,8 +236,10 @@ def test_aggregate_variance_clean_near_one():
         "n_effective",
         "dow_controlled",
         "clipped",
+        "floored",
     }
     assert expected_keys.issubset(out)
+    assert out["reduction_factor"] >= 1.0
 
 
 def test_aggregate_variance_dow_controlled_flag():
@@ -270,6 +272,45 @@ def test_aggregate_variance_upper_clip_and_flag():
     assert out["clipped"] is True
     assert out["reduction_factor"] == 5.0
     assert out["regime"] == "high_noise"
+
+
+def _underdispersed_daily(noise_sd, days=28, p=0.04, seed=0):
+    """Daily counts steadier than binomial: expected count plus small noise."""
+    rng = np.random.default_rng(seed)
+    v = rng.integers(800, 1300, days)
+    c = np.clip(np.round(v * p + rng.normal(0, noise_sd, days)), 0, v).astype(int)
+    return pd.DataFrame({"visitors": v, "conversions": c})
+
+
+def test_aggregate_variance_underdispersion_floored_at_one():
+    """phi < 1 is reported raw but never shrinks the SE: applied factor is 1."""
+    out = Engine.calculate_aggregate_variance_factor(_underdispersed_daily(4.0))
+    assert 0.10 < out["phi"] < 1.0
+    assert out["reduction_factor"] == 1.0
+    assert out["floored"] is True
+    assert out["clipped"] is False
+
+
+def test_aggregate_variance_implausibly_low_phi_flagged():
+    """phi below 0.10 is floored and also flagged as a data-quality issue."""
+    out = Engine.calculate_aggregate_variance_factor(_underdispersed_daily(0.0))
+    assert out["phi"] < 0.10
+    assert out["reduction_factor"] == 1.0
+    assert out["regime"] == "stable"
+    assert out["floored"] is True
+    assert out["clipped"] is True
+
+
+def test_aggregate_variance_overdispersion_not_floored():
+    """phi above 1 is applied as-is and not flagged as floored."""
+    df = _clean_daily()
+    rng = np.random.default_rng(7)
+    p = 0.04 * np.exp(rng.normal(0, 0.3, len(df)))
+    df = df.assign(conversions=rng.binomial(df["visitors"].to_numpy(), p))
+    out = Engine.calculate_aggregate_variance_factor(df)
+    assert 1.0 < out["phi"] < 5.0
+    assert out["reduction_factor"] == pytest.approx(out["phi"])
+    assert out["floored"] is False
 
 
 def test_aggregate_variance_min_periods_raises():
@@ -309,6 +350,7 @@ def test_aggregate_variance_zero_binomial_var_returns_neutral():
     assert out["phi"] == 1.0
     assert out["regime"] == "neutral"
     assert out["clipped"] is False
+    assert out["floored"] is False
 
 
 # --------------------------------------------------------------------- #
