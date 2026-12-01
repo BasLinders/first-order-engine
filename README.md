@@ -75,7 +75,7 @@ first-order-engine/
 │   ├── srm/
 │   │   └── operations.py        # SRMEngine (chi-squared traffic checks)
 │   ├── interaction/
-│   │   └── operations.py        # InteractionEngine (binomial GLM interaction modelling)
+│   │   └── operations.py        # InteractionEngine (factorial binomial GLM + pairwise interaction screen)
 │   ├── behavioral/
 │   │   └── operations.py        # BehavioralEngine (funnel & segment analysis)
 │   ├── continuous/
@@ -200,6 +200,10 @@ Sample Ratio Mismatch (SRM) is the "silent killer" of experiments. The engine mo
 
 ### 4. Interaction & Interference Analysis
 FOE identifies how Test 1 affects Test $N$. It quantifies interaction effects in overlapping segments, ensuring that hidden correlations don't lead to false conclusions in complex testing environments.
+
+Two methods:
+- `run_interaction_analysis`: full-factorial logistic regression for a deep dive into up to `MAX_TESTS` (4) tests, including higher-order terms.
+- `screen_pairwise_interactions`: the screen large experimentation platforms run over overlapping tests. For every pair of tests it computes the closed-form interaction from the pair's table (summed over the other tests), with a joint Wald test per pair and Benjamini-Hochberg FDR control across all terms. It has no limit on the number of tests. With two tests it gives the same result as the factorial model.
 
 ### 5. Automated Decision Trees
 Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — dynamically switching between **ANOVA**, **Welch's**, and **Non-Parametric** (Mann-Whitney / Kruskal-Wallis) models.
