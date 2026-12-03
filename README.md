@@ -56,7 +56,16 @@ first-order-engine/
 ├── foe/                         # The importable package
 │   ├── __init__.py
 │   ├── core/
-│   │   ├── models.py            # Pydantic input/output models (ExperimentInput, etc.)
+│   │   ├── models/              # Pydantic input/output models; import from foe.core.models
+│   │   │   ├── common.py        # AlternativeHypothesis, ExperimentInput, BusinessCaseInput
+│   │   │   ├── frequentist.py   # Frequentist, Boschloo and decision-risk results
+│   │   │   ├── bayesian.py      # BayesianResult
+│   │   │   ├── continuous.py    # Continuous metric config and results
+│   │   │   ├── sequential.py    # Sequential config and data points
+│   │   │   ├── forecasting.py   # Forecasting config and results
+│   │   │   ├── extraction.py    # BigQuery/GA4 connection, filters, KPIs, experiment extraction params
+│   │   │   ├── event_log.py     # Event log (process mining) extraction params
+│   │   │   └── timeseries.py    # Time-series extraction params
 │   │   ├── validators.py        # Cross-field validation logic
 │   │   └── priors.py            # Informed Beta prior construction
 │   ├── frequentist/
@@ -182,8 +191,8 @@ daily_df = engine.extract_timeseries(params)  # -> straight into ForecastingEngi
 assuming any particular web framework — a caller (Streamlit, Flask, a CLI)
 decides how the auth URL is served and how the resulting `Credentials` are
 persisted between requests; DataEngine only knows about Google's OAuth/BigQuery
-APIs. See `foe/data/engine.py` and `foe/core/models.py`'s "Data extraction"
-section for the full surface.
+APIs. See `foe/data/engine.py` and `foe/core/models/extraction.py`,
+`event_log.py` and `timeseries.py` for the full surface.
 
 ---
 
