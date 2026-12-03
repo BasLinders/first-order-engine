@@ -1,7 +1,7 @@
 from enum import Enum
 from datetime import date
-from typing import List, Optional, Tuple, Dict, Any, Union
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import Annotated, List, Optional, Tuple, Dict, Any, Union
+from pydantic import AfterValidator, BaseModel, Field, ConfigDict, model_validator
 
 from foe.core.validators import validate_experiment_data
 
@@ -810,6 +810,130 @@ class UserFilterType(str, Enum):
     EVENT = "event"
 
 
+class DeviceFilter(str, Enum):
+    """
+    Restricts an extraction to one GA4 device.category. ALL (the default)
+    applies no filter. Event-level builders (baseline, time series, event
+    log) keep only events from that device; experiment builders keep only
+    users whose first experiment exposure happened on it (continuous keeps
+    its long-standing primary-device rule -- see ContinuousExtractionParams).
+    """
+
+    ALL = "all"
+    DESKTOP = "desktop"
+    MOBILE = "mobile"
+
+
+_DEVICE_FILTER_DESCRIPTION = (
+    "Restrict to one device category ('desktop' or 'mobile'). 'all' (default) applies no filter."
+)
+_COUNTRY_FILTER_DESCRIPTION = (
+    "Restrict to one country, matched case-insensitively against GA4's geo.country -- an "
+    "English country name such as 'Netherlands' or 'United States', not an ISO code. "
+    "'all' (default) applies no filter."
+)
+_EVENT_SEGMENT_NOTE = " Applied per event: only events matching the filter are counted."
+_EXPOSURE_SEGMENT_NOTE = (
+    " Applied per user, on the user's first experiment exposure -- a pre-treatment attribute, "
+    "so a user exposed on one device/country who converts on another keeps that conversion."
+)
+
+
+class KpiEvent(BaseModel):
+    """
+    Maps a GA4 event -- optionally narrowed by one event_params condition --
+    to a named KPI: the number of users who fired it. The mapping step that
+    lets any site (ecommerce, SaaS, lead-gen) define its own KPIs instead of
+    the builders' built-in ecommerce ones. Examples:
+
+      KpiEvent(name="signups", event_name="sign_up")
+      KpiEvent(name="trial_starts", event_name="begin_trial")
+      KpiEvent(name="pricing_views", event_name="page_view",
+               param_key="page_location", param_value="/pricing")
+
+    Each KPI comes out as a column named kpi_<name> (the prefix keeps it
+    clear of every built-in column); the baseline's aggregate shape adds
+    total_/mobile_/desktop_ in front, like its other columns. In experiment
+    exports it respects post_exposure_filter like the built-in KPIs do.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str = Field(
+        ...,
+        pattern=r"^[A-Za-z][A-Za-z0-9_]{0,59}$",
+        description="KPI name (letters, digits, underscore); the output column is kpi_<name>.",
+    )
+    event_name: str = Field(..., min_length=1, description="GA4 event_name that counts toward this KPI.")
+    param_key: Optional[str] = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_]+$",
+        description="Optional event_params key to narrow the event by (e.g. 'page_location').",
+    )
+    param_value: Optional[str] = Field(
+        default=None,
+        min_length=1,
+        description="Value param_key's string_value must match -- required together with param_key.",
+    )
+    param_match: MatchStrategy = Field(
+        default=MatchStrategy.LIKE,
+        description="'like' (default): param_value is a substring. 'exact': whole-value match.",
+    )
+
+    @model_validator(mode="after")
+    def check_param_key_and_value_together(self) -> "KpiEvent":
+        if (self.param_key is None) != (self.param_value is None):
+            raise ValueError("param_key and param_value must be given together (or neither).")
+        return self
+
+    @property
+    def column(self) -> str:
+        return f"kpi_{self.name}"
+
+
+def _check_unique_kpi_names(kpis: List[KpiEvent]) -> List[KpiEvent]:
+    # BigQuery column names are case-insensitive, so 'Signups' and 'signups' collide.
+    seen = set()
+    for k in kpis:
+        key = k.name.lower()
+        if key in seen:
+            raise ValueError(f"custom_kpis has two KPIs named '{k.name}' (names are case-insensitive).")
+        seen.add(key)
+    return kpis
+
+
+CustomKpis = Annotated[List[KpiEvent], AfterValidator(_check_unique_kpi_names)]
+
+
+class RevenueSource(str, Enum):
+    """
+    Where revenue/transactions are read from on the revenue event.
+    ECOMMERCE (default): GA4's ecommerce block -- ecommerce.purchase_revenue,
+    ecommerce.transaction_id, ecommerce.total_item_quantity -- populated by a
+    standard GA4 ecommerce implementation. EVENT_PARAM: a numeric
+    event_params value (revenue_param, GA4's convention is 'value'), for
+    sites that send revenue without the ecommerce block (common for SaaS
+    and lead-gen); each revenue event then counts as one transaction and
+    item quantity is unavailable (NULL).
+    """
+
+    ECOMMERCE = "ecommerce"
+    EVENT_PARAM = "event_param"
+
+
+_CUSTOM_KPIS_DESCRIPTION = (
+    "Extra KPIs mapped from events -- see KpiEvent. Each adds a kpi_<name> column."
+)
+_REVENUE_EVENT_DESCRIPTION = (
+    "Event that carries transactions and revenue (default 'purchase'). E.g. 'subscribe' for a SaaS "
+    "site that only sends revenue on subscription start."
+)
+_REVENUE_SOURCE_DESCRIPTION = "Where revenue is read from on revenue_event -- see RevenueSource."
+_REVENUE_PARAM_DESCRIPTION = (
+    "event_params key holding revenue when revenue_source='event_param' (GA4 convention: 'value')."
+)
+
+
 class VariantPair(BaseModel):
     """Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string."""
 
@@ -859,8 +983,22 @@ class BaselineExtractionParams(BaseModel):
     # Adds add-to-cart conversion counts alongside purchase-based ones.
     # Binomial only -- revenue mode has no "conversion" concept to extend.
     kpi_add_to_cart: bool = False
+    conversion_event: str = Field(
+        default="purchase",
+        min_length=1,
+        description="Event counted as a conversion in binomial output (e.g. 'sign_up' for a SaaS site).",
+    )
+    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    # Binomial only, like kpi_add_to_cart.
+    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_per_user_is_revenue_only(self) -> "BaselineExtractionParams":
@@ -896,24 +1034,30 @@ class BinomialExtractionParams(BaseModel):
     kpi_transactions: bool = True
     kpi_add_to_cart: bool = True
     kpi_aov: bool = True
-    kpi_ideal: bool = False
+    kpi_ideal: bool = False  # legacy one-off; prefer custom_kpis
     kpi_device_split: bool = True
-    # KPI toggles -- cost-warning group (adds a page_view scan)
+    # KPI toggles -- cost-warning group (adds a page_view scan). Built-in
+    # KpiEvent mappings for a Magento-style shop: login = a page_view of
+    # '/customer/account/login', create account = '/customer/account/register',
+    # iDEAL = add_payment_info with payment_type 'iDEAL'. They keep their
+    # historical output columns; for anything else, use custom_kpis.
     kpi_login: bool = False
     kpi_create_account: bool = False
+    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
 
 class ContinuousQueryMode(str, Enum):
     ALL_USERS = "all_users"
     REVENUE_ONLY = "revenue_only"
-
-
-class DeviceFilter(str, Enum):
-    ALL = "all"
-    DESKTOP = "desktop"
-    MOBILE = "mobile"
 
 
 class ContinuousExtractionParams(BaseModel):
@@ -927,11 +1071,23 @@ class ContinuousExtractionParams(BaseModel):
     match_strategy: MatchStrategy
     # Exactly one -- see BinomialExtractionParams.experiments for why.
     experiments: List[ExperimentDefinition] = Field(..., min_length=1, max_length=1)
-    device_filter: DeviceFilter = DeviceFilter.ALL
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL,
+        description=(
+            _DEVICE_FILTER_DESCRIPTION
+            + " Applied per user on their primary device (whichever of desktop/mobile they fired "
+            "more events on across the date range) -- unlike the other experiment exports, "
+            "which use the device of the first exposure."
+        ),
+    )
     query_mode: ContinuousQueryMode = ContinuousQueryMode.ALL_USERS
     post_exposure_filter: bool = True
+    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
 
 class SequentialExtractionParams(BaseModel):
@@ -961,10 +1117,34 @@ class SequentialExtractionParams(BaseModel):
     kpi_transactions: bool = True
     kpi_add_to_cart: bool = True
     kpi_aov: bool = True
-    kpi_ideal: bool = False
+    kpi_ideal: bool = False  # legacy one-off; prefer custom_kpis
     kpi_device_split: bool = True
     kpi_login: bool = False
     kpi_create_account: bool = False
+    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    # With use_persistence, each KPI is a column in the cumulative table:
+    # changing the KPI set needs reset_cumulative_data or a new cumulative_table.
+    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL,
+        description=(
+            _DEVICE_FILTER_DESCRIPTION
+            + _EXPOSURE_SEGMENT_NOTE
+            + " With use_persistence, changing a filter between runs mixes segments in the "
+            "cumulative table -- set reset_cumulative_data when you change it."
+        ),
+    )
+    country_filter: str = Field(
+        default="all",
+        description=(
+            _COUNTRY_FILTER_DESCRIPTION
+            + _EXPOSURE_SEGMENT_NOTE
+            + " With use_persistence, changing a filter between runs mixes segments in the "
+            "cumulative table -- set reset_cumulative_data when you change it."
+        ),
+    )
 
 
 class InteractionExtractionParams(BaseModel):
@@ -983,8 +1163,33 @@ class InteractionExtractionParams(BaseModel):
         min_length=2,
         description="Two or more experiments; each experiment's variants must be labeled 'A' and 'B'.",
     )
+    match_strategy: MatchStrategy = Field(
+        default=MatchStrategy.EXACT,
+        description=(
+            "'exact' (default): a variant string must equal the GA4 value. 'like': it only has to "
+            "appear in it, and exposures are scoped by each experiment's prefix -- the same "
+            "semantics as BinomialExtractionParams.match_strategy."
+        ),
+    )
+    post_exposure_filter: bool = Field(
+        default=False,
+        description=(
+            "Count KPI events (transactions, add-to-cart, custom_kpis) only at or after the user's "
+            "first exposure to any of the experiments. Off by default here -- unlike the other "
+            "experiment exports -- so existing interaction outputs don't change; turning it on is "
+            "the more accurate choice."
+        ),
+    )
     kpi_transactions: bool = True
     kpi_add_to_cart: bool = True
+    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_each_experiment_has_a_and_b_variants(self) -> "InteractionExtractionParams":
@@ -1127,6 +1332,10 @@ class EventLogExtractionParams(BaseModel):
     )
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_case_id_source(self) -> "EventLogExtractionParams":
@@ -1189,6 +1398,14 @@ class TimeSeriesExtractionParams(BaseModel):
         default=None,
         description="Required when metrics includes EVENT_COUNT -- the event to count."
     )
+    revenue_event: str = Field(
+        default="purchase",
+        min_length=1,
+        description="Event the 'revenue' and 'transactions' metrics read from (default 'purchase').",
+    )
+    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     segment_col: Optional[str] = Field(
         default=None,
         description=(
@@ -1198,6 +1415,10 @@ class TimeSeriesExtractionParams(BaseModel):
     )
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_event_count_has_event_name(self) -> "TimeSeriesExtractionParams":

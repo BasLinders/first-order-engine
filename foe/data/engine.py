@@ -466,8 +466,30 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
     def extract_continuous(self, params: ContinuousExtractionParams, limit: int = 0) -> pd.DataFrame:
         return self.run(_experiments_sql.build_continuous(params, limit=limit))
 
-    def extract_interaction(self, params: InteractionExtractionParams, limit: int = 0) -> pd.DataFrame:
-        return self.run(_experiments_sql.build_interaction(params, limit=limit))
+    def extract_interaction(
+        self, params: InteractionExtractionParams, limit: int = 0, use_shared_scan: bool = False
+    ) -> pd.DataFrame:
+        """
+        Interaction export. use_shared_scan reads events_* once and builds
+        every CTE from that scan, instead of scanning once per CTE (exposures,
+        transactions, add-to-cart, each custom KPI). Same output either way;
+        dry_run both SQL variants to see which bills less for a given dataset.
+        """
+        if not use_shared_scan:
+            return self.run(_experiments_sql.build_interaction(params, limit=limit))
+        shared_select = _experiments_sql.build_shared_scan_select(
+            params.connection.project,
+            params.connection.dataset,
+            params.date_range.start_date.isoformat(),
+            params.date_range.end_date.isoformat(),
+            params.param_key,
+            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(params, None),
+            event_param_keys=tuple(_experiments_sql.experiment_shared_scan_param_keys(params, None)),
+            revenue_source=params.revenue_source,
+            revenue_param=params.revenue_param,
+        )
+        cte_chain = _experiments_sql.build_interaction_from_shared_scan(params)
+        return self.run(_experiments_sql.build_experiment_single_output_sql(shared_select, cte_chain, limit=limit))
 
     def extract_sequential(self, params: SequentialExtractionParams) -> pd.DataFrame:
         """
@@ -499,24 +521,28 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
                 binomial.connection != continuous.connection
                 or binomial.date_range != continuous.date_range
                 or binomial.param_key != continuous.param_key
+                or binomial.revenue_source != continuous.revenue_source
+                or binomial.revenue_param != continuous.revenue_param
             ):
                 raise ValueError(
-                    "binomial and continuous must share the same connection, date_range, and "
-                    "param_key to be extracted from a single shared scan (the scan is built "
-                    "from whichever one is passed as `binomial` -- a mismatched `continuous` "
-                    "would otherwise be silently queried against the wrong project/dataset)."
+                    "binomial and continuous must share the same connection, date_range, "
+                    "param_key, revenue_source and revenue_param to be extracted from a "
+                    "single shared scan (the scan is built from whichever one is passed as "
+                    "`binomial` -- a mismatched `continuous` would otherwise be silently "
+                    "queried against the wrong project/dataset or revenue definition)."
                 )
 
         anchor = binomial or continuous
-        need_page_location, need_payment_type = _experiments_sql.experiment_shared_scan_flags(binomial, continuous)
         shared_select = _experiments_sql.build_shared_scan_select(
             anchor.connection.project,
             anchor.connection.dataset,
             anchor.date_range.start_date.isoformat(),
             anchor.date_range.end_date.isoformat(),
             anchor.param_key,
-            need_page_location=need_page_location,
-            need_payment_type=need_payment_type,
+            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(binomial, continuous),
+            event_param_keys=tuple(_experiments_sql.experiment_shared_scan_param_keys(binomial, continuous)),
+            revenue_source=anchor.revenue_source,
+            revenue_param=anchor.revenue_param,
         )
 
         if binomial is not None and continuous is not None:
