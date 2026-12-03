@@ -4,7 +4,9 @@ Context for a fresh Claude Code session. Repo: `BasLinders/first-order-engine` (
 
 ## Goal
 
-Several files have grown too large. Split them into packages of focused modules **without changing behavior or the public API**. Pure moves only: the test suite and `r_validation/` must pass unchanged — that is the proof.
+Several files have grown too large. Split them into packages of focused modules **without changing behavior**, and in the same pass give every FOE subpackage a clean, package-level public API. Import paths change (no shims, no deprecation period); behavior does not. The test suite and `r_validation/` must pass with only import-line edits — that is the proof.
+
+Breaking import paths is acceptable because hexkit pins FOE to an exact commit SHA: nothing here reaches hexkit until its pin is bumped, and hexkit's imports are migrated in that same change (see "Hexkit migration").
 
 ## Targets (line counts as of 2026-12-03)
 
@@ -16,27 +18,32 @@ Several files have grown too large. Split them into packages of focused modules 
 | `foe/frequentist/operations.py` | 1000 | `conclusions.py`, `adjustment.py` (apply_cuped, run_lin_adjustment, calculate_aggregate_variance_factor), `power.py` (_alternative_rate, analytical + bootstrap power), `monetary.py`, engine module (run_ztest, run_synthesis, apply_sidak, thin risk wrappers). Existing `risk.py`, `confidence.py`, `boschloo.py` stay as-is. |
 | `foe/pretest/operations.py` | 799 | `_math.py` (private helpers), `mde.py`, `sample_size.py`, `power.py`, `conclusions.py`. Existing `pretest/forecasting.py` stays. Optional / lowest priority. |
 
-Leave alone: bayesian, sequential, forecasting, viz, behavioral, interaction, srm, `data/engine.py` (all < ~650 lines and cohesive).
+Not split: bayesian, sequential, forecasting, viz, behavioral, interaction, srm, `data/engine.py` (all < ~650 lines and cohesive). They do get the naming/API treatment below (`operations.py` → `engine.py`, package `__init__` exports).
 
 Each file already has `# ---- #` section headers marking these seams.
 
 ## Approach (decided)
 
-1. **Facade class stays.** The engine class keeps every method name; bodies move to module-level functions, e.g. `tukey_hsd = staticmethod(_posthoc.tukey_hsd)`. Most methods are already `@staticmethod` (17 in continuous, 12 in frequentist).
-2. **Package-level imports become canonical**: each `__init__.py` re-exports the public names (`from foe.continuous import ContinuousMetricEngine`). This decouples hexkit from file layout.
-3. **`operations.py` stays as a re-export shim** (emitting `DeprecationWarning`) for one release, then is removed. For `core/models` and `data/sql/experiments`, the package `__init__` itself preserves the old import path, so no shim and no warning are needed.
-4. **One PR per target**, in this order: `core/models` → `data/sql/experiments` → `continuous` → `frequentist` → `pretest`. Inside each PR, keep the move as its own commit so `git blame -C` keeps history.
-5. Release as **1.2.0** with shims; remove shims in the following release after hexkit migrates.
+Revised 2026-12-03: the "cleanest" option. No shims, no aliases, no deprecation release.
+
+1. **Facade class stays.** The engine class keeps every public method name; bodies move to module-level functions, e.g. `tukey_hsd = staticmethod(_posthoc.tukey_hsd)`. Most methods are already `@staticmethod` (17 in continuous, 12 in frequentist).
+2. **The package is the public API.** Every analysis subpackage's `__init__.py` re-exports its public names and declares `__all__`: `from foe.continuous import ContinuousMetricEngine, NegBinFitResult`, `from foe.frequentist import FrequentistEngine, apply_sidak`, `from foe.pretest import PretestEngine, TrafficForecastingEngine`, etc. Module files inside a package are implementation details; consumers (hexkit, README examples, `r_validation/`) import from the package only. Submodules that are deliberately public as modules stay importable as such (`from foe.frequentist import risk`, `from foe.data.sql import experiments`).
+3. **No `operations.py` anywhere.** Split packages get focused modules plus `engine.py` for the class; unsplit packages rename `operations.py` → `engine.py` (matching `foe/data/engine.py`). No shim files are left behind.
+4. **`core/models` and `data/sql/experiments` keep their paths.** They become packages whose `__init__` re-exports everything, so `from foe.core.models import ...` and `from foe.data.sql import experiments` are unchanged — those paths are already the clean public API.
+5. **Private names are not API.** `PretestEngine._relative_mde` becomes public `relative_mde`, no alias. Hexkit switches to the public name.
+6. **Contract test.** Add `tests/test_public_api.py`: for each package, assert `__all__` and that every name hexkit uses (list below, at its *new* path) imports and has the expected methods. This is what prevents the next accidental break.
+7. **One PR per target**, in this order: `core/models` → `data/sql/experiments` → `continuous` → `frequentist` → `pretest` → rename `operations.py` → `engine.py` + `__init__` exports for the unsplit packages. Inside each PR, keep the pure move as its own commit (separate from import fix-ups) so `git blame -C` keeps history.
+8. **Release as 2.0.0** (breaking import paths; FOE is at 1.1.0). Hexkit bumps its pin and migrates imports in one PR.
 
 ## Hexkit's FOE surface (verified 2026-12-03, hexkit default branch)
 
-Everything below must keep working via the old import paths.
+This is what hexkit uses today, at today's paths. Every name must stay available after the split, at the new paths in "Hexkit migration". Method names and behavior must not change.
 
 - **Pin:** hexkit `requirements.txt` has `foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@0032739a4c62ddc0172b5c4d0c24b8dde7b0e611. That is the most recent commit.
 - `foe.continuous.operations.ContinuousMetricEngine`: `detect_outliers`, `winsorize_series`, `fit_gamma`, `fit_negbin` (hexkit reads `NegBinFitResult.params[0]`), `is_count_kpi`, `run_comparison_suite`, `run_business_case`, `generate_monetary_conclusion`.
 - `foe.frequentist.operations`: `FrequentistEngine`, `apply_sidak`; methods `run_synthesis`, `calculate_aggregate_variance_factor`, `estimate_monetary_impact_per_variant`, `generate_monetary_conclusion`.
 - `foe.frequentist.risk` imported as a module (`foe_risk`): `assess_risk`, `resolve_prior`, `fpr_at_p_value`, `false_positive_risk`, `false_negative_discovery_rate`, `PRIOR_PRESETS`, `DEFAULT_PRIOR`, `DEFAULT_SENSITIVITY_MODE`. Not being split.
-- `foe.pretest.operations.PretestEngine`: `calculate_mde_table`, `calculate_mde_table_continuous`, `calculate_fixed_sample_size`, `calculate_fixed_sample_size_continuous`, `calculate_power_binomial`, `calculate_power_continuous`, `compound_per_visitor_moments`, `get_z_alpha`, `calculate_mde_from_forecast`, and the **private `_relative_mde`** — keep it on the class; ideally add public `relative_mde` and keep `_relative_mde` as an alias until hexkit switches.
+- `foe.pretest.operations.PretestEngine`: `calculate_mde_table`, `calculate_mde_table_continuous`, `calculate_fixed_sample_size`, `calculate_fixed_sample_size_continuous`, `calculate_power_binomial`, `calculate_power_continuous`, `compound_per_visitor_moments`, `get_z_alpha`, `calculate_mde_from_forecast`, and the **private `_relative_mde`**. It becomes public `relative_mde` (no alias); hexkit switches when it migrates.
 - `foe.pretest.forecasting.TrafficForecastingEngine`.
 - `foe.data.sql.experiments` imported as a module (`_foe_experiments`): `build_baseline`, `build_binomial`, `build_continuous`, `build_sequential`, `build_interaction`, `build_shared_scan_select`, `build_binomial_from_shared_scan`, `build_continuous_from_shared_scan`, `build_autodetect_variants_query`, `build_autodetect_event_names_query`, `build_autodetect_kpi_query`. The new package `__init__` must re-export all of these.
 - `foe.data.DataEngine`.
@@ -46,6 +53,31 @@ Everything below must keep working via the old import paths.
 
 To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]*" --include=*.py .` in a hexkit clone.
 
+## Hexkit migration (one hexkit PR, after FOE 2.0.0)
+
+Bump the pin to the 2.0.0 commit and rewrite imports:
+
+| Old | New |
+|---|---|
+| `from foe.continuous.operations import ContinuousMetricEngine` | `from foe.continuous import ContinuousMetricEngine` |
+| `from foe.frequentist.operations import FrequentistEngine, apply_sidak` | `from foe.frequentist import FrequentistEngine, apply_sidak` |
+| `from foe.frequentist.boschloo import BoschlooEngine` | `from foe.frequentist import BoschlooEngine` |
+| `from foe.frequentist.confidence import compute_non_inferiority` | `from foe.frequentist import compute_non_inferiority` |
+| `from foe.frequentist import risk as foe_risk` | unchanged |
+| `from foe.pretest.operations import PretestEngine` | `from foe.pretest import PretestEngine` |
+| `from foe.pretest.forecasting import TrafficForecastingEngine` | `from foe.pretest import TrafficForecastingEngine` |
+| `PretestEngine._relative_mde(...)` | `PretestEngine.relative_mde(...)` |
+| `from foe.bayesian.operations import ...` | `from foe.bayesian import ...` |
+| `from foe.sequential.operations import SequentialEngine, TestType` | `from foe.sequential import SequentialEngine, TestType` |
+| `from foe.srm.operations import SRMEngine` | `from foe.srm import SRMEngine` |
+| `from foe.interaction.operations import InteractionEngine` | `from foe.interaction import InteractionEngine` |
+| `from foe.behavioral.operations import BehavioralEngine` | `from foe.behavioral import BehavioralEngine` |
+| `from foe.core.models import ...` | unchanged |
+| `from foe.data.sql import experiments` | unchanged |
+| `from foe.data import DataEngine` | unchanged |
+
+Smoke test: install the new pin and import every hexkit page/utility module.
+
 ## Gotchas
 
 - **`tests/test_dependency_boundary.py`**: `ALLOWED_ELSEWHERE` is keyed by file path (e.g. `"continuous/operations.py": {"scipy.stats"}`) and fails on stale entries. When scipy.stats imports move into new files, update the keys in the same PR.
@@ -53,8 +85,9 @@ To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]
 - **Opportunity (optional, aligns with `docs/dependency-reduction.md`)**: welch_anova, eta_squared, tukey_hsd, games_howell, dunn_test are pure statistics and arguably belong in `foe/stats/oneway.py`. Doing this during the continuous split shrinks dependency-reduction steps 6 and 8. If done, it is no longer a pure move — keep it in a separate commit.
 - **Possible duplication**: `estimate_monetary_impact_per_variant` / `generate_monetary_conclusion` exist in both continuous and frequentist. Check whether a shared helper makes sense — later, not during the move.
 - `build_binomial` (~330 lines) and `build_binomial_from_shared_scan` (~280) are huge single functions; splitting the file doesn't fix that. Out of scope.
-- Update the **README repository-structure tree** in each PR.
-- Check `r_validation/*.ipynb` and `tests/` imports still resolve (they will if re-exports are complete).
+- Update the **README repository-structure tree and usage examples** (`from foe.frequentist.operations import ...`) in each PR.
+- `tests/` and `r_validation/*.ipynb` import from `operations` paths; rewrite those imports to the package-level paths in the same PR. Only import lines may change in tests. `grep -rn "\.operations" tests r_validation foe README.md` must be empty at the end.
+- Internal FOE imports between packages (e.g. one engine importing another) also move to package-level paths; watch for circular imports when an `__init__` imports its `engine.py`.
 - `pyproject.toml` coverage `omit` uses per-package globs (`foe/pretest/*` etc.) — still correct after the split.
 - `foe/*/__init__.py` files are currently empty (except `foe.data`, `foe.data.sql`, `foe.stats`).
 
@@ -65,9 +98,9 @@ To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]
 ## Verification per PR
 
 ```bash
-pytest -q                       # must pass with zero test edits (except ALLOWED_ELSEWHERE keys)
+pytest -q                       # must pass; only import lines and ALLOWED_ELSEWHERE keys may change in tests
 flake8 foe
-python -c "from foe.continuous.operations import ContinuousMetricEngine as E; print(E.fit_negbin, E.tukey_hsd)"
+python -c "from foe.continuous import ContinuousMetricEngine as E; print(E.fit_negbin, E.tukey_hsd)"
 # hexkit smoke test: in a hexkit clone, install this branch and import every page module
 pip install -e /path/to/first-order-engine && python -c "import ast,sys; ..."  # or run the Streamlit pages' imports
 ```
