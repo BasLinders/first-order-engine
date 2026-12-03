@@ -1,0 +1,81 @@
+"""Models shared across engines: hypothesis direction, experiment and business-case inputs."""
+
+from enum import Enum
+from typing import Dict, List, Optional
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+
+from foe.core.validators import validate_experiment_data
+
+
+class AlternativeHypothesis(str, Enum):
+    """Matches the 'tail' logic; string-based for clean JSON serialization."""
+
+    TWO_SIDED = "two-sided"
+    GREATER = "greater"
+    LESS = "less"
+
+
+class BusinessCaseInput(BaseModel):
+    """Inputs for Bayesian risk and business case assessment."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # Dict safely maps variant labels to their AOVs over an API boundary.
+    aovs: Dict[str, float] = Field(
+        ..., description="Mapping of variant labels to Average Order Value"
+    )
+    runtime_days: int = Field(..., gt=0)
+    projection_period: int = Field(
+        default=183, gt=0, description="Projection period in days (default: 6 months)"
+    )
+    alpha_prior: float = Field(
+        default=1.0, gt=0.0,
+        description=(
+            "Beta prior alpha for every arm's conversion rate in "
+            "run_monetary_projection, used when no beta_prior argument is passed."
+        ),
+    )
+    beta_prior: float = Field(
+        default=1.0, gt=0.0,
+        description=(
+            "Beta prior beta for every arm's conversion rate in "
+            "run_monetary_projection, used when no beta_prior argument is passed."
+        ),
+    )
+
+
+class ExperimentInput(BaseModel):
+    """The raw data and settings for the Axiom Synthesis Engine."""
+
+    model_config = ConfigDict(frozen=True)
+
+    visitors: List[int] = Field(
+        ..., description="List of visitor counts per variant", min_length=2
+    )
+    conversions: List[int] = Field(
+        ..., description="List of conversion counts per variant", min_length=2
+    )
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED
+    confidence_level: float = Field(default=0.95, gt=0.0, lt=1.0)
+    reduction_factor: float = Field(
+        default=1.0,
+        description=(
+            "Variance scaling factor φ. Values below 1.0 shrink standard errors "
+            "(stable process); above 1.0 inflate them (overdispersion). Produced by "
+            "apply_cuped, run_lin_adjustment, or calculate_aggregate_variance_factor."
+        ),
+    )
+    labels: Optional[List[str]] = Field(
+        default=None,
+        description="Names of the variants (e.g., ['Control', 'Treatment'])"
+    )
+    biz_case: Optional[BusinessCaseInput] = Field(
+        default=None,
+        description="Optional business case for monetary risk projections (Bayesian only)"
+    )
+
+    @model_validator(mode="after")
+    def check_statistical_soundness(self) -> "ExperimentInput":
+        # ValueError is converted to a clean 422 API error.
+        validate_experiment_data(self.visitors, self.conversions)
+        return self
