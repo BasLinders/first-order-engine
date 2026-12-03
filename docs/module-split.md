@@ -1,4 +1,4 @@
-# Handoff: split oversized FOE modules into packages
+# Split oversized FOE modules into packages
 
 Context for a fresh Claude Code session. Repo: `BasLinders/first-order-engine` (FOE). Only consumer that matters: `BasLinders/hexkit` (public; Streamlit app). Read the "Verified facts" before changing anything; re-verify them if FOE `main` has moved since 2026-12-03.
 
