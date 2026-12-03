@@ -197,7 +197,7 @@ def _build_baseline_aggregate(p: BaselineExtractionParams, limit: int = 0) -> st
   COUNT(DISTINCT CASE WHEN main.device.category = 'desktop' THEN main.user_pseudo_id END) AS desktop_visitors,
   COUNT(DISTINCT CASE WHEN main.event_name = '{conv}' AND main.device.category = 'desktop' THEN main.user_pseudo_id END) AS desktop_conversions"""
         if p.kpi_add_to_cart:
-            select_cols += f""",
+            select_cols += """,
   -- Add to cart (all devices / mobile / desktop)
   COUNT(DISTINCT CASE WHEN main.event_name = 'add_to_cart' THEN main.user_pseudo_id END) AS total_add_to_cart_conversions,
   COUNT(DISTINCT CASE WHEN main.event_name = 'add_to_cart' AND main.device.category = 'mobile' THEN main.user_pseudo_id END) AS mobile_add_to_cart_conversions,
@@ -247,7 +247,7 @@ def _build_baseline_daily(p: BaselineExtractionParams, limit: int = 0) -> str:
   COUNT(DISTINCT main.user_pseudo_id) AS visitors,
   COUNT(DISTINCT CASE WHEN main.event_name = '{conv}' THEN main.user_pseudo_id END) AS conversions"""
         if p.kpi_add_to_cart:
-            select_cols += f""",
+            select_cols += """,
   COUNT(DISTINCT CASE WHEN main.event_name = 'add_to_cart' THEN main.user_pseudo_id END) AS add_to_cart_conversions"""
 
     if p.output_type == BaselineOutputType.BINOMIAL:

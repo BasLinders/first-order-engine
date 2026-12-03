@@ -17,7 +17,6 @@ from foe.core.models import KpiEvent, MatchStrategy
 from .ga4 import escape_literal as _esc
 
 
-
 @dataclass(frozen=True)
 class Kpi:
     """
