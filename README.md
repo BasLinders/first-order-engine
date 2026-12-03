@@ -95,7 +95,15 @@ first-order-engine/
 │       ├── engine.py            # DataEngine (OAuth, BQ client, execution, extraction recipes)
 │       └── sql/
 │           ├── ga4.py           # Shared GA4 events_* primitives (table ref, date filter, escaping)
-│           ├── experiments.py   # Baseline/binomial/continuous/sequential/interaction builders
+│           ├── experiments/     # Experiment SQL builders; import from foe.data.sql.experiments
+│           │   ├── baseline.py  # Pre-experiment baselines (aggregate, daily, per-user)
+│           │   ├── binomial.py
+│           │   ├── continuous.py
+│           │   ├── shared_scan.py # One-pass events_* scan backing binomial + continuous
+│           │   ├── sequential.py
+│           │   ├── interaction.py
+│           │   ├── autodetect.py  # Variant, event-name and KPI probes
+│           │   └── _helpers.py  # Escaping aliases, exposure segment, variant CASE block
 │           ├── event_log.py     # Process-mining event-log extraction
 │           └── timeseries.py    # Daily time-series extraction, feeds ForecastingEngine
 │
