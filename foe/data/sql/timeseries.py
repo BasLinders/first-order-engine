@@ -12,6 +12,8 @@ generalized: any subset of {visitors, conversions, revenue, transactions,
 a caller-named custom event count}, optionally split by a segment column
 (e.g. device.category) instead of always the fixed conversion event
 'purchase'.
+device_filter/country_filter (both 'all' by default) restrict every metric
+to events from one device category / country.
 """
 
 from __future__ import annotations
@@ -19,7 +21,16 @@ from __future__ import annotations
 from typing import Tuple
 
 from foe.core.models import TimeSeriesExtractionParams, TimeSeriesMetric, UserFilterType
-from .ga4 import escape_literal, escape_raw_string_literal, suffix_filter, table_ref, validate_identifier
+from .kpis import kpi_row_condition
+from .ga4 import (
+    escape_literal,
+    escape_raw_string_literal,
+    revenue_exprs,
+    segment_conditions,
+    suffix_filter,
+    table_ref,
+    validate_identifier,
+)
 
 _esc = escape_literal
 _esc_re = escape_raw_string_literal
@@ -78,15 +89,17 @@ def build_timeseries(p: TimeSeriesExtractionParams, limit: int = 0) -> str:
             f"  COUNT(DISTINCT CASE WHEN main.event_name = '{_esc(p.conversion_event)}' "
             f"THEN main.user_pseudo_id END) AS conversions"
         )
+    rev, txn, _ = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="main")
+    rev_event = _esc(p.revenue_event)
     if TimeSeriesMetric.TRANSACTIONS in p.metrics:
         metric_cols.append(
-            "  COUNT(DISTINCT CASE WHEN main.event_name = 'purchase' "
-            "THEN main.ecommerce.transaction_id END) AS transactions"
+            f"  COUNT(DISTINCT CASE WHEN main.event_name = '{rev_event}' "
+            f"THEN {txn} END) AS transactions"
         )
     if TimeSeriesMetric.REVENUE in p.metrics:
         metric_cols.append(
-            "  SUM(CASE WHEN main.event_name = 'purchase' "
-            "THEN main.ecommerce.purchase_revenue ELSE 0 END) AS revenue"
+            f"  SUM(CASE WHEN main.event_name = '{rev_event}' "
+            f"THEN {rev} ELSE 0 END) AS revenue"
         )
     if TimeSeriesMetric.EVENT_COUNT in p.metrics:
         metric_cols.append(
@@ -94,7 +107,22 @@ def build_timeseries(p: TimeSeriesExtractionParams, limit: int = 0) -> str:
             f"THEN main.user_pseudo_id END) AS custom_event_count"
         )
 
+    for k in p.custom_kpis:
+        metric_cols.append(
+            f"  COUNT(DISTINCT CASE WHEN {kpi_row_condition(k, 'main')} "
+            f"THEN main.user_pseudo_id END) AS {k.column}"
+        )
+
     select_block = ",\n".join(metric_cols)
+    segment_filter = "".join(
+        f"\n  AND {c}"
+        for c in segment_conditions(
+            p.device_filter.value,
+            p.country_filter,
+            device_col="main.device.category",
+            country_col="main.geo.country",
+        )
+    )
     limit_clause = f"\nLIMIT {limit}" if limit else ""
 
     return f"""-- Time-series export (daily) — forecasting input
@@ -109,7 +137,7 @@ SELECT
 {segment_select}{select_block}
 FROM {table} AS main
 {join_clause}
-WHERE main.{suffix}
+WHERE main.{suffix}{segment_filter}
 GROUP BY date{group_extra}
 ORDER BY date{order_extra}{limit_clause};
 """

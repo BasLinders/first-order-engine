@@ -22,6 +22,7 @@ configuration, not raw untrusted end-user input.
 from __future__ import annotations
 
 import re
+from typing import Tuple
 
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 _TABLE_REF_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
@@ -78,6 +79,66 @@ def escape_raw_string_literal(value: str) -> str:
     neutralizing so a caller-supplied value can't close the literal early.
     """
     return value.replace("'", "\\'")
+
+
+def is_all_filter(value: str) -> bool:
+    """True when a device/country filter value means "no filter" ('all', any case, or blank)."""
+    return value.strip().lower() in ("", "all")
+
+
+def segment_conditions(
+    device_filter: str,
+    country_filter: str,
+    *,
+    device_col: str = "device.category",
+    country_col: str = "geo.country",
+) -> list:
+    """
+    SQL boolean conditions (no leading AND) restricting rows to one device
+    category and/or one country; an 'all' filter contributes nothing, so
+    both at their 'all' default return []. Callers join the result with
+    AND into whichever WHERE clause their filter semantics belong to --
+    every row of a scan (event-level builders) or a user's first exposure
+    (experiment builders).
+
+    device_col/country_col let a caller point at an already-projected
+    column (e.g. shared_scan's device_category/geo_country) instead of the
+    raw GA4 struct fields. Country matches case-insensitively against
+    geo.country, which GA4 fills with English country names
+    ('Netherlands', 'United States'), not ISO codes.
+    """
+    conditions = []
+    if not is_all_filter(device_filter):
+        conditions.append(f"{device_col} = '{escape_literal(device_filter.strip().lower())}'")
+    if not is_all_filter(country_filter):
+        conditions.append(f"LOWER({country_col}) = '{escape_literal(country_filter.strip().lower())}'")
+    return conditions
+
+
+def revenue_exprs(revenue_source: str, revenue_param: str, alias: str = "") -> Tuple[str, str, str]:
+    """
+    (revenue, transaction_id, item_quantity) expressions for a row of the GA4
+    export, per RevenueSource (passed as its string value). `alias` qualifies
+    the row (e.g. "e" -> e.ecommerce.purchase_revenue).
+
+    'ecommerce': the ecommerce block, as every builder has always read it.
+    'event_param': revenue from a numeric event_params value (whichever of
+    double/float/int is set); each event is its own transaction, identified
+    by user + timestamp since there is no transaction_id; no item quantity.
+    """
+    a = f"{alias}." if alias else ""
+    if revenue_source == "event_param":
+        revenue = (
+            "(SELECT COALESCE(rp.value.double_value, rp.value.float_value, CAST(rp.value.int_value AS FLOAT64)) "
+            f"FROM UNNEST({a}event_params) AS rp WHERE rp.key = '{escape_literal(revenue_param)}' LIMIT 1)"
+        )
+        transaction_id = f"CONCAT({a}user_pseudo_id, '-', CAST({a}event_timestamp AS STRING))"
+        return revenue, transaction_id, "CAST(NULL AS INT64)"
+    return (
+        f"{a}ecommerce.purchase_revenue",
+        f"{a}ecommerce.transaction_id",
+        f"{a}ecommerce.total_item_quantity",
+    )
 
 
 def validate_identifier(value: str, *, field_name: str = "identifier") -> str:

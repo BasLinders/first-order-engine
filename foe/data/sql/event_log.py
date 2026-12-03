@@ -39,6 +39,10 @@ implementation actually sending it, and is often empty even on properties
 with GA4 ecommerce enabled -- geo.country needs no implementation work at
 all (IP geolocation), so it's a reliable fallback segment when category
 isn't populated.
+
+device_filter/country_filter (both 'all' by default) restrict the export
+to events fired from one device category / country -- a row filter, not a
+column; combine with include_device/include_geo to also emit the value.
 """
 
 from __future__ import annotations
@@ -47,7 +51,14 @@ from datetime import timedelta
 from typing import Dict, Tuple
 
 from foe.core.models import DateRange, EventLogExtractionParams, UserFilterType
-from .ga4 import escape_literal, escape_raw_string_literal, suffix_filter, table_ref, validate_identifier
+from .ga4 import (
+    escape_literal,
+    escape_raw_string_literal,
+    segment_conditions,
+    suffix_filter,
+    table_ref,
+    validate_identifier,
+)
 
 _esc = escape_literal
 _esc_re = escape_raw_string_literal
@@ -143,6 +154,11 @@ def build_event_log(p: EventLogExtractionParams, limit: int = 0) -> str:
     if p.event_names:
         names = ", ".join(f"'{_esc(n)}'" for n in p.event_names)
         event_filter = f"\n    AND {activity_col} IN ({names})"
+    # Device/country are filtered per event row -- a case keeps only the events it fired from
+    # the matching device/country (in practice nearly always the whole case: GA4 sessions
+    # rarely span devices or countries).
+    for condition in segment_conditions(p.device_filter.value, p.country_filter):
+        event_filter += f"\n    AND {condition}"
 
     user_id_select = ",\n    user_pseudo_id AS user_id" if p.include_user_id else ""
     revenue_select = ",\n    ecommerce.purchase_revenue AS revenue" if p.include_purchase_revenue else ""
