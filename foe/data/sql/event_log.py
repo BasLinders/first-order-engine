@@ -67,7 +67,7 @@ _esc_re = escape_raw_string_literal
 def _case_filter_cte(p: EventLogExtractionParams, table: str, suffix: str, case_id_expr: str) -> Tuple[str, str]:
     """
     Optional filtered_cases CTE + join, mirroring
-    foe.data.sql.experiments._baseline_user_filter but scoped to whatever
+    foe.data.sql.experiments.baseline._baseline_user_filter but scoped to whatever
     expression is being used as the case identifier (a flat column, or a
     session_id_param correlated subquery) rather than always user_pseudo_id.
     """

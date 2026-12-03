@@ -37,7 +37,7 @@ _esc_re = escape_raw_string_literal
 
 
 def _segment_user_filter(p: TimeSeriesExtractionParams, table: str, suffix: str) -> Tuple[str, str]:
-    """Mirrors foe.data.sql.experiments._baseline_user_filter exactly -- same
+    """Mirrors foe.data.sql.experiments.baseline._baseline_user_filter exactly -- same
     CONTAINS/REGEX/EVENT semantics, scoped to user_pseudo_id."""
     if not (p.filter_type and p.filter_value):
         return "", ""
