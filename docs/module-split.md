@@ -58,9 +58,9 @@ To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]
 - `pyproject.toml` coverage `omit` uses per-package globs (`foe/pretest/*` etc.) — still correct after the split.
 - `foe/*/__init__.py` files are currently empty (except `foe.data`, `foe.data.sql`, `foe.stats`).
 
-## Open question for the user
+## Concerning first order pipeline
 
-- Does `BasLinders/first-order-pipeline` (named in FOE's README as a consumer, installs from `@main`) still import FOE? If yes, it also needs the import migration, or it relies on shims longer.
+- `BasLinders/first-order-pipeline` (named in FOE's README as a consumer, installs from `@main`) does not currently import FOE. That's a stale repository currently not in use.
 
 ## Verification per PR
 
