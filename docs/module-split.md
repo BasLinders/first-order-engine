@@ -32,7 +32,7 @@ Each file already has `# ---- #` section headers marking these seams.
 
 Everything below must keep working via the old import paths.
 
-- **Pin:** hexkit `requirements.txt` has `foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@cf10d3d9ee648602a88bcf6332f9103f1854277a` — this predates the native-stats PRs #26–#34. **Recommendation: bump the pin to current FOE `main` and validate hexkit first, as a separate step, before the split lands**, so statistical changes and structural changes aren't mixed.
+- **Pin:** hexkit `requirements.txt` has `foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@0032739a4c62ddc0172b5c4d0c24b8dde7b0e611. That is the most recent commit.
 - `foe.continuous.operations.ContinuousMetricEngine`: `detect_outliers`, `winsorize_series`, `fit_gamma`, `fit_negbin` (hexkit reads `NegBinFitResult.params[0]`), `is_count_kpi`, `run_comparison_suite`, `run_business_case`, `generate_monetary_conclusion`.
 - `foe.frequentist.operations`: `FrequentistEngine`, `apply_sidak`; methods `run_synthesis`, `calculate_aggregate_variance_factor`, `estimate_monetary_impact_per_variant`, `generate_monetary_conclusion`.
 - `foe.frequentist.risk` imported as a module (`foe_risk`): `assess_risk`, `resolve_prior`, `fpr_at_p_value`, `false_positive_risk`, `false_negative_discovery_rate`, `PRIOR_PRESETS`, `DEFAULT_PRIOR`, `DEFAULT_SENSITIVITY_MODE`. Not being split.
