@@ -34,6 +34,20 @@ PUBLIC_API = {
         "SequentialExtractionParams",
         "VarianceScaling",
     ],
+    "foe.data.sql.experiments": [
+        "build_autodetect_event_names_query",
+        "build_autodetect_kpi_query",
+        "build_autodetect_variants_query",
+        "build_baseline",
+        "build_binomial",
+        "build_binomial_from_shared_scan",
+        "build_continuous",
+        "build_continuous_from_shared_scan",
+        "build_interaction",
+        "build_sequential",
+        "build_shared_scan_select",
+    ],
+
 }
 
 
