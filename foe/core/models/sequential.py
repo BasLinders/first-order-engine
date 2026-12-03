@@ -1,5 +1,6 @@
 """Sequential testing models."""
 
+from datetime import date
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
