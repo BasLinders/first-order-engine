@@ -12,8 +12,8 @@ import pytest
 from scipy.stats import norm
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
-from foe.frequentist.confidence import compute_newcombe_interval, compute_non_inferiority
-from foe.frequentist.operations import FrequentistEngine, apply_sidak
+from foe.frequentist import compute_newcombe_interval, compute_non_inferiority
+from foe.frequentist import FrequentistEngine, apply_sidak
 
 GREATER = AlternativeHypothesis.GREATER
 LESS = AlternativeHypothesis.LESS

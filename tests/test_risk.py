@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from scipy.stats import norm
 
 from foe.core.models import AlternativeHypothesis, DecisionRiskResult
-from foe.frequentist.operations import FrequentistEngine
+from foe.frequentist import FrequentistEngine
 from foe.frequentist.risk import (
     DEFAULT_PRIOR,
     _fpr_at_z,

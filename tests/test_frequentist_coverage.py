@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from foe.frequentist.operations import FrequentistEngine, apply_sidak
-from foe.frequentist.confidence import (
+from foe.frequentist import FrequentistEngine, apply_sidak
+from foe.frequentist import (
     compute_interval_difference,
     compute_non_inferiority,
 )

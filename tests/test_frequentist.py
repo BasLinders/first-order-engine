@@ -3,8 +3,8 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from foe.frequentist.operations import FrequentistEngine
-from foe.frequentist.confidence import compute_non_inferiority, compute_interval_difference
+from foe.frequentist import FrequentistEngine
+from foe.frequentist import compute_non_inferiority, compute_interval_difference
 from foe.core.models import ExperimentInput, AlternativeHypothesis
 
 

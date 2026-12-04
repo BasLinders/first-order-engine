@@ -33,7 +33,7 @@ from scipy.stats import boschloo_exact
 
 from foe.core.models import AlternativeHypothesis, BoschlooResult, ExperimentInput
 from foe.frequentist.confidence import compute_newcombe_interval
-from foe.frequentist.operations import apply_sidak
+from foe.frequentist.inference import apply_sidak
 
 DEFAULT_MAX_VISITORS_PER_ARM = 1000
 

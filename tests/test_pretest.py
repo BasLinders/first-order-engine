@@ -9,7 +9,7 @@ from foe.core.models import (
     ExperimentInput,
     VarianceScaling,
 )
-from foe.frequentist.operations import FrequentistEngine
+from foe.frequentist import FrequentistEngine
 
 Engine = PretestEngine
 TWO_SIDED = AlternativeHypothesis.TWO_SIDED

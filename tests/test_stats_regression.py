@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from foe.frequentist.operations import FrequentistEngine
+from foe.frequentist import FrequentistEngine
 from foe.stats.regression import ols_hc3
 
 

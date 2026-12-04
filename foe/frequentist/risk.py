@@ -26,6 +26,16 @@ from foe.stats.distributions import norm
 
 from foe.core.models import AlternativeHypothesis, DecisionRiskResult
 
+__all__ = [
+    "DEFAULT_PRIOR",
+    "DEFAULT_SENSITIVITY_MODE",
+    "PRIOR_PRESETS",
+    "assess_risk",
+    "false_negative_discovery_rate",
+    "false_positive_risk",
+    "fpr_at_p_value",
+    "resolve_prior",
+]
 # Prior P(H1) presets. Roughly 10-30% of tests across the industry have a real
 # positive effect, so skeptical is the default.
 PRIOR_PRESETS: Dict[str, float] = {

@@ -68,10 +68,17 @@ first-order-engine/
 │   │   │   └── timeseries.py    # Time-series extraction params
 │   │   ├── validators.py        # Cross-field validation logic
 │   │   └── priors.py            # Informed Beta prior construction
-│   ├── frequentist/
-│   │   ├── operations.py        # FrequentistEngine (z-test, Sidak, bootstrap power)
-│   │   ├── risk.py              # False-positive risk (incl. at observed p) and FNDR
-│   │   └── confidence.py        # Non-inferiority testing
+│   ├── frequentist/             # Import from foe.frequentist
+│   │   ├── engine.py            # FrequentistEngine facade, run_synthesis
+│   │   ├── inference.py         # Šidák adjustment, z-test
+│   │   ├── adjustment.py        # CUPED, Lin adjustment, aggregate overdispersion (φ)
+│   │   ├── power.py             # Analytical and bootstrap power at a pre-specified MDE
+│   │   ├── decision_risk.py     # FPR / FNDR wired to run_synthesis's alpha and power
+│   │   ├── monetary.py          # Deterministic monetary impact
+│   │   ├── conclusions.py       # Conclusion text
+│   │   ├── risk.py              # False-positive risk (incl. at observed p) and FNDR maths
+│   │   ├── confidence.py        # Confidence intervals, non-inferiority testing
+│   │   └── boschloo.py          # BoschlooEngine (exact test)
 │   ├── bayesian/
 │   │   └── operations.py        # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
 │   ├── sequential/
@@ -141,7 +148,7 @@ first-order-engine/
 
 ```python
 from foe.core.models import ExperimentInput
-from foe.frequentist.operations import FrequentistEngine
+from foe.frequentist import FrequentistEngine
 from foe.bayesian.operations import BayesianEngine, get_beta_prior, get_lift_prior
 
 # --- Frequentist ---

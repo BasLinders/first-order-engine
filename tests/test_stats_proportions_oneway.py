@@ -13,8 +13,8 @@ import pytest
 from foe.behavioral.operations import BehavioralEngine
 from foe.continuous import ContinuousMetricEngine
 from foe.core.models import AlternativeHypothesis
-from foe.frequentist.boschloo import BoschlooEngine
-from foe.frequentist.confidence import compute_newcombe_interval
+from foe.frequentist import BoschlooEngine
+from foe.frequentist import compute_newcombe_interval
 from foe.stats import oneway
 from foe.stats.proportions import newcombe_diff_interval, wilson_interval
 
