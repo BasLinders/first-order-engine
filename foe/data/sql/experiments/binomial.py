@@ -17,8 +17,10 @@ from ._helpers import _esc, _exposure_segment, _variant_case_block
 
 def build_binomial(p: BinomialExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
-    suffix_e = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat(), alias="e")
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
+    suffix_e = suffix_filter(p.date_range.start_date.isoformat(),
+                             p.date_range.end_date.isoformat(), alias="e")
     exp = p.experiments[0]
 
     all_variant_strings = [v.string for v in exp.variants]
@@ -31,7 +33,8 @@ def build_binomial(p: BinomialExtractionParams, limit: int = 0) -> str:
 
     # CASE WHEN in variant_data operates on exp_variant_string (extracted from
     # user_initial_exposure), not directly on params.value.string_value.
-    case_block = _variant_case_block(exp, p.match_strategy, source_col="exp_variant_string")
+    case_block = _variant_case_block(
+        exp, p.match_strategy, source_col="exp_variant_string")
 
     # -----------------------------------------------------------------------
     # Exposure CTEs
@@ -94,7 +97,8 @@ variant_data AS (
     if need_ecommerce:
         rev_event = _esc(p.revenue_event)
         if p.post_exposure_filter:
-            rev, txn, _ = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="e")
+            rev, txn, _ = revenue_exprs(
+                p.revenue_source.value, p.revenue_param, alias="e")
             ecommerce_cte = f"""
 ecommerce_data AS (
   SELECT

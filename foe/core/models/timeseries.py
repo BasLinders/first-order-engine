@@ -57,9 +57,12 @@ class TimeSeriesExtractionParams(BaseModel):
         min_length=1,
         description="Event the 'revenue' and 'transactions' metrics read from (default 'purchase').",
     )
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
-    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(
+        default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     segment_col: Optional[str] = Field(
         default=None,
         description=(
@@ -72,10 +75,12 @@ class TimeSeriesExtractionParams(BaseModel):
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
     )
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_event_count_has_event_name(self) -> "TimeSeriesExtractionParams":
         if TimeSeriesMetric.EVENT_COUNT in self.metrics and not self.custom_event_name:
-            raise ValueError("custom_event_name is required when metrics includes EVENT_COUNT.")
+            raise ValueError(
+                "custom_event_name is required when metrics includes EVENT_COUNT.")
         return self

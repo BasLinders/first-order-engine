@@ -67,8 +67,10 @@ def estimate_monetary_impact_per_variant(
     se_mean_chal = (std_chal / math.sqrt(n_chal)) if n_chal > 0 else 0.0
 
     diff_value = (rate_chal * mean_chal) - (rate_ctrl * mean_ctrl)
-    var_chal = (mean_chal ** 2) * (se_rate_chal ** 2) + (rate_chal ** 2) * (se_mean_chal ** 2)
-    var_ctrl = (mean_ctrl ** 2) * (se_rate_ctrl ** 2) + (rate_ctrl ** 2) * (se_mean_ctrl ** 2)
+    var_chal = (mean_chal ** 2) * (se_rate_chal ** 2) + \
+                (rate_chal ** 2) * (se_mean_chal ** 2)
+    var_ctrl = (mean_ctrl ** 2) * (se_rate_ctrl ** 2) + \
+                (rate_ctrl ** 2) * (se_mean_ctrl ** 2)
     se_diff_value = math.sqrt(var_chal + var_ctrl)
 
     ci_diff_value = compute_interval_difference(
@@ -138,7 +140,8 @@ def run_business_case(
             continue
         monetary = estimate_monetary_impact_per_variant(
             mean_ctrl=ctrl["mean"], std_ctrl=ctrl["std"], n_ctrl=int(ctrl["count"]),
-            mean_chal=stats_["mean"], std_chal=stats_["std"], n_chal=int(stats_["count"]),
+            mean_chal=stats_["mean"], std_chal=stats_[
+                "std"], n_chal=int(stats_["count"]),
             unit=unit,
             daily_visitors=daily_visitors,
             visitors_ctrl=visitor_counts.get(control_label),

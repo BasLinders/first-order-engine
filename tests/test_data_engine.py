@@ -236,7 +236,8 @@ def test_binomial_experiments_rejects_more_than_one():
             date_range=RANGE,
             param_key="k",
             match_strategy=MatchStrategy.EXACT,
-            experiments=[make_experiment(exp_id="exp1"), make_experiment(exp_id="exp2", prefix="EXP2")],
+            experiments=[make_experiment(exp_id="exp1"), make_experiment(
+                exp_id="exp2", prefix="EXP2")],
         )
 
 
@@ -301,7 +302,8 @@ def test_experiment_shared_scan_flags_reflect_cost_warning_kpis_and_filters():
         kpi_login=True,
         kpi_ideal=True,
     )
-    need_page_location, need_payment_type = ex.experiment_shared_scan_flags(binomial, None)
+    need_page_location, need_payment_type = ex.experiment_shared_scan_flags(
+        binomial, None)
     assert need_page_location is True
     assert need_payment_type is True
 
@@ -314,7 +316,8 @@ def test_experiment_shared_scan_flags_reflect_cost_warning_kpis_and_filters():
         kpi_login=False,
         kpi_ideal=False,
     )
-    need_page_location, need_payment_type = ex.experiment_shared_scan_flags(plain_binomial, None)
+    need_page_location, need_payment_type = ex.experiment_shared_scan_flags(
+        plain_binomial, None)
     assert need_page_location is False
     assert need_payment_type is False
 
@@ -340,7 +343,8 @@ def test_shared_scan_single_output_wrapper_is_valid_sql_skeleton():
         match_strategy=MatchStrategy.EXACT,
         experiments=[make_experiment()],
     )
-    shared_select = ex.build_shared_scan_select(CONN.project, CONN.dataset, "2026-01-01", "2026-01-31", "k")
+    shared_select = ex.build_shared_scan_select(
+        CONN.project, CONN.dataset, "2026-01-01", "2026-01-31", "k")
     cte_chain = ex.build_binomial_from_shared_scan(binomial)
     sql = ex.build_experiment_single_output_sql(shared_select, cte_chain)
     assert sql.strip().startswith("--")
@@ -420,7 +424,8 @@ def test_interaction_rejects_experiment_without_a_and_b_labels():
     mislabeled = ExperimentDefinition(
         experiment_id="exp1",
         prefix="EXP1",
-        variants=[VariantPair(label="Control", string="EXP1_control"), VariantPair(label="Treatment", string="EXP1_variant")],
+        variants=[VariantPair(label="Control", string="EXP1_control"), VariantPair(
+            label="Treatment", string="EXP1_variant")],
     )
     with pytest.raises(ValidationError, match="labeled 'A' and 'B'"):
         InteractionExtractionParams(
@@ -431,7 +436,8 @@ def test_interaction_rejects_experiment_without_a_and_b_labels():
 def test_build_interaction_two_experiments_builds_concat_classification():
     exp1 = make_experiment(exp_id="exp1", a="EXP1_A", b="EXP1_B")
     exp2 = make_experiment(exp_id="exp2", a="EXP2_A", b="EXP2_B")
-    params = InteractionExtractionParams(connection=CONN, date_range=RANGE, param_key="k", experiments=[exp1, exp2])
+    params = InteractionExtractionParams(
+        connection=CONN, date_range=RANGE, param_key="k", experiments=[exp1, exp2])
     sql = ex.build_interaction(params)
     assert "CONCAT(" in sql
     assert "EXP1_A" in sql and "EXP2_A" in sql
@@ -443,13 +449,15 @@ def test_build_interaction_two_experiments_builds_concat_classification():
 
 
 def test_autodetect_variants_query_scopes_to_param_key_and_prefix():
-    sql = ex.build_autodetect_variants_query(CONN.project, CONN.dataset, "2026-01-01", "2026-01-02", "k", "EXP1")
+    sql = ex.build_autodetect_variants_query(
+        CONN.project, CONN.dataset, "2026-01-01", "2026-01-02", "k", "EXP1")
     assert "params.key = 'k'" in sql
     assert "LIKE '%EXP1%'" in sql
 
 
 def test_autodetect_event_names_query_orders_by_frequency():
-    sql = ex.build_autodetect_event_names_query(CONN.project, CONN.dataset, "2026-01-01", "2026-01-02", limit=50)
+    sql = ex.build_autodetect_event_names_query(
+        CONN.project, CONN.dataset, "2026-01-01", "2026-01-02", limit=50)
     assert "ORDER BY event_count DESC" in sql
     assert "LIMIT 50" in sql
 
@@ -468,7 +476,8 @@ def test_build_event_log_default_shape_is_user_and_event_name():
 
 
 def test_build_event_log_restricts_to_requested_event_names():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, event_names=["page_view", "purchase"])
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, event_names=["page_view", "purchase"])
     sql = event_log_sql.build_event_log(params)
     # event_filter is applied against the raw activity_col ('event_name'),
     # not the 'activity' alias assigned in the outer SELECT.
@@ -477,7 +486,8 @@ def test_build_event_log_restricts_to_requested_event_names():
 
 def test_build_event_log_adds_attribute_columns():
     params = EventLogExtractionParams(
-        connection=CONN, date_range=RANGE, attribute_params=["page_location", "page_title"]
+        connection=CONN, date_range=RANGE, attribute_params=[
+            "page_location", "page_title"]
     )
     sql = event_log_sql.build_event_log(params)
     assert "AS page_location" in sql
@@ -486,7 +496,8 @@ def test_build_event_log_adds_attribute_columns():
 
 def test_build_event_log_dedupes_exact_duplicate_attribute_key():
     params = EventLogExtractionParams(
-        connection=CONN, date_range=RANGE, attribute_params=["page_location", "page_location"]
+        connection=CONN, date_range=RANGE, attribute_params=[
+            "page_location", "page_location"]
     )
     sql = event_log_sql.build_event_log(params)
     assert sql.count("AS page_location") == 1
@@ -497,7 +508,8 @@ def test_build_event_log_rejects_colliding_distinct_attribute_keys():
     # alias -- silently keeping only the first would drop a column the
     # caller explicitly asked for with no indication why.
     params = EventLogExtractionParams(
-        connection=CONN, date_range=RANGE, attribute_params=["page.location", "page_location"]
+        connection=CONN, date_range=RANGE, attribute_params=[
+            "page.location", "page_location"]
     )
     with pytest.raises(ValueError, match="disambiguate"):
         event_log_sql.build_event_log(params)
@@ -538,7 +550,8 @@ def test_build_event_log_custom_case_and_activity_columns():
 
 
 def test_build_event_log_rejects_unsafe_case_id_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, case_id_col="user_id; DROP TABLE x")
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, case_id_col="user_id; DROP TABLE x")
     with pytest.raises(ValueError):
         event_log_sql.build_event_log(params)
 
@@ -550,7 +563,8 @@ def test_build_event_log_always_emits_user_id_by_default():
 
 
 def test_build_event_log_include_user_id_false_omits_the_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_user_id=False)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_user_id=False)
     sql = event_log_sql.build_event_log(params)
     assert "AS user_id" not in sql
 
@@ -590,18 +604,21 @@ def test_build_event_log_session_id_param_still_used_in_case_filter_cte():
     assert "filtered_cases AS" in sql
     # the filtered_cases CTE must key off the same session-level expression,
     # not silently fall back to a flat user_pseudo_id reference.
-    assert "WHERE ep.key = 'ga_session_id'" in sql.split("filtered_cases AS")[1].split("base AS")[0]
+    assert "WHERE ep.key = 'ga_session_id'" in sql.split("filtered_cases AS")[
+                                                         1].split("base AS")[0]
 
 
 def test_build_event_log_include_purchase_revenue_adds_typed_revenue_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_purchase_revenue=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_purchase_revenue=True)
     sql = event_log_sql.build_event_log(params)
     assert "ecommerce.purchase_revenue AS revenue" in sql
 
 
 def test_build_event_log_numeric_attribute_params_coalesces_typed_value_slots():
     params = EventLogExtractionParams(
-        connection=CONN, date_range=RANGE, numeric_attribute_params=["value", "engagement_time_msec"]
+        connection=CONN, date_range=RANGE, numeric_attribute_params=[
+            "value", "engagement_time_msec"]
     )
     sql = event_log_sql.build_event_log(params)
     assert "COALESCE(ep.value.double_value, ep.value.float_value, CAST(ep.value.int_value AS FLOAT64))" in sql
@@ -646,7 +663,8 @@ def test_build_event_log_purchase_revenue_requires_purchase_in_restricted_event_
 
 
 def test_build_event_log_purchase_revenue_allows_unrestricted_event_names():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_purchase_revenue=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_purchase_revenue=True)
     sql = event_log_sql.build_event_log(params)
     assert "ecommerce.purchase_revenue AS revenue" in sql
 
@@ -663,19 +681,22 @@ def test_build_event_log_purchase_revenue_allows_purchase_in_event_names():
 
 
 def test_build_event_log_include_device_adds_device_category_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_device=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_device=True)
     sql = event_log_sql.build_event_log(params)
     assert "device.category AS device_category" in sql
 
 
 def test_build_event_log_include_device_false_omits_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_device=False)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_device=False)
     sql = event_log_sql.build_event_log(params)
     assert "device_category" not in sql
 
 
 def test_build_event_log_include_traffic_source_prefers_session_last_click_with_fallback():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_traffic_source=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_traffic_source=True)
     sql = event_log_sql.build_event_log(params)
     assert (
         "COALESCE(session_traffic_source_last_click.manual_campaign.source, traffic_source.source) "
@@ -688,7 +709,8 @@ def test_build_event_log_include_traffic_source_prefers_session_last_click_with_
 
 
 def test_build_event_log_include_traffic_source_false_omits_columns():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_traffic_source=False)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_traffic_source=False)
     sql = event_log_sql.build_event_log(params)
     assert "traffic_source" not in sql
     assert "traffic_medium" not in sql
@@ -697,13 +719,15 @@ def test_build_event_log_include_traffic_source_false_omits_columns():
 def test_build_event_log_include_item_category_matches_prox_static_sql_expression():
     # PRoX's own static SQL template (main.py, CSV-export users) uses this exact expression --
     # matching it keeps both of PRoX's GA4 data paths consistent.
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_item_category=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_item_category=True)
     sql = event_log_sql.build_event_log(params)
     assert "(SELECT item_category FROM UNNEST(items) LIMIT 1) AS category" in sql
 
 
 def test_build_event_log_include_item_category_false_omits_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_item_category=False)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_item_category=False)
     sql = event_log_sql.build_event_log(params)
     assert "item_category" not in sql
 
@@ -711,13 +735,15 @@ def test_build_event_log_include_item_category_false_omits_column():
 def test_build_event_log_include_geo_adds_geo_country_column():
     # geo.country is populated by GA4's own IP geolocation -- no ecommerce/GTM implementation
     # required, unlike item_category, so it's a reliable segment dimension when category isn't.
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_geo=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_geo=True)
     sql = event_log_sql.build_event_log(params)
     assert "geo.country AS geo_country" in sql
 
 
 def test_build_event_log_include_geo_false_omits_column():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_geo=False)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_geo=False)
     sql = event_log_sql.build_event_log(params)
     assert "geo_country" not in sql
 
@@ -748,7 +774,8 @@ def test_build_event_log_segment_flags_coexist_with_revenue_and_attributes():
 
 
 def test_build_event_log_preview_caps_rows_and_narrows_date_window():
-    params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_device=True)
+    params = EventLogExtractionParams(
+        connection=CONN, date_range=RANGE, include_device=True)
     sql = event_log_sql.build_event_log_preview(params, sample_rows=20, sample_days=1)
     assert "LIMIT 20" in sql
     assert "device.category AS device_category" in sql
@@ -788,7 +815,8 @@ def test_build_timeseries_default_metrics_shape_matches_forecasting_engine_contr
     params = TimeSeriesExtractionParams(
         connection=CONN,
         date_range=RANGE,
-        metrics=[TimeSeriesMetric.VISITORS, TimeSeriesMetric.CONVERSIONS, TimeSeriesMetric.REVENUE],
+        metrics=[TimeSeriesMetric.VISITORS,
+            TimeSeriesMetric.CONVERSIONS, TimeSeriesMetric.REVENUE],
     )
     sql = ts_sql.build_timeseries(params)
     assert "AS date" in sql
@@ -893,11 +921,14 @@ def _all_builders(**filters):
     continuous = ContinuousExtractionParams(**_exp_kwargs(), **filters)
     seq_kwargs = {k: v for k, v in _exp_kwargs().items() if k != "match_strategy"}
     return [
-        ("baseline", ex.build_baseline(BaselineExtractionParams(connection=CONN, date_range=RANGE, **filters))),
+        ("baseline", ex.build_baseline(BaselineExtractionParams(
+            connection=CONN, date_range=RANGE, **filters))),
         ("binomial", ex.build_binomial(binomial)),
         ("continuous", ex.build_continuous(continuous)),
-        ("binomial_shared", ex.build_experiment_single_output_sql(shared_select, ex.build_binomial_from_shared_scan(binomial))),
-        ("continuous_shared", ex.build_experiment_single_output_sql(shared_select, ex.build_continuous_from_shared_scan(continuous))),
+        ("binomial_shared", ex.build_experiment_single_output_sql(
+            shared_select, ex.build_binomial_from_shared_scan(binomial))),
+        ("continuous_shared", ex.build_experiment_single_output_sql(
+            shared_select, ex.build_continuous_from_shared_scan(continuous))),
         ("sequential", ex.build_sequential(SequentialExtractionParams(**seq_kwargs, **filters))),
         (
             "interaction",
@@ -906,12 +937,14 @@ def _all_builders(**filters):
                     connection=CONN,
                     date_range=RANGE,
                     param_key="k",
-                    experiments=[make_experiment(), make_experiment("exp2", "EXP2", "EXP2_a", "EXP2_b")],
+                    experiments=[make_experiment(), make_experiment(
+                        "exp2", "EXP2", "EXP2_a", "EXP2_b")],
                     **filters,
                 )
             ),
         ),
-        ("event_log", event_log_sql.build_event_log(EventLogExtractionParams(connection=CONN, date_range=RANGE, **filters))),
+        ("event_log", event_log_sql.build_event_log(
+            EventLogExtractionParams(connection=CONN, date_range=RANGE, **filters))),
         (
             "timeseries",
             ts_sql.build_timeseries(
@@ -929,7 +962,8 @@ def test_filters_default_to_all_on_every_params_model():
         BinomialExtractionParams(**_exp_kwargs()),
         ContinuousExtractionParams(**_exp_kwargs()),
         EventLogExtractionParams(connection=CONN, date_range=RANGE),
-        TimeSeriesExtractionParams(connection=CONN, date_range=RANGE, metrics=[TimeSeriesMetric.VISITORS]),
+        TimeSeriesExtractionParams(connection=CONN, date_range=RANGE, metrics=[
+                                   TimeSeriesMetric.VISITORS]),
     ):
         assert model.device_filter == DeviceFilter.ALL
         assert model.country_filter == "all"
@@ -955,14 +989,18 @@ def test_device_filter_applies_in_every_builder():
 
 
 def test_event_level_builders_filter_rows_directly():
-    built = dict(_all_builders(device_filter=DeviceFilter.DESKTOP, country_filter="Belgium"))
-    assert "AND main.device.category = 'desktop'\n  AND LOWER(main.geo.country) = 'belgium'" in built["baseline"]
+    built = dict(_all_builders(
+        device_filter=DeviceFilter.DESKTOP, country_filter="Belgium"))
+    assert "AND main.device.category = 'desktop'\n  AND LOWER(main.geo.country) = 'belgium'" in built[
+                                                              "baseline"]
     assert "AND main.device.category = 'desktop'" in built["timeseries"]
-    assert "AND device.category = 'desktop'\n    AND LOWER(geo.country) = 'belgium'" in built["event_log"]
+    assert "AND device.category = 'desktop'\n    AND LOWER(geo.country) = 'belgium'" in built[
+                                                           "event_log"]
 
 
 def test_experiment_builders_filter_on_first_exposure_not_kpi_events():
-    built = dict(_all_builders(device_filter=DeviceFilter.MOBILE, country_filter="Germany"))
+    built = dict(_all_builders(
+        device_filter=DeviceFilter.MOBILE, country_filter="Germany"))
     for name in ("binomial", "binomial_shared", "sequential"):
         sql = built[name]
         assert "WHERE rn = 1\n    AND exposure_device = 'mobile'\n    AND LOWER(exposure_country) = 'germany'" in sql, name
@@ -976,7 +1014,8 @@ def test_experiment_builders_filter_on_first_exposure_not_kpi_events():
 
 
 def test_continuous_keeps_primary_device_rule_and_adds_country_on_exposure():
-    built = dict(_all_builders(device_filter=DeviceFilter.MOBILE, country_filter="Germany"))
+    built = dict(_all_builders(
+        device_filter=DeviceFilter.MOBILE, country_filter="Germany"))
     for name in ("continuous", "continuous_shared"):
         sql = built[name]
         assert "dd.primary_device = 'mobile'" in sql, name
@@ -990,7 +1029,8 @@ def test_shared_scan_projects_geo_country_only_when_a_country_filter_needs_it():
     with_country = ContinuousExtractionParams(**_exp_kwargs(), country_filter="France")
     assert ex.experiment_shared_scan_needs_geo_country(plain, None) is False
     assert ex.experiment_shared_scan_needs_geo_country(plain, with_country) is True
-    select = ex.build_shared_scan_select(CONN.project, CONN.dataset, "2026-01-01", "2026-01-31", "k")
+    select = ex.build_shared_scan_select(
+        CONN.project, CONN.dataset, "2026-01-01", "2026-01-31", "k")
     assert "geo_country" not in select
 
 
@@ -1001,7 +1041,8 @@ def test_shared_scan_projects_geo_country_only_when_a_country_filter_needs_it():
 from foe.core.models import KpiEvent, RevenueSource  # noqa: E402
 
 SIGNUP = KpiEvent(name="signups", event_name="sign_up")
-PRICING = KpiEvent(name="pricing_views", event_name="page_view", param_key="page_location", param_value="/pricing")
+PRICING = KpiEvent(name="pricing_views", event_name="page_view",
+                   param_key="page_location", param_value="/pricing")
 
 
 def test_kpi_event_validation():
@@ -1010,14 +1051,17 @@ def test_kpi_event_validation():
     with pytest.raises(ValidationError):
         KpiEvent(name="bad name", event_name="sign_up")
     with pytest.raises(ValidationError, match="case-insensitive"):
-        BinomialExtractionParams(**_exp_kwargs(), custom_kpis=[SIGNUP, KpiEvent(name="Signups", event_name="x")])
+        BinomialExtractionParams(
+            **_exp_kwargs(), custom_kpis=[SIGNUP, KpiEvent(name="Signups", event_name="x")])
     assert SIGNUP.column == "kpi_signups"
 
 
 def test_kpi_event_exact_match():
-    k = KpiEvent(name="plan", event_name="select_plan", param_key="plan", param_value="pro", param_match="exact")
+    k = KpiEvent(name="plan", event_name="select_plan", param_key="plan",
+                 param_value="pro", param_match="exact")
     sql = ts_sql.build_timeseries(
-        TimeSeriesExtractionParams(connection=CONN, date_range=RANGE, metrics=[TimeSeriesMetric.VISITORS], custom_kpis=[k])
+        TimeSeriesExtractionParams(connection=CONN, date_range=RANGE, metrics=[
+                                   TimeSeriesMetric.VISITORS], custom_kpis=[k])
     )
     assert "kp.key = 'plan' AND kp.value.string_value = 'pro'" in sql
 
@@ -1028,7 +1072,8 @@ def test_binomial_custom_kpis_raw_and_shared():
     assert "kpi_signups_users AS (" in raw
     assert "e.event_name = 'sign_up'" in raw
     assert "kp.key = 'page_location' AND kp.value.string_value LIKE '%/pricing%'" in raw
-    assert "e.event_timestamp >= vd.first_exposure_timestamp" in raw.split("kpi_signups_users AS (")[1]
+    assert "e.event_timestamp >= vd.first_exposure_timestamp" in raw.split(
+        "kpi_signups_users AS (")[1]
     assert "SUM(kpi_signups) AS kpi_signups" in raw
     assert "SUM(kpi_pricing_views) AS kpi_pricing_views" in raw
 
@@ -1039,12 +1084,14 @@ def test_binomial_custom_kpis_raw_and_shared():
 
 
 def test_legacy_kpi_toggles_keep_their_output_columns():
-    p = BinomialExtractionParams(**_exp_kwargs(), kpi_login=True, kpi_create_account=True, kpi_ideal=True)
+    p = BinomialExtractionParams(
+        **_exp_kwargs(), kpi_login=True, kpi_create_account=True, kpi_ideal=True)
     for sql in (ex.build_binomial(p), ex.build_binomial_from_shared_scan(p)):
         assert "SUM(paid_with_ideal) AS paid_with_ideal" in sql
         assert "SUM(has_logged_in) AS login_page_visits" in sql
         assert "SUM(has_created_account) AS account_creation_page_visits" in sql
-    assert ex.experiment_shared_scan_param_keys(p, None) == ["page_location", "payment_type"]
+    assert ex.experiment_shared_scan_param_keys(
+        p, None) == ["page_location", "payment_type"]
 
 
 def test_sequential_legacy_kpis_now_define_their_ctes():
@@ -1052,13 +1099,16 @@ def test_sequential_legacy_kpis_now_define_their_ctes():
     # sequential never defined, so BigQuery rejected the script.
     seq_kwargs = {k: v for k, v in _exp_kwargs().items() if k != "match_strategy"}
     sql = ex.build_sequential(
-        SequentialExtractionParams(**seq_kwargs, kpi_ideal=True, kpi_login=True, custom_kpis=[SIGNUP])
+        SequentialExtractionParams(**seq_kwargs, kpi_ideal=True,
+                                   kpi_login=True, custom_kpis=[SIGNUP])
     )
     for cte in ("ideal_users AS (", "login_data AS (", "kpi_signups_users AS ("):
         assert cte in sql
     # schema and extract list KPI columns in the same order (INSERT ... SELECT * is positional)
-    schema = sql.split("CREATE TABLE IF NOT EXISTS")[1].split("processed_at TIMESTAMP")[0]
-    assert schema.index("paid_with_ideal") < schema.index("has_logged_in") < schema.index("kpi_signups")
+    schema = sql.split("CREATE TABLE IF NOT EXISTS")[
+                       1].split("processed_at TIMESTAMP")[0]
+    assert schema.index("paid_with_ideal") < schema.index(
+        "has_logged_in") < schema.index("kpi_signups")
     assert "AS kpi_signups,\n  CURRENT_TIMESTAMP()" in sql
     assert "THEN variant_user_pseudo_id END) AS login_page_visits" in sql
 
@@ -1069,7 +1119,8 @@ def test_interaction_custom_kpis():
             connection=CONN,
             date_range=RANGE,
             param_key="k",
-            experiments=[make_experiment(), make_experiment("exp2", "EXP2", "EXP2_a", "EXP2_b")],
+            experiments=[make_experiment(), make_experiment(
+                "exp2", "EXP2", "EXP2_a", "EXP2_b")],
             custom_kpis=[SIGNUP],
         )
     )
@@ -1079,7 +1130,8 @@ def test_interaction_custom_kpis():
 
 def test_baseline_conversion_event_and_custom_kpis():
     agg = ex.build_baseline(
-        BaselineExtractionParams(connection=CONN, date_range=RANGE, conversion_event="sign_up", custom_kpis=[PRICING])
+        BaselineExtractionParams(connection=CONN, date_range=RANGE,
+                                 conversion_event="sign_up", custom_kpis=[PRICING])
     )
     assert "'purchase'" not in agg
     assert "main.event_name = 'sign_up' THEN main.user_pseudo_id END) AS total_conversions" in agg
@@ -1087,17 +1139,20 @@ def test_baseline_conversion_event_and_custom_kpis():
         assert f"AS {prefix}kpi_pricing_views" in agg
     daily = ex.build_baseline(
         BaselineExtractionParams(
-            connection=CONN, date_range=RANGE, output_shape=BaselineOutputShape.DAILY, custom_kpis=[SIGNUP]
+            connection=CONN, date_range=RANGE, output_shape=BaselineOutputShape.DAILY, custom_kpis=[
+                SIGNUP]
         )
     )
     assert "main.event_name = 'sign_up' THEN main.user_pseudo_id END) AS kpi_signups" in daily
 
 
 def test_revenue_event_param_source_everywhere():
-    rev = dict(revenue_event="subscribe", revenue_source=RevenueSource.EVENT_PARAM, revenue_param="value")
+    rev = dict(revenue_event="subscribe",
+               revenue_source=RevenueSource.EVENT_PARAM, revenue_param="value")
     value_expr = "FROM UNNEST(main.event_params) AS rp WHERE rp.key = 'value'"
     baseline = ex.build_baseline(
-        BaselineExtractionParams(connection=CONN, date_range=RANGE, output_type=BaselineOutputType.REVENUE, **rev)
+        BaselineExtractionParams(connection=CONN, date_range=RANGE,
+                                 output_type=BaselineOutputType.REVENUE, **rev)
     )
     assert "ecommerce." not in baseline
     assert value_expr in baseline
@@ -1124,7 +1179,8 @@ def test_revenue_event_param_source_everywhere():
     ):
         assert "ecommerce." not in sql
         assert "rp.key = 'value'" in sql
-    assert "event_name = 'subscribe'" in ex.build_continuous(ContinuousExtractionParams(**_exp_kwargs(), **rev))
+    assert "event_name = 'subscribe'" in ex.build_continuous(
+        ContinuousExtractionParams(**_exp_kwargs(), **rev))
 
 
 def test_revenue_defaults_read_the_ecommerce_purchase_block():
@@ -1143,7 +1199,8 @@ def _interaction(**kw) -> InteractionExtractionParams:
         connection=CONN,
         date_range=RANGE,
         param_key="k",
-        experiments=[make_experiment(), make_experiment("exp2", "EXP2", "EXP2_a", "EXP2_b")],
+        experiments=[make_experiment(), make_experiment(
+            "exp2", "EXP2", "EXP2_a", "EXP2_b")],
         **kw,
     )
 
@@ -1172,7 +1229,8 @@ def test_interaction_like_match_strategy():
 
 
 def test_interaction_post_exposure_filter_applies_to_every_kpi():
-    sql = ex.build_interaction(_interaction(post_exposure_filter=True, custom_kpis=[SIGNUP]))
+    sql = ex.build_interaction(_interaction(
+        post_exposure_filter=True, custom_kpis=[SIGNUP]))
     assert "MIN(event_timestamp) AS first_exposure_timestamp" in sql
     for cte in ("ecommerce_data AS (", "add_to_cart_data AS (", "kpi_signups_users AS ("):
         body = sql.split(cte)[1].split("\n),")[0]
@@ -1185,7 +1243,8 @@ def test_interaction_from_shared_scan():
         post_exposure_filter=True, custom_kpis=[PRICING], country_filter="Netherlands", match_strategy="like"
     )
     chain = ex.build_interaction_from_shared_scan(p)
-    assert not chain.lstrip().upper().startswith("WITH") and not chain.rstrip().endswith(";")
+    assert not chain.lstrip().upper().startswith(
+        "WITH") and not chain.rstrip().endswith(";")
     assert "`" not in chain  # no raw-table reads: everything comes from shared_scan
     assert "FROM shared_scan\n" in chain and "FROM shared_scan e" in chain
     assert "e.ep_page_location LIKE '%/pricing%'" in chain

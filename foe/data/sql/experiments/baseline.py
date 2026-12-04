@@ -84,7 +84,8 @@ def build_baseline(p: BaselineExtractionParams, limit: int = 0) -> str:
 
 def _build_baseline_aggregate(p: BaselineExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     user_filter_cte, join_clause = _baseline_user_filter(p, table, suffix)
     segment_filter = _baseline_segment_filter(p)
     rev, txn, qty = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="main")
@@ -154,7 +155,8 @@ WHERE main.{suffix}{segment_filter}{limit_clause};
 
 def _build_baseline_daily(p: BaselineExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     user_filter_cte, join_clause = _baseline_user_filter(p, table, suffix)
     segment_filter = _baseline_segment_filter(p)
     rev, txn, qty = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="main")
@@ -203,7 +205,8 @@ def _build_baseline_per_user(p: BaselineExtractionParams, limit: int = 0) -> str
     Binomial or Gamma) from raw data in PretestEngine's continuous-KPI mode.
     Revenue-only: a binomial baseline has no per-order raw value to fit."""
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     user_filter_cte, join_clause = _baseline_user_filter(p, table, suffix)
     segment_filter = _baseline_segment_filter(p)
     rev, txn, qty = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="main")

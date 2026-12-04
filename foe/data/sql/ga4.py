@@ -45,7 +45,8 @@ def table_ref(project: str, dataset: str) -> str:
     if not _PROJECT_ID_RE.match(project):
         raise ValueError(f"project must be a valid GCP project ID -- got {project!r}.")
     if not _DATASET_ID_RE.match(dataset):
-        raise ValueError(f"dataset must be a valid BigQuery dataset ID (letters, digits, underscore) -- got {dataset!r}.")
+        raise ValueError(
+            f"dataset must be a valid BigQuery dataset ID (letters, digits, underscore) -- got {dataset!r}.")
     return f"`{project}.{dataset}.events_*`"
 
 
@@ -109,9 +110,11 @@ def segment_conditions(
     """
     conditions = []
     if not is_all_filter(device_filter):
-        conditions.append(f"{device_col} = '{escape_literal(device_filter.strip().lower())}'")
+        conditions.append(
+            f"{device_col} = '{escape_literal(device_filter.strip().lower())}'")
     if not is_all_filter(country_filter):
-        conditions.append(f"LOWER({country_col}) = '{escape_literal(country_filter.strip().lower())}'")
+        conditions.append(
+            f"LOWER({country_col}) = '{escape_literal(country_filter.strip().lower())}'")
     return conditions
 
 

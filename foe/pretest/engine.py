@@ -24,8 +24,10 @@ class PretestEngine:
     # Conclusion strings
     # ------------------------------------------------------------------ #
 
-    generate_sample_size_conclusion = staticmethod(_conclusions.generate_sample_size_conclusion)
-    generate_mde_table_conclusion = staticmethod(_conclusions.generate_mde_table_conclusion)
+    generate_sample_size_conclusion = staticmethod(
+        _conclusions.generate_sample_size_conclusion)
+    generate_mde_table_conclusion = staticmethod(
+        _conclusions.generate_mde_table_conclusion)
     generate_power_conclusion = staticmethod(_conclusions.generate_power_conclusion)
 
     # ------------------------------------------------------------------ #
@@ -58,8 +60,10 @@ class PretestEngine:
     # ------------------------------------------------------------------ #
 
     calculate_fixed_sample_size = staticmethod(_sample_size.calculate_fixed_sample_size)
-    calculate_fixed_sample_size_continuous = staticmethod(_sample_size.calculate_fixed_sample_size_continuous)
-    calculate_fixed_sample_size_rpv = staticmethod(_sample_size.calculate_fixed_sample_size_rpv)
+    calculate_fixed_sample_size_continuous = staticmethod(
+        _sample_size.calculate_fixed_sample_size_continuous)
+    calculate_fixed_sample_size_rpv = staticmethod(
+        _sample_size.calculate_fixed_sample_size_rpv)
 
     # ------------------------------------------------------------------ #
     # Power

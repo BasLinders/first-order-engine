@@ -17,7 +17,8 @@ from ._helpers import _esc, _exposure_segment
 
 def build_continuous(p: ContinuousExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     exp = p.experiments[0]
 
     all_variant_strings = [v.string for v in exp.variants]
@@ -31,7 +32,8 @@ def build_continuous(p: ContinuousExtractionParams, limit: int = 0) -> str:
     case_lines = []
     for v in exp.variants:
         op = "LIKE" if p.match_strategy == MatchStrategy.LIKE else "="
-        case_lines.append(f"      WHEN exp_variant_string {op} '{_esc(v.string)}' THEN '{_esc(v.label)}'")
+        case_lines.append(
+            f"      WHEN exp_variant_string {op} '{_esc(v.string)}' THEN '{_esc(v.label)}'")
     case_block = "\n".join(case_lines)
 
     join_type = "INNER JOIN" if p.query_mode == ContinuousQueryMode.REVENUE_ONLY else "LEFT JOIN"
