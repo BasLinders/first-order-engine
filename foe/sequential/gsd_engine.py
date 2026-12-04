@@ -4,11 +4,7 @@ from foe.stats.distributions import norm
 from typing import Optional
 from enum import Enum
 
-
-# These Enums could be moved to a shared `enums.py` file in the future
-class TestType(str, Enum):
-    ONE_SAMPLE = "one_sample"
-    MULTI_SAMPLE = "multi_sample"
+from foe.sequential.engine import TestType
 
 
 class GSDSpendingMethod(str, Enum):
