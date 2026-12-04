@@ -1,0 +1,166 @@
+"""
+Critical values and the moment-based planning core shared by the binomial
+and continuous paths: relative MDE, sample size and power for a two-sample
+test of means, and per-visitor moments compounded from per-transaction ones.
+"""
+
+from typing import Optional
+
+import numpy as np
+
+from foe.stats.distributions import norm
+from foe.core.models import AlternativeHypothesis, VarianceScaling
+
+
+def holm_bonferroni_correction(
+    num_variants: int, alpha: float, alternative: AlternativeHypothesis
+) -> float:
+    """Adjusts alpha for multiple comparisons based on the worst-case step-down."""
+    num_comparisons = num_variants - 1
+    adjusted_alphas = alpha / np.arange(num_comparisons, 0, -1)
+
+    if alternative == AlternativeHypothesis.TWO_SIDED:
+        z_scores = norm.ppf(1 - adjusted_alphas / 2)
+    else:
+        z_scores = norm.ppf(1 - adjusted_alphas)
+
+    return float(np.max(z_scores))
+
+
+def get_z_alpha(
+    num_variants: int, alpha: float, alternative: AlternativeHypothesis
+) -> float:
+    """Handles Z-score selection based on variant count and tails."""
+    if num_variants > 2:
+        return holm_bonferroni_correction(num_variants, alpha, alternative)
+
+    if alternative in [AlternativeHypothesis.GREATER, AlternativeHypothesis.LESS]:
+        return float(norm.ppf(1 - alpha))
+
+    # TWO_SIDED
+    return float(norm.ppf(1 - alpha / 2))
+
+
+def relative_mde(
+    mean: float,
+    variance: float,
+    n_per_variant: float,
+    z_alpha: float,
+    z_power: float,
+    variance_scaling: VarianceScaling = VarianceScaling.EQUAL,
+) -> Optional[float]:
+    """
+    Relative MDE (%) for a two-sample test of means with control variance
+    `variance`; the exact inverse of ``calculate_fixed_sample_size_continuous``.
+
+    EQUAL: both groups share `variance`, so
+        MDE = (z_alpha + z_power) * sqrt(2 * variance / n) / mean.
+
+    CV_CONSTANT: the treatment variance is ``variance * (1 + m)**2`` and
+    grows with the lift m being solved for. With ``K = (z_alpha +
+    z_power)**2`` and ``r = K * variance / (mean**2 * n)``, the sample-size
+    condition ``m**2 = r * (1 + (1 + m)**2)`` has the positive root
+
+        m = (r + sqrt(2r - r**2)) / (1 - r)
+
+    which needs r < 1 (n > K * CV**2). Below that, no finite lift reaches
+    the target power and None is returned.
+    """
+    if variance_scaling == VarianceScaling.CV_CONSTANT:
+        r = (z_alpha + z_power) ** 2 * variance / (mean**2 * n_per_variant)
+        if r >= 1:
+            return None
+        return float((r + np.sqrt(2 * r - r**2)) / (1 - r) * 100)
+    se = np.sqrt(2 * variance / n_per_variant)
+    return float((z_alpha + z_power) * se / mean * 100)
+
+
+def _relative_mde_binomial(
+    baseline_rate: float, n_per_variant: float, z_alpha: float, z_power: float
+) -> float:
+    """
+    Relative MDE (%) for a binomial KPI under ``run_synthesis``'s unpooled
+    z-test: the lift whose required sample size
+    ``(z_alpha + z_power)**2 * (p1*q1 + p2*q2) / delta**2`` equals
+    `n_per_variant`, so it is the exact inverse of
+    ``calculate_fixed_sample_size``.
+
+    The treatment variance depends on the lift being solved for. With
+    ``p2 = p + delta`` we have ``p2*q2 = p*q + delta*(1 - 2p) - delta**2``,
+    so with ``K = (z_alpha + z_power)**2`` the condition is the quadratic
+
+        (n + K) * delta**2 - K * (1 - 2p) * delta - 2 * K * p * q = 0
+
+    whose positive root is the absolute MDE. That root stays below 1 - p
+    (so p2 <= 1) whenever n > K * p / (1 - p).
+    """
+    p = baseline_rate
+    n = n_per_variant
+    k = (z_alpha + z_power) ** 2
+    b = k * (1 - 2 * p)
+    delta = (b + np.sqrt(b**2 + 8 * k * p * (1 - p) * (n + k))) / (2 * (n + k))
+    return float(delta / p * 100)
+
+
+def _sample_size_per_variant(
+    mde_absolute: float,
+    var_null_sum: float,
+    var_alt_sum: float,
+    z_alpha: float,
+    z_power: float,
+) -> int:
+    """
+    Per-variant n for a two-sample test:
+        n = (z_alpha*sqrt(V0) + z_power*sqrt(V1))**2 / delta**2
+    where V0 / V1 are the summed two-group variances under H0 / H1.
+    """
+    term1 = z_alpha * np.sqrt(var_null_sum)
+    term2 = z_power * np.sqrt(var_alt_sum)
+    return int(np.ceil(((term1 + term2) ** 2) / (mde_absolute ** 2)))
+
+
+def _power_two_sample(
+    delta: float,
+    var_null_sum: float,
+    var_alt_sum: float,
+    n_per_variant: float,
+    z_alpha: float,
+    alternative: AlternativeHypothesis,
+) -> float:
+    """
+    Exact two-sample z-test power. `z_alpha` is the already-tail-adjusted
+    critical value (so TWO_SIDED passes the alpha/2 value).
+
+    The public callers target ``run_synthesis``'s unpooled test, so they
+    pass the H1 summed variance for both `var_null_sum` and
+    `var_alt_sum`; power then reduces to ``Phi(delta/SE1 - z_alpha)``
+    (plus ``Phi(-delta/SE1 - z_alpha)`` when two-sided). Separate
+    arguments are kept for a pooled-test variant.
+    """
+    se_null = np.sqrt(var_null_sum / n_per_variant)
+    se_alt = np.sqrt(var_alt_sum / n_per_variant)
+    if alternative == AlternativeHypothesis.TWO_SIDED:
+        return float(
+            norm.cdf((delta - z_alpha * se_null) / se_alt)
+            + norm.cdf((-delta - z_alpha * se_null) / se_alt)
+        )
+    return float(norm.cdf((delta - z_alpha * se_null) / se_alt))
+
+
+def compound_per_visitor_moments(
+    txn_mean: float, txn_variance: float, conversion_rate: float
+) -> tuple[float, float]:
+    """
+    Per-visitor mean and variance of a revenue-style metric, built from the
+    per-transaction (buyer) distribution and the conversion rate p:
+
+        mean   = p * m
+        var    = p * v + m**2 * p * (1 - p)
+
+    Lets a per-transaction sample (mean m, variance v) plus a conversion
+    rate describe the per-visitor metric, with n then counted in visitors.
+    """
+    p = conversion_rate
+    mean_r = p * txn_mean
+    var_r = p * txn_variance + (txn_mean ** 2) * p * (1 - p)
+    return float(mean_r), float(var_r)

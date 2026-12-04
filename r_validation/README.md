@@ -124,7 +124,7 @@ Run from inside `r_validation/` so the notebooks can import `validation_helpers.
 
 ## Not covered yet
 
-- `foe.pretest.forecasting.TrafficForecastingEngine` (Prophet traffic forecast). This could be
+- `foe.pretest.TrafficForecastingEngine` (Prophet traffic forecast). This could be
   checked against R's `prophet` package, but fitted Prophet models are only loosely
   reproducible across languages.
 - The CV-constant (unequal-variance) branch of the continuous sample-size formula has no

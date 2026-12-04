@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.stats import norm
 
-from foe.pretest.operations import PretestEngine
+from foe.pretest import PretestEngine
 from foe.core.models import (
     AlternativeHypothesis,
     AnalysisUnit,

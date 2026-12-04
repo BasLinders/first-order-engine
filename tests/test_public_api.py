@@ -68,6 +68,10 @@ PUBLIC_API = {
         "fpr_at_p_value",
         "resolve_prior",
     ],
+    "foe.pretest": [
+        "PretestEngine",
+        "TrafficForecastingEngine",
+    ],
 }
 
 # (package, class) -> methods that must exist on it. Hexkit calls these on
@@ -88,6 +92,18 @@ ENGINE_METHODS = {
         "estimate_monetary_impact_per_variant",
         "generate_monetary_conclusion",
         "run_synthesis",
+    ],
+    ("foe.pretest", "PretestEngine"): [
+        "calculate_fixed_sample_size",
+        "calculate_fixed_sample_size_continuous",
+        "calculate_mde_from_forecast",
+        "calculate_mde_table",
+        "calculate_mde_table_continuous",
+        "calculate_power_binomial",
+        "calculate_power_continuous",
+        "compound_per_visitor_moments",
+        "get_z_alpha",
+        "relative_mde",
     ],
 }
 

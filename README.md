@@ -83,9 +83,14 @@ first-order-engine/
 │   │   └── operations.py        # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
 │   ├── sequential/
 │   │   └── operations.py        # SequentialEngine (LLR bounds, trajectory processing)
-│   ├── pretest/
-│   │   ├── operations.py        # PretestEngine (sample size, MDE)
-│   │   └── forecasting.py       # TrafficForecastingEngine: Prophet-based traffic forecasting
+│   ├── pretest/                 # Import from foe.pretest
+│   │   ├── engine.py            # PretestEngine facade
+│   │   ├── core.py              # Critical values; moment-based MDE, sample size and power maths
+│   │   ├── mde.py               # MDE tables and seasonal MDE from a traffic forecast
+│   │   ├── sample_size.py       # Fixed-horizon sample size
+│   │   ├── power.py             # Power
+│   │   ├── conclusions.py       # Conclusion text
+│   │   └── forecasting.py       # TrafficForecastingEngine: Prophet-based traffic forecasting (loaded lazily)
 │   ├── forecasting/
 │   │   └── operations.py        # ForecastingEngine (conversions/revenue, holidays, covariates)
 │   ├── srm/
