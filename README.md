@@ -29,7 +29,7 @@ graph LR
     subgraph "first-order-pipeline"
         BQ[(BigQuery)] -->|fetch_bigquery_data| T[Transform to ExperimentInput]
         T --> FOE
-        FOE -->|statistical results| AT[Airtable]
+        FOE -->|statistical results| AT[Report]
     end
 
     subgraph "first-order-engine (this repo)"
