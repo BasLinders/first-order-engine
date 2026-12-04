@@ -79,10 +79,11 @@ first-order-engine/
 │   │   ├── risk.py              # False-positive risk (incl. at observed p) and FNDR maths
 │   │   ├── confidence.py        # Confidence intervals, non-inferiority testing
 │   │   └── boschloo.py          # BoschlooEngine (exact test)
-│   ├── bayesian/
-│   │   └── operations.py        # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
-│   ├── sequential/
-│   │   └── operations.py        # SequentialEngine (LLR bounds, trajectory processing)
+│   ├── bayesian/                # Import from foe.bayesian
+│   │   └── engine.py            # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
+│   ├── sequential/              # Import from foe.sequential
+│   │   ├── engine.py            # SequentialEngine (LLR bounds, trajectory processing)
+│   │   └── gsd_engine.py        # GSDEngine (group-sequential designs)
 │   ├── pretest/                 # Import from foe.pretest
 │   │   ├── engine.py            # PretestEngine facade
 │   │   ├── core.py              # Critical values; moment-based MDE, sample size and power maths
@@ -91,14 +92,15 @@ first-order-engine/
 │   │   ├── power.py             # Power
 │   │   ├── conclusions.py       # Conclusion text
 │   │   └── forecasting.py       # TrafficForecastingEngine: Prophet-based traffic forecasting (loaded lazily)
-│   ├── forecasting/
-│   │   └── operations.py        # ForecastingEngine (conversions/revenue, holidays, covariates)
-│   ├── srm/
-│   │   └── operations.py        # SRMEngine (chi-squared traffic checks)
-│   ├── interaction/
-│   │   └── operations.py        # InteractionEngine (factorial binomial GLM + pairwise interaction screen)
-│   ├── behavioral/
-│   │   └── operations.py        # BehavioralEngine (funnel & segment analysis)
+│   ├── forecasting/             # Import from foe.forecasting
+│   │   ├── engine.py            # ForecastingEngine (conversions/revenue, holidays, covariates; loaded lazily)
+│   │   └── mock_data.py         # Synthetic forecasting data for demos and tests
+│   ├── srm/                     # Import from foe.srm
+│   │   └── engine.py            # SRMEngine (chi-squared traffic checks)
+│   ├── interaction/             # Import from foe.interaction
+│   │   └── engine.py            # InteractionEngine (factorial binomial GLM + pairwise interaction screen)
+│   ├── behavioral/              # Import from foe.behavioral
+│   │   └── engine.py            # BehavioralEngine (funnel & segment analysis)
 │   ├── continuous/              # Import from foe.continuous
 │   │   ├── engine.py            # ContinuousMetricEngine facade, run_comparison_suite
 │   │   ├── paths.py             # Gamma, heuristic and Negative Binomial analysis paths
@@ -108,8 +110,8 @@ first-order-engine/
 │   │   ├── outliers.py          # Outlier detection and winsorizing
 │   │   ├── monetary.py          # Business case projection
 │   │   └── _types.py            # NegBinFitResult and internal result carriers
-│   ├── viz/
-│   │   └── operations.py        # VizEngine (JSON-ready chart coordinates)
+│   ├── viz/                     # Import from foe.viz
+│   │   └── engine.py            # VizEngine (JSON-ready chart coordinates)
 │   └── data/                    # Opt-in I/O exception — requires `pip install foe[bigquery]`
 │       ├── engine.py            # DataEngine (OAuth, BQ client, execution, extraction recipes)
 │       └── sql/
@@ -154,7 +156,7 @@ first-order-engine/
 ```python
 from foe.core.models import ExperimentInput
 from foe.frequentist import FrequentistEngine
-from foe.bayesian.operations import BayesianEngine, get_beta_prior, get_lift_prior
+from foe.bayesian import BayesianEngine, get_beta_prior, get_lift_prior
 
 # --- Frequentist ---
 data = ExperimentInput(

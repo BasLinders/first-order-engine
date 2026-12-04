@@ -20,16 +20,16 @@ RESTRICTED = ("scipy", "statsmodels", "patsy", "pingouin")
 STATS_PKG_ALLOWED = {"scipy.special", "scipy.optimize"}
 
 ALLOWED_ELSEWHERE = {
-    "behavioral/operations.py": {"scipy.stats"},  # PR 6
+    "behavioral/engine.py": {"scipy.stats"},  # PR 6
     "continuous/paths.py": {"scipy.stats"},  # PR 6
     "continuous/posthoc.py": {"scipy.stats"},  # PR 6, PR 8
     "frequentist/boschloo.py": {"scipy.stats"},  # PR 7
-    "interaction/operations.py": {
+    "interaction/engine.py": {
         "statsmodels.api",  # PR 5
         "statsmodels.genmod.generalized_linear_model",  # PR 5
         "patsy",  # PR 5
     },
-    "srm/operations.py": {"scipy.stats"},  # PR 6
+    "srm/engine.py": {"scipy.stats"},  # PR 6
 }
 
 

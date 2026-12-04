@@ -10,7 +10,7 @@ from foe.core.models import (
     GrowthMode,
     SeasonalityMode,
 )
-from foe.forecasting.operations import ForecastingEngine
+from foe.forecasting import ForecastingEngine
 
 
 # --------------------------------------------------------------------- #

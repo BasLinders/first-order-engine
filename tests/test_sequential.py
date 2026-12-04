@@ -4,7 +4,7 @@ upper-boundary crossing must only be a 'winner' when the variant is ahead."""
 import pandas as pd
 import pytest
 
-from foe.sequential.operations import SequentialEngine, TestType
+from foe.sequential import SequentialEngine, TestType
 
 
 def _trajectory(ctrl_cr: float, var_cr: float, days: int = 14, daily_n: int = 2000):

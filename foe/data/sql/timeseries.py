@@ -3,7 +3,7 @@ foe/data/sql/timeseries.py
 
 Builds a daily time-series export from GA4 events_* -- feeds
 ForecastingEngine's date_col/conversions_col/revenue_col contract directly
-(see foe.forecasting.operations). Always pulled at daily grain:
+(see foe.forecasting.engine). Always pulled at daily grain:
 ForecastingEngine resamples to weekly/monthly itself, so pulling anything
 coarser here would throw away information for no benefit.
 
