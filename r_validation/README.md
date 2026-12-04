@@ -27,7 +27,8 @@ re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
 0.14.6) for the studentized-residual outlier rule and its 90/10 case; notebook 01 re-run (R 4.6.2,
 rpy2 3.6.9, sandwich 3.1.3) after Lin's adjustment moved to native OLS with HC3; notebook 04
-re-run (R 4.6.2, MASS 7.3.66) after the NB2 fit moved to the exact native profile likelihood).
+re-run (R 4.6.2, MASS 7.3.66) after the NB2 fit moved to the exact native profile likelihood; notebook 07
+re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels).
 
 ### Tolerances
 
