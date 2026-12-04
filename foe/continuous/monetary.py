@@ -6,7 +6,7 @@ from foe.core.models import (
     AlternativeHypothesis,
     AnalysisUnit,
 )
-from foe.frequentist.confidence import compute_interval_difference
+from foe.frequentist import compute_interval_difference
 
 
 def estimate_monetary_impact_per_variant(

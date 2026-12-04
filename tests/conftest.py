@@ -9,7 +9,7 @@ of the same name, so adding this file does not break existing tests.
 import pytest
 
 from foe.bayesian.operations import BayesianEngine, get_beta_prior, get_lift_prior
-from foe.frequentist.operations import FrequentistEngine
+from foe.frequentist import FrequentistEngine
 from foe.core.models import ExperimentInput
 
 

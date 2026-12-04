@@ -51,6 +51,23 @@ PUBLIC_API = {
         "ContinuousMetricEngine",
         "NegBinFitResult",
     ],
+    "foe.frequentist": [
+        "BoschlooEngine",
+        "FrequentistEngine",
+        "apply_sidak",
+        "compute_non_inferiority",
+        "risk",
+    ],
+    "foe.frequentist.risk": [
+        "DEFAULT_PRIOR",
+        "DEFAULT_SENSITIVITY_MODE",
+        "PRIOR_PRESETS",
+        "assess_risk",
+        "false_negative_discovery_rate",
+        "false_positive_risk",
+        "fpr_at_p_value",
+        "resolve_prior",
+    ],
 }
 
 # (package, class) -> methods that must exist on it. Hexkit calls these on
@@ -65,6 +82,12 @@ ENGINE_METHODS = {
         "run_business_case",
         "run_comparison_suite",
         "winsorize_series",
+    ],
+    ("foe.frequentist", "FrequentistEngine"): [
+        "calculate_aggregate_variance_factor",
+        "estimate_monetary_impact_per_variant",
+        "generate_monetary_conclusion",
+        "run_synthesis",
     ],
 }
 

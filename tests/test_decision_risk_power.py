@@ -6,7 +6,7 @@ observed effect (where it is a function of the p-value and adds nothing).
 import pytest
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
-from foe.frequentist.operations import FrequentistEngine as Engine, apply_sidak
+from foe.frequentist import FrequentistEngine as Engine, apply_sidak
 
 GREATER = AlternativeHypothesis.GREATER
 LESS = AlternativeHypothesis.LESS

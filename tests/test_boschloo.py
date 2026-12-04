@@ -4,8 +4,8 @@ import pytest
 from scipy.stats import fisher_exact
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
-from foe.frequentist.boschloo import BoschlooEngine
-from foe.frequentist.operations import FrequentistEngine, apply_sidak
+from foe.frequentist import BoschlooEngine
+from foe.frequentist import FrequentistEngine, apply_sidak
 
 GREATER = AlternativeHypothesis.GREATER
 LESS = AlternativeHypothesis.LESS
