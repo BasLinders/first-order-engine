@@ -1,5 +1,5 @@
 """
-foe/forecasting/operations.py
+foe/forecasting/engine.py
 
 Prophet-based forecasting for conversions and/or revenue at daily/weekly/
 monthly granularity, with optional custom holidays/events and user-supplied

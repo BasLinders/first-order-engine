@@ -3,7 +3,7 @@ import pytest
 from pydantic import ValidationError
 from scipy.stats import beta as beta_dist, norm
 
-from foe.bayesian.operations import (
+from foe.bayesian import (
     BayesianEngine,
     get_beta_prior,
     get_lift_prior,

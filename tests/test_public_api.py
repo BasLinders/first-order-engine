@@ -72,6 +72,23 @@ PUBLIC_API = {
         "PretestEngine",
         "TrafficForecastingEngine",
     ],
+    "foe.bayesian": [
+        "BayesianEngine",
+        "LiftPrior",
+        "get_lift_prior",
+        "mc_margin",
+        "prior_prob_positive_lift",
+    ],
+    "foe.sequential": [
+        "SequentialEngine",
+        "TestType",
+    ],
+    "foe.srm": ["SRMEngine"],
+    "foe.interaction": ["InteractionEngine"],
+    "foe.behavioral": ["BehavioralEngine"],
+    "foe.forecasting": ["ForecastingEngine"],
+    "foe.viz": ["VizEngine"],
+    "foe.data": ["DataEngine"],
 }
 
 # (package, class) -> methods that must exist on it. Hexkit calls these on

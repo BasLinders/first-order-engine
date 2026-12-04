@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from foe.interaction.operations import InteractionEngine
+from foe.interaction import InteractionEngine
 from foe.stats.multiple_testing import benjamini_hochberg
 
 TOL = dict(rel=1e-10, abs=1e-12)

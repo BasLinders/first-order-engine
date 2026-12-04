@@ -35,7 +35,7 @@ class TimeSeriesExtractionParams(BaseModel):
     Settings for a daily time-series export -- feeds ForecastingEngine's
     date_col/conversions_col/revenue_col contract directly. Always pulled
     at daily grain: ForecastingEngine resamples to weekly/monthly itself
-    (see foe.forecasting.operations), so pulling anything coarser here
+    (see foe.forecasting.engine), so pulling anything coarser here
     would throw away information for no benefit.
     """
 

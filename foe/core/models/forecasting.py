@@ -185,7 +185,7 @@ class ForecastingResult(BaseModel):
     Standardized output of ForecastingEngine.fit(). Holds one
     SingleTargetForecast per requested target: conversions and revenue are
     fit as two independent Prophet models rather than one derived from the
-    other (see foe.forecasting.operations module docstring for why).
+    other (see foe.forecasting.engine module docstring for why).
     """
 
     model_config = ConfigDict(frozen=True)

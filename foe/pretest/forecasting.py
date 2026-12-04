@@ -11,7 +11,7 @@ class TrafficForecastingEngine:
     Isolated from the core engine to manage heavy dependencies (Prophet/Stan);
     imports only pandas, Prophet, and the lightweight AnalysisUnit enum.
 
-    Named distinctly from foe.forecasting.operations.ForecastingEngine: this
+    Named distinctly from foe.forecasting.ForecastingEngine: this
     class produces the daily count/value projections that feed pre-test MDE
     planning (PretestEngine.calculate_mde_from_forecast), while the sibling
     engine forecasts conversions/revenue with holidays, covariates, and

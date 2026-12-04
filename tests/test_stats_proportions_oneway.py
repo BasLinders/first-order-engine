@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from foe.behavioral.operations import BehavioralEngine
+from foe.behavioral import BehavioralEngine
 from foe.continuous import ContinuousMetricEngine
 from foe.core.models import AlternativeHypothesis
 from foe.frequentist import BoschlooEngine

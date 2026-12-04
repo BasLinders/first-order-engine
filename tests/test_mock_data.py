@@ -1,7 +1,7 @@
 import pandas as pd
 
-from foe.forecasting.mock_data import generate_mock_forecast_data
-from foe.forecasting.operations import ForecastingEngine
+from foe.forecasting import generate_mock_forecast_data
+from foe.forecasting import ForecastingEngine
 
 
 def test_generate_mock_forecast_data_shape():
