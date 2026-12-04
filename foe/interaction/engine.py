@@ -1,18 +1,22 @@
 import itertools
-import re
-import warnings as _warnings
 import numpy as np
 import pandas as pd
-import statsmodels.api as sm
-import patsy
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
+from foe.interaction.design import DesignColumn, factorial_design
 from foe.stats.distributions import chi2, norm
+from foe.stats.glm import BinomialGLMResult, binomial_glm
 from foe.stats.multiple_testing import benjamini_hochberg
 
-# Pre-compiled regex for parsing statsmodels coefficient names like:
-# "C(test1)[T.VariantB]"  →  group(1)="test1", group(2)="VariantB"
-_COEF_TERM_RE = re.compile(r"C\((\w+)\)\[T\.([^\]]+)\]")
+_SEPARATION_WARNING = (
+    "Perfect separation detected — one or more variant combinations "
+    "may have a 0% or 100% conversion rate. Affected coefficient "
+    "estimates and p-values should be treated with caution."
+)
+_NOT_ESTIMABLE_CONCLUSION = (
+    "Not estimable: the data lacks the variant combinations needed to "
+    "separate this term from the others."
+)
 
 
 class InteractionEngine:
@@ -27,13 +31,20 @@ class InteractionEngine:
 
     @staticmethod
     def generate_interaction_conclusion(
-        term_label: str, coef: float, p_value: float, alpha: float = 0.05
+        term_label: str,
+        coef: float,
+        p_value: float,
+        alpha: float = 0.05,
+        is_interaction: Optional[bool] = None,
     ) -> str:
         """
         Generates definitive business statements for main effects and interactions.
+        Pass is_interaction; when it is None, it is inferred from the label
+        ("Clash/Synergy" in term_label), which a variant name can fool.
         """
         is_significant = bool(p_value < alpha)
-        is_interaction = "Clash/Synergy" in term_label
+        if is_interaction is None:
+            is_interaction = "Clash/Synergy" in term_label
 
         if not is_interaction:
             if not is_significant:
@@ -104,107 +115,100 @@ class InteractionEngine:
         self, df: pd.DataFrame, test_cols: List[str], alpha: float = 0.05
     ) -> Tuple[List[Dict[str, Any]], List[str]]:
         """
-        Orchestrates preparation, model fitting, and JSON-safe extraction.
-        Builds the design matrix safely using patsy to avoid formula parser bugs.
+        Fits the full-factorial binomial GLM (logit link) on the variant
+        combinations, summed over rows, and returns one row per model term.
+        Each test's reference level is its alphabetically first variant.
 
         Returns
         -------
         results : list[dict]
-            One entry per model term, with JSON-serializable fields.
+            One entry per model term, in patsy's column order, with
+            JSON-serializable fields: term, raw_term (patsy format, e.g.
+            C(t1)[T.B]:C(t2)[T.B]), is_interaction, coefficient, std_err,
+            z_score, p_value, is_significant, conclusion. A term the data
+            cannot estimate (its variant combinations are missing) has nan
+            coefficient, std_err, z_score and p_value.
         fit_warnings : list[str]
-            Human-readable messages for any PerfectSeparationWarning or
-            numerical RuntimeWarning raised during fitting.
+            Human-readable messages: perfect separation (a variant
+            combination with a 0% or 100% conversion rate), terms that are
+            not estimable, and non-convergence.
         """
-        from statsmodels.genmod.generalized_linear_model import PerfectSeparationWarning
-
         self._validate_inputs(df, test_cols)
         processed_df = self.prepare_aggregated_format(df, test_cols)
-
-        # 1. Prepare 2D Endogenous Variable (Response)
-        endog = processed_df[["conversions", "non_conversions"]].to_numpy()
-
-        # 2. Build Exogenous Design Matrix via patsy
-        formula_rhs = " * ".join([f"C({col})" for col in test_cols])
-        exog = patsy.dmatrix(
-            f"~ {formula_rhs}", data=processed_df, return_type="dataframe"
+        cells = (
+            processed_df.groupby(test_cols, sort=True)[["visitors", "conversions"]]
+            .sum()
+            .reset_index()
         )
+        X, columns = factorial_design(cells, test_cols)
 
         try:
-            with _warnings.catch_warnings(record=True) as caught:
-                _warnings.simplefilter("always")
-                model = sm.GLM(
-                    endog=endog,
-                    exog=exog,
-                    family=sm.families.Binomial(),
-                ).fit()
-        except Exception as e:
+            fit = binomial_glm(X, cells["conversions"], cells["visitors"])
+        except (ValueError, np.linalg.LinAlgError) as e:
             raise ValueError(f"Interaction model fitting failed: {e}") from e
 
-        # Translate captured warnings into readable strings and deduplicate.
-        # statsmodels tends to emit each warning twice (once per IRLS pass).
-        seen: set = set()
         fit_warnings: List[str] = []
-        for w in caught:
-            if issubclass(w.category, PerfectSeparationWarning):
-                msg = (
-                    "Perfect separation detected — one or more variant combinations "
-                    "may have a 0% or 100% conversion rate. Affected coefficient "
-                    "estimates and p-values should be treated with caution."
-                )
-            elif issubclass(w.category, RuntimeWarning) and "divide by zero" in str(w.message):
-                msg = (
-                    "Numerical instability during fitting (divide by zero in scale "
-                    "calculation). This is typically a secondary symptom of perfect "
-                    "separation — see the data quality warning above."
-                )
-            else:
-                continue
-            if msg not in seen:
-                seen.add(msg)
-                fit_warnings.append(msg)
-
-        # 3. Extract and parse results into JSON format
-        return self._format_summary_table(model, alpha=alpha), fit_warnings
-
-    def _format_summary_table(
-        self, model, alpha: float
-    ) -> List[Dict[str, Any]]:
-        """
-        Parses the raw statsmodels summary into a JSON-ready list of dicts.
-        Uses the caller-supplied alpha for both is_significant and conclusion
-        so the two fields are always consistent.
-        """
-        summary_df = model.summary2().tables[1].copy()
-        results = []
-
-        for raw_name, row in summary_df.iterrows():
-            clean_name = self._rename_coefficient(str(raw_name))
-            coef = float(row["Coef."])
-            p_val = float(row["P>|z|"])
-            is_significant = bool(p_val < alpha)
-
-            # Skip the intercept/baseline conclusion as it represents the raw control state
-            conclusion = (
-                "Baseline Group"
-                if clean_name == "Baseline (Control Group)"
-                else self.generate_interaction_conclusion(
-                    term_label=clean_name, coef=coef, p_value=p_val, alpha=alpha
-                )
+        # The factorial model is saturated on the observed combinations, so
+        # its MLE exists exactly when no combination has a 0% or 100% rate.
+        conv, vis = cells["conversions"], cells["visitors"]
+        if ((conv == 0) | (conv == vis)).any() or fit.boundary:
+            fit_warnings.append(_SEPARATION_WARNING)
+        elif not fit.converged:
+            fit_warnings.append(
+                f"The model did not converge in {fit.iterations} iterations. "
+                f"Coefficient estimates and p-values may be unreliable."
+            )
+        if fit.aliased.any():
+            terms = [c.term for c, a in zip(columns, fit.aliased) if a]
+            fit_warnings.append(
+                f"Not estimable: {', '.join(terms)}. Some variant combinations have "
+                f"no data, so these terms cannot be separated from the others and "
+                f"were left out of the model."
             )
 
+        return self._format_results(columns, fit, alpha=alpha), fit_warnings
+
+    def _format_results(
+        self, columns: List[DesignColumn], fit: BinomialGLMResult, alpha: float
+    ) -> List[Dict[str, Any]]:
+        """
+        One JSON-ready dict per design column. Uses the caller-supplied alpha
+        for both is_significant and conclusion so the two always agree.
+        """
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z_scores = fit.params / fit.bse
+        p_values = 2.0 * norm.sf(np.abs(z_scores))
+
+        results = []
+        for col, coef, se, z, p, aliased in zip(
+            columns, fit.params, fit.bse, z_scores, p_values, fit.aliased
+        ):
+            if aliased:
+                conclusion = _NOT_ESTIMABLE_CONCLUSION
+            elif col.is_intercept:
+                # The intercept is the raw control state, not an effect.
+                conclusion = "Baseline Group"
+            else:
+                conclusion = self.generate_interaction_conclusion(
+                    term_label=col.term,
+                    coef=float(coef),
+                    p_value=float(p),
+                    alpha=alpha,
+                    is_interaction=col.is_interaction,
+                )
             results.append(
                 {
-                    "term": clean_name,
-                    "raw_term": str(raw_name),
-                    "coefficient": coef,
-                    "std_err": float(row["Std.Err."]),
-                    "z_score": float(row["z"]),
-                    "p_value": p_val,
-                    "is_significant": is_significant,
+                    "term": col.term,
+                    "raw_term": col.raw_term,
+                    "is_interaction": col.is_interaction,
+                    "coefficient": float(coef),
+                    "std_err": float(se),
+                    "z_score": float(z),
+                    "p_value": float(p),
+                    "is_significant": bool(p < alpha),
                     "conclusion": conclusion,
                 }
             )
-
         return results
 
     # --- Pairwise interaction screen ---------------------------------------
@@ -276,7 +280,11 @@ class InteractionEngine:
             row["q_value"] = q
             row["is_significant"] = bool(q < alpha)
             row["conclusion"] = self.generate_interaction_conclusion(
-                term_label=row["term"], coef=row["coefficient"], p_value=q, alpha=alpha
+                term_label=row["term"],
+                coef=row["coefficient"],
+                p_value=q,
+                alpha=alpha,
+                is_interaction=True,
             )
 
         return rows, screen_warnings
@@ -413,25 +421,3 @@ class InteractionEngine:
 
         if df[test_cols].isnull().any().any():
             raise ValueError("Test variant columns contain null values.")
-
-    @staticmethod
-    def _rename_coefficient(name: str) -> str:
-        """Converts a single statsmodels coefficient name to a readable label."""
-        if name == "Intercept":
-            return "Baseline (Control Group)"
-
-        if ":" in name:
-            parts = name.split(":")
-            clean_parts = []
-            for part in parts:
-                m = _COEF_TERM_RE.fullmatch(part.strip())
-                clean_parts.append(
-                    f"{m.group(1)} ({m.group(2)})" if m else part.strip()
-                )
-            return " & ".join(clean_parts) + " — Clash/Synergy"
-
-        m = _COEF_TERM_RE.fullmatch(name.strip())
-        if m:
-            return f"{m.group(1)} ({m.group(2)})"
-
-        return name
