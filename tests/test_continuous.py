@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-from foe.continuous.operations import ContinuousMetricEngine
+from foe.continuous import ContinuousMetricEngine
 from foe.core.models import (
     AlternativeHypothesis,
     AnalysisUnit,

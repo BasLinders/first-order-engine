@@ -47,7 +47,25 @@ PUBLIC_API = {
         "build_sequential",
         "build_shared_scan_select",
     ],
+    "foe.continuous": [
+        "ContinuousMetricEngine",
+        "NegBinFitResult",
+    ],
+}
 
+# (package, class) -> methods that must exist on it. Hexkit calls these on
+# the class or an instance; see docs/module-split.md "Hexkit's FOE surface".
+ENGINE_METHODS = {
+    ("foe.continuous", "ContinuousMetricEngine"): [
+        "detect_outliers",
+        "fit_gamma",
+        "fit_negbin",
+        "generate_monetary_conclusion",
+        "is_count_kpi",
+        "run_business_case",
+        "run_comparison_suite",
+        "winsorize_series",
+    ],
 }
 
 
@@ -73,3 +91,12 @@ def test_all_entries_resolve(package):
     module = importlib.import_module(package)
     broken = [n for n in getattr(module, "__all__", ()) if not hasattr(module, n)]
     assert not broken, f"{package}.__all__ names that do not exist: {broken}"
+
+
+@pytest.mark.parametrize(
+    "package,cls_name,method",
+    [(pkg, cls, m) for (pkg, cls), methods in ENGINE_METHODS.items() for m in methods],
+)
+def test_engine_method_callable(package, cls_name, method):
+    cls = getattr(importlib.import_module(package), cls_name)
+    assert callable(getattr(cls, method, None)), f"{cls_name}.{method} is missing"

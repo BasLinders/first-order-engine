@@ -1,0 +1,221 @@
+"""
+Analysis path implementations behind run_comparison_suite: Gamma family,
+heuristic decision tree, and Negative Binomial.
+"""
+
+import numpy as np
+from scipy.stats import normaltest, levene, kruskal, mannwhitneyu
+
+from foe.stats import distributions as dist
+from foe.stats import oneway
+from foe.core.models import AnalysisUnit
+from foe.continuous._types import _PathOutcome
+from foe.continuous.posthoc import (
+    dunn_test,
+    eta_squared,
+    games_howell,
+    tukey_hsd,
+    welch_anova,
+)
+from foe.continuous.gamma import fit_unit_model, run_gamma_posthoc
+from foe.continuous.negbin import is_count_kpi, run_negbin_posthoc, _run_negbin_lrt
+
+
+def _run_gamma_path(
+    work, kpi, group_col, groups, num_groups, unit, alpha,
+    control_label,
+) -> _PathOutcome:
+    test_name = _gamma_test_name(unit)
+    ll_null, n_params = fit_unit_model(work[kpi], unit)
+    ll_alt = 0.0
+    for grp in groups:
+        ll_g, _ = fit_unit_model(grp, unit)
+        ll_alt += ll_g
+
+    if np.isnan(ll_null) or np.isnan(ll_alt):
+        # Validation should prevent this; treat as "no detectable difference".
+        return _PathOutcome(
+            test_name=test_name, p_value=1.0,
+            extra_warnings=[
+                "The likelihood model could not be fit on all groups; the global "
+                "test was treated as non-significant."
+            ],
+        )
+
+    df_diff = n_params * (num_groups - 1)
+    lr_stat = max(2.0 * (ll_alt - ll_null), 0.0)
+    p_value = float(dist.chi2.sf(lr_stat, df=df_diff))
+    outcome = _PathOutcome(
+        test_name=test_name, p_value=p_value,
+        test_statistic=lr_stat, test_statistic_name="LR",
+    )
+
+    if p_value < alpha and num_groups > 2:
+        if control_label:
+            outcome.posthoc = run_gamma_posthoc(
+                work, kpi, group_col, control_label, unit, alpha
+            )
+            outcome.posthoc_test_name = (
+                "Two-part hurdle LRT vs control (Bonferroni)"
+                if unit == AnalysisUnit.PER_VISITOR
+                else "Gamma LRT vs control (Bonferroni)"
+            )
+        else:
+            outcome.extra_warnings.append(
+                "Global Gamma test is significant with 3+ groups, but no "
+                "control_label was provided for post-hoc comparisons."
+            )
+
+    return outcome
+
+
+def _gamma_test_name(unit: AnalysisUnit) -> str:
+    return (
+        "Two-Part Hurdle (Likelihood Ratio Test)"
+        if unit == AnalysisUnit.PER_VISITOR
+        else "Gamma GLM (Likelihood Ratio Test)"
+    )
+
+
+def _run_heuristic_path(
+    work, kpi, group_col, labels, groups, num_groups, alpha,
+    control_label,
+    count_max_unique: int = 50,
+    count_max_unique_ratio: float = 0.05,
+) -> _PathOutcome:
+    # Count-data gate runs first: a discrete, non-negative count KPI
+    # (e.g. items/tickets per buyer) violates the continuous-data
+    # assumptions the normality/variance tree below is built on, no
+    # matter what a normality test reports on a large sample.
+    if is_count_kpi(
+        work[kpi],
+        max_unique_for_check=count_max_unique,
+        max_unique_ratio=count_max_unique_ratio,
+    ):
+        return _run_negbin_path(
+            work, kpi, group_col, num_groups, alpha, control_label,
+        )
+
+    # Normality of residuals via D'Agostino's K^2 omnibus test (skewness +
+    # kurtosis): reliable for large samples and no N > 5000 warning, so the
+    # full residual vector is used. The kurtosis component needs N >= 20;
+    # below that, fall back to non-parametric handling.
+    resid = oneway.residuals(work[kpi], work[group_col])
+    resid = resid[~np.isnan(resid)]
+    normality_stat = normality_p = None
+    if len(resid) >= 20:
+        normality_stat, normality_p = (float(x) for x in normaltest(resid))
+        is_normal = bool(normality_p >= 0.05)
+    else:
+        is_normal = False
+
+    # Homogeneity of variance.
+    levene_stat, levene_p = (float(x) for x in levene(*groups))
+    is_homogeneous = bool(levene_p >= 0.05)
+
+    outcome = _PathOutcome(
+        test_name="", p_value=1.0,
+        is_normal=is_normal, is_homogeneous=is_homogeneous,
+        normality_stat=normality_stat, normality_p=normality_p,
+        levene_stat=levene_stat, levene_p=levene_p,
+    )
+    posthoc_fn = posthoc_name = None
+
+    if is_normal and is_homogeneous:
+        aov = oneway.anova(groups)
+        outcome.test_name = "Standard ANOVA"
+        outcome.p_value = aov.p_value
+        outcome.test_statistic = aov.f_stat
+        outcome.test_statistic_name = "F"
+        outcome.effect_size = aov.ss_between / (aov.ss_between + aov.ss_within)
+        outcome.effect_size_name = "eta_squared"
+        posthoc_fn, posthoc_name = tukey_hsd, "Tukey HSD"
+
+    elif is_normal:
+        f_stat, _, _, p = welch_anova(groups)
+        outcome.test_name = "Welch's ANOVA"
+        outcome.p_value = p
+        outcome.test_statistic = f_stat
+        outcome.test_statistic_name = "F"
+        outcome.effect_size = eta_squared(groups)
+        outcome.effect_size_name = "partial_eta_squared"
+        posthoc_fn, posthoc_name = games_howell, "Games-Howell"
+
+    elif num_groups > 2:
+        # Non-normal -> non-parametric.
+        h_stat, p = kruskal(*groups)
+        n_total = sum(len(g) for g in groups)
+        outcome.test_name = "Kruskal-Wallis"
+        outcome.p_value = float(p)
+        outcome.test_statistic = float(h_stat)
+        outcome.test_statistic_name = "H"
+        if n_total > num_groups:
+            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
+            # formula dips below 0 when H < k - 1 (no effect at all).
+            eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
+            outcome.effect_size = float(min(max(eta_h, 0.0), 1.0))
+            outcome.effect_size_name = "eta_squared_h"
+        posthoc_fn, posthoc_name = dunn_test, "Dunn (Bonferroni)"
+
+    else:
+        u_stat, p = mannwhitneyu(groups[0], groups[1], alternative="two-sided")
+        outcome.test_name = "Mann-Whitney U"
+        outcome.p_value = float(p)
+        outcome.test_statistic = float(u_stat)
+        outcome.test_statistic_name = "U"
+        outcome.effect_size = 1.0 - 2.0 * u_stat / (len(groups[0]) * len(groups[1]))
+        outcome.effect_size_name = "rank_biserial"
+
+    if posthoc_fn is not None and outcome.p_value < alpha and num_groups > 2:
+        try:
+            outcome.posthoc = posthoc_fn(labels, groups, alpha)
+            outcome.posthoc_test_name = posthoc_name
+        except Exception as exc:  # keep the global result usable
+            outcome.extra_warnings.append(
+                f"The {posthoc_name} post-hoc could not be computed: {exc}"
+            )
+
+    return outcome
+
+
+def _run_negbin_path(
+    work, kpi, group_col, num_groups, alpha, control_label,
+) -> _PathOutcome:
+    test_name = "Negative Binomial Regression (LRT)"
+    mean_val = float(work[kpi].mean())
+    var_mean_ratio = float(work[kpi].var()) / mean_val if mean_val > 0 else None
+    try:
+        p_value, lr_stat, dispersion_alpha = _run_negbin_lrt(
+            work, kpi, group_col
+        )
+    except Exception:
+        return _PathOutcome(
+            test_name=test_name, p_value=1.0,
+            variance_mean_ratio=var_mean_ratio,
+            extra_warnings=[
+                "The Negative Binomial model could not be fit on all groups; "
+                "the global test was treated as non-significant."
+            ],
+        )
+
+    outcome = _PathOutcome(
+        test_name=test_name, p_value=p_value,
+        test_statistic=lr_stat, test_statistic_name="LR",
+        dispersion_alpha=dispersion_alpha,
+        variance_mean_ratio=var_mean_ratio,
+    )
+    if p_value < alpha and num_groups > 2:
+        if control_label:
+            outcome.posthoc = run_negbin_posthoc(
+                work, kpi, group_col, control_label, alpha
+            )
+            outcome.posthoc_test_name = (
+                "Negative Binomial LRT vs control (Bonferroni)"
+            )
+        else:
+            outcome.extra_warnings.append(
+                "Global Negative Binomial test is significant with 3+ groups, "
+                "but no control_label was provided for post-hoc comparisons."
+            )
+
+    return outcome

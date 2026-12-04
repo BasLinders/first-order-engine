@@ -87,8 +87,15 @@ first-order-engine/
 │   │   └── operations.py        # InteractionEngine (factorial binomial GLM + pairwise interaction screen)
 │   ├── behavioral/
 │   │   └── operations.py        # BehavioralEngine (funnel & segment analysis)
-│   ├── continuous/
-│   │   └── operations.py        # ContinuousMetricEngine (revenue, CUPED)
+│   ├── continuous/              # Import from foe.continuous
+│   │   ├── engine.py            # ContinuousMetricEngine facade, run_comparison_suite
+│   │   ├── paths.py             # Gamma, heuristic and Negative Binomial analysis paths
+│   │   ├── posthoc.py           # Welch ANOVA, Tukey HSD, Games-Howell, Dunn
+│   │   ├── gamma.py             # Gamma / two-part hurdle fits and LRT post-hoc
+│   │   ├── negbin.py            # Count-KPI gate, NB2 fit and LRT post-hoc
+│   │   ├── outliers.py          # Outlier detection and winsorizing
+│   │   ├── monetary.py          # Business case projection
+│   │   └── _types.py            # NegBinFitResult and internal result carriers
 │   ├── viz/
 │   │   └── operations.py        # VizEngine (JSON-ready chart coordinates)
 │   └── data/                    # Opt-in I/O exception — requires `pip install foe[bigquery]`

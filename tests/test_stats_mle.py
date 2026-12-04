@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 import foe.stats.mle as mle_mod
-from foe.continuous.operations import ContinuousMetricEngine
+from foe.continuous import ContinuousMetricEngine
 from foe.stats.mle import nb2_oneway
 
 
