@@ -1,5 +1,10 @@
 # Split oversized FOE modules into packages
 
+> **Status: completed (2026-12-04), released as FOE 2.0.0.** All targets are split, every
+> `operations.py` is gone, and hexkit has migrated to the package-level imports. This
+> document is kept as a record of the decisions; do not act on it. New splits follow the
+> rule in `tests/test_module_size.py`.
+
 Context for this operation. Repo: `BasLinders/first-order-engine` (FOE). Only consumer that matters: `BasLinders/hexkit` (public; Streamlit app). Read the "Verified facts" before changing anything; re-verify them if FOE `main` has moved since 2026-12-03.
 
 ## Goal

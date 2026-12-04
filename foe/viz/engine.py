@@ -1,4 +1,4 @@
-﻿import string
+import string
 import numpy as np
 import pandas as pd
 from foe.stats.distributions import norm, beta
