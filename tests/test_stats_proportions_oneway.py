@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from foe.behavioral.operations import BehavioralEngine
-from foe.continuous.operations import ContinuousMetricEngine
+from foe.continuous import ContinuousMetricEngine
 from foe.core.models import AlternativeHypothesis
 from foe.frequentist.boschloo import BoschlooEngine
 from foe.frequentist.confidence import compute_newcombe_interval

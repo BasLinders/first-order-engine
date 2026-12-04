@@ -21,7 +21,8 @@ STATS_PKG_ALLOWED = {"scipy.special", "scipy.optimize"}
 
 ALLOWED_ELSEWHERE = {
     "behavioral/operations.py": {"scipy.stats"},  # PR 6
-    "continuous/operations.py": {"scipy.stats"},  # PR 6, PR 8
+    "continuous/paths.py": {"scipy.stats"},  # PR 6
+    "continuous/posthoc.py": {"scipy.stats"},  # PR 6, PR 8
     "frequentist/boschloo.py": {"scipy.stats"},  # PR 7
     "interaction/operations.py": {
         "statsmodels.api",  # PR 5
