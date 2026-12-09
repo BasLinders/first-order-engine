@@ -120,6 +120,7 @@ ENGINE_METHODS = {
         "calculate_power_continuous",
         "compound_per_visitor_moments",
         "get_z_alpha",
+        "per_visitor_moments",
         "relative_mde",
     ],
 }
