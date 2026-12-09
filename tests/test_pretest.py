@@ -481,3 +481,73 @@ def test_forecast_cv_constant_mde_matches_static_table():
     )["table"]
     for f_row, s_row in zip(forecast, static):
         assert f_row["MDE"] == pytest.approx(s_row["MDE"], rel=1e-12)
+
+
+# --------------------------------------------------------------------- #
+#  per_visitor_moments
+# --------------------------------------------------------------------- #
+
+def _zero_inflated_sample(n=5_000, p=0.3, seed=1):
+    rng = np.random.default_rng(seed)
+    converted = rng.random(n) < p
+    revenue = rng.lognormal(mean=4.0, sigma=0.8, size=n)
+    return np.where(converted, revenue, 0.0)
+
+
+def test_per_visitor_moments_matches_numpy():
+    values = _zero_inflated_sample()
+    mean, variance = Engine.per_visitor_moments(values)
+    assert mean == pytest.approx(np.mean(values), rel=1e-12)
+    assert variance == pytest.approx(np.var(values, ddof=1), rel=1e-12)
+
+
+def test_per_visitor_moments_agrees_with_compound_formula():
+    # Buyer-only moments + observed conversion rate rebuild the population
+    # (ddof=0) per-visitor moments exactly; the data function uses ddof=1.
+    values = _zero_inflated_sample()
+    n = values.size
+    buyers = values[values > 0]
+    p = buyers.size / n
+
+    mean_c, var_c = Engine.compound_per_visitor_moments(
+        buyers.mean(), buyers.var(ddof=0), p
+    )
+    mean_d, var_d = Engine.per_visitor_moments(values)
+
+    assert mean_d == pytest.approx(mean_c, rel=1e-12)
+    assert var_d * (n - 1) / n == pytest.approx(var_c, rel=1e-12)
+
+
+def test_per_visitor_moments_keeps_zeros():
+    values = _zero_inflated_sample()
+    buyers = values[values > 0]
+    mean_all, var_all = Engine.per_visitor_moments(values)
+    mean_buy, var_buy = Engine.per_visitor_moments(buyers)
+
+    # Zeros pull the mean down and push the CV up: dropping them is
+    # exactly the mistake this function is meant to prevent.
+    assert mean_all < mean_buy
+    assert np.sqrt(var_all) / mean_all > np.sqrt(var_buy) / mean_buy
+
+
+def test_per_visitor_moments_accepts_lists_and_series():
+    pd = pytest.importorskip("pandas")
+    data = [0.0, 0.0, 10.0, 0.0, 30.0]
+    expected = (np.mean(data), np.var(data, ddof=1))
+    assert Engine.per_visitor_moments(data) == pytest.approx(expected)
+    assert Engine.per_visitor_moments(pd.Series(data)) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [],
+        [5.0],
+        [0.0, np.nan, 3.0],
+        [0.0, np.inf, 3.0],
+        [[0.0, 1.0], [2.0, 3.0]],
+    ],
+)
+def test_per_visitor_moments_rejects_invalid_input(values):
+    with pytest.raises(ValueError):
+        Engine.per_visitor_moments(values)

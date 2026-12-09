@@ -44,6 +44,7 @@ class PretestEngine:
     _sample_size_per_variant = staticmethod(_core._sample_size_per_variant)
     _power_two_sample = staticmethod(_core._power_two_sample)
     compound_per_visitor_moments = staticmethod(_core.compound_per_visitor_moments)
+    per_visitor_moments = staticmethod(_core.per_visitor_moments)
 
     # ------------------------------------------------------------------ #
     # MDE tables
