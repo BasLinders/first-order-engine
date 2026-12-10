@@ -27,8 +27,7 @@ Results callers may notice:
 Validation: `r_validation/07_interaction_glm.ipynb` compares against R's
 `glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)`; all 93 checks pass.
 
-**Hexkit:** check that Hexkit doesn't import statsmodels or patsy through FOE. If it uses them
-itself, add them to its own `requirements.txt`. Any page that shows interaction coefficients
+**Hexkit:** If Hexkit uses statsmodels or patsy, they should be added to its own `requirements.txt`. Any page that shows interaction coefficients
 should handle `nan` for terms that can't be estimated.
 
 ### Changed: decision-tree route uses a test of means on non-normal data
