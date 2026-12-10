@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from foe.core.models import PairwiseComparisonResult
+from foe.core.models import PairwiseComparisonResult, TwoPartResult
 
 
 # NB2 dispersion at or below this is treated as "at the lower bound", i.e. the
@@ -61,6 +61,8 @@ class _PathOutcome:
     distribution_difference: str = "differ in shape or spread"
     gof_p_values: dict | None = None
     highest_mean_label: str | None = None
+    # Zero-inflated per-visitor data: conversion x spend-per-buyer tests.
+    two_part: TwoPartResult | None = None
     extra_warnings: list[str] = field(default_factory=list)
 
 

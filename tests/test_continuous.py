@@ -1777,3 +1777,162 @@ def test_run_business_case_per_transaction_uses_visitor_counts(engine):
     )
     assert len(results) == 1
     assert results[0]["rate_chal"] == pytest.approx(120 / 2000)
+
+
+# --------------------------------------------------------------------- #
+#  Two-part breakdown (zero-inflated per-visitor KPIs)
+# --------------------------------------------------------------------- #
+
+
+def _zero_inflated_groups(seed=0, n=4000, rates=(0.05, 0.05), mean=140.0, shape=1.5):
+    """Per-visitor revenue: mostly zeros, Gamma spend among buyers."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for label, rate in zip("ABC", rates):
+        buys = rng.random(n) < rate
+        x = np.zeros(n)
+        x[buys] = rng.gamma(shape, mean / shape, buys.sum())
+        out[label] = x
+    return out
+
+
+def _per_visitor(approach=ContinuousApproach.HEURISTIC, **kw):
+    return ContinuousMetricConfig(
+        kpi="revenue", unit=AnalysisUnit.PER_VISITOR, approach=approach, **kw
+    )
+
+
+@pytest.mark.parametrize("counts, totals", [
+    ([30, 45], [1000, 1000]),
+    ([30, 45, 12], [1000, 1200, 800]),
+    ([0, 5], [50, 60]),
+])
+def test_conversion_test_matches_scipy_chi2_contingency(counts, totals):
+    table = np.array([[x, n - x] for x, n in zip(counts, totals)])
+    ref_stat, ref_p, ref_df, _ = stats.chi2_contingency(table, correction=False)
+    res = ContinuousMetricEngine.conversion_test(counts, totals)
+    assert res.statistic == pytest.approx(ref_stat, rel=1e-12)
+    assert res.p_value == pytest.approx(ref_p, rel=1e-10)
+    assert res.df == ref_df
+
+
+@pytest.mark.parametrize("counts", [[0, 0], [100, 80]])
+def test_conversion_test_all_or_nothing_converted_is_not_significant(counts):
+    res = ContinuousMetricEngine.conversion_test(counts, [100, 80])
+    assert (res.statistic, res.p_value) == (0.0, 1.0)
+
+
+def test_conversion_test_rejects_invalid_counts():
+    with pytest.raises(ValueError):
+        ContinuousMetricEngine.conversion_test([5, 11], [10, 10 - 0.5])
+    with pytest.raises(ValueError):
+        ContinuousMetricEngine.conversion_test([5], [10])
+
+
+def test_zero_share_ignores_missing_values():
+    assert ContinuousMetricEngine.zero_share([[0, 1, np.nan], [0, 0]]) == pytest.approx(0.75)
+    assert ContinuousMetricEngine.zero_share([[]]) == 0.0
+
+
+def test_heuristic_zero_inflated_reports_two_part_instead_of_rank_test(engine):
+    groups = _zero_inflated_groups()
+    result = engine.run_comparison_suite(make_df(groups), _per_visitor())
+
+    assert result.test_name == "Welch's ANOVA"
+    assert result.distribution_test_name is None
+    assert result.distribution_p_value is None
+    assert any("rank test (Mann-Whitney U) is not reported" in w for w in result.warnings)
+
+    tp = result.two_part
+    assert tp is not None
+    pos = {k: v[v > 0] for k, v in groups.items()}
+    all_vals = np.concatenate(list(groups.values()))
+    assert tp.zero_share == pytest.approx(np.mean(all_vals == 0))
+    assert tp.conversion_rates == {k: pytest.approx(len(pos[k]) / len(v)) for k, v in groups.items()}
+    assert tp.spend_means == {k: pytest.approx(p.mean()) for k, p in pos.items()}
+
+    table = np.array([[len(pos[k]), len(v) - len(pos[k])] for k, v in groups.items()])
+    ref_stat, ref_p, _, _ = stats.chi2_contingency(table, correction=False)
+    assert tp.conversion_statistic == pytest.approx(ref_stat)
+    assert tp.conversion_p_value == pytest.approx(ref_p)
+
+    f_stat, _, _, p = engine.welch_anova(list(pos.values()))
+    assert tp.spend_test_name == "Welch's ANOVA (spend per buyer)"
+    assert tp.spend_test_statistic_name == "F"
+    assert tp.spend_statistic == pytest.approx(f_stat)
+    assert tp.spend_p_value == pytest.approx(p)
+    assert "Two-part breakdown" in result.conclusion
+
+
+def test_gamma_zero_inflated_two_part_uses_gamma_spend_test(engine):
+    groups = _zero_inflated_groups(seed=1, rates=(0.05, 0.05, 0.05))
+    result = engine.run_comparison_suite(
+        make_df(groups), _per_visitor(ContinuousApproach.GAMMA_GLM)
+    )
+    tp = result.two_part
+    assert tp is not None
+    pos = [v[v > 0] for v in groups.values()]
+    ref = engine.gamma_means_test(list(groups), pos, AnalysisUnit.PER_TRANSACTION)
+    assert tp.spend_test_statistic_name == "Wald"
+    assert tp.spend_statistic == pytest.approx(ref.statistic)
+    assert tp.spend_p_value == pytest.approx(ref.p_value)
+    # The Gamma route keeps its own distribution test.
+    assert result.distribution_test_name is not None
+
+
+def test_two_part_separates_conversion_from_spend_effect(engine):
+    """Higher conversion with the same spend per buyer: only conversion differs."""
+    groups = _zero_inflated_groups(seed=2, n=20000, rates=(0.04, 0.06))
+    result = engine.run_comparison_suite(make_df(groups), _per_visitor())
+    assert result.is_significant
+    assert "'B' has the highest mean" in result.conclusion
+    assert result.two_part.conversion_is_significant
+    assert result.two_part.spend_is_significant is False
+
+
+def test_two_part_not_reported_below_threshold_or_per_transaction(engine):
+    rng = np.random.default_rng(3)
+    mostly_buyers = make_df({
+        "A": np.concatenate([rng.gamma(2, 50, 300), np.zeros(100)]),
+        "B": np.concatenate([rng.gamma(2, 50, 300), np.zeros(100)]),
+    })
+    assert engine.run_comparison_suite(mostly_buyers, _per_visitor()).two_part is None
+
+    zi = make_df(_zero_inflated_groups(seed=3))
+    per_tx = ContinuousMetricConfig(kpi="revenue", unit=AnalysisUnit.PER_TRANSACTION)
+    assert engine.run_comparison_suite(zi, per_tx).two_part is None
+
+
+def test_two_part_threshold_is_configurable(engine):
+    rng = np.random.default_rng(4)
+    df = make_df({
+        "A": np.concatenate([rng.gamma(2, 50, 300), np.zeros(100)]),
+        "B": np.concatenate([rng.gamma(2, 50, 300), np.zeros(100)]),
+    })
+    result = engine.run_comparison_suite(df, _per_visitor(zero_inflation_threshold=0.2))
+    assert result.two_part is not None
+    assert result.two_part.zero_share == pytest.approx(0.25)
+
+
+def test_two_part_skips_count_kpis_routed_to_negbin(engine):
+    rng = np.random.default_rng(5)
+    df = make_df({"A": rng.poisson(0.1, 3000), "B": rng.poisson(0.12, 3000)}, kpi="items")
+    result = engine.run_comparison_suite(
+        df, ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR)
+    )
+    assert result.test_name.startswith("Negative Binomial")
+    assert result.two_part is None
+
+
+def test_two_part_spend_test_not_computable_warns(engine):
+    rng = np.random.default_rng(6)
+    a = np.zeros(500)
+    a[0] = 80.0  # a single buyer: no spend variance in A
+    b = np.zeros(500)
+    b[:25] = rng.gamma(2, 50, 25)
+    result = engine.run_comparison_suite(make_df({"A": a, "B": b}), _per_visitor())
+    tp = result.two_part
+    assert tp is not None
+    assert tp.spend_p_value is None and tp.spend_is_significant is None
+    assert any("spend-per-buyer test" in w for w in result.warnings)
+    assert "per buyer could not be tested" in result.conclusion

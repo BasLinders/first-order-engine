@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+### Added: two-part breakdown for zero-inflated per-visitor KPIs
+
+Per-visitor revenue is mostly zeros: about 95% on the Verfwinkel PDP export. No single
+continuous distribution fits that shape. On the heuristic route, the rank test that was
+reported as the distribution test then mainly compares conversion. The mean per visitor
+factors exactly into conversion rate × mean spend per buyer, so the engine now tests each
+factor separately.
+
+When `unit=PER_VISITOR` and at least `zero_inflation_threshold` of the rows are zero (new
+config field, default `0.5`), the result carries a new `two_part` field (`TwoPartResult`):
+
+| Field | Meaning |
+|---|---|
+| `zero_share` | share of zero rows over all variants |
+| `conversion_*`, `conversion_rates` | Pearson's χ² test of equal conversion rates (variants − 1 df; R's `chisq.test(correct = FALSE)`) |
+| `spend_*`, `spend_means` | test of means on the positive values only: Welch's ANOVA (`F`) on the heuristic route, Gamma GLM Wald test (`Wald`) on the Gamma route; `None`, with a warning, when a variant has fewer than two buyers or constant spend |
+
+- The primary result (`p_value`, `is_significant`, the winner) is unchanged: the test of
+  means per visitor. Neither part names a winner on its own.
+- **Heuristic route:** on zero-inflated per-visitor data the rank test is no longer
+  reported as the distribution test (`distribution_*` fields are `None`), and a warning
+  explains why. The rank test is still the main test when there are fewer than 20 rows or
+  Welch's ANOVA can't be computed.
+- **Gamma route:** the distribution test and the goodness-of-fit check are unchanged. The
+  goodness-of-fit warning now states that zeros are not part of the check: it tests the
+  buyers' values only.
+- The conclusion gets one more sentence, e.g. "Two-part breakdown (95% of visitors have zero
+  purchase_revenue): conversion does not differ significantly (p=0.124); purchase_revenue
+  per buyer does not differ significantly (p=0.407)."
+- Count KPIs routed to Negative Binomial are not affected, because that model handles the
+  zeros itself.
+
+On the Verfwinkel PDP export (A/B, n ≈ 74k per variant), the result is unchanged: not
+significant per visitor (p = 0.82). Conversion gives p = 0.12 and spend per buyer gives
+p ≈ 0.41.
+
+**Hexkit:** show `two_part` (conversion and spend-per-buyer rows) on per-visitor revenue
+results. On the heuristic route, expect `distribution_p_value` to be `None` for these KPIs.
+
 ### Removed: statsmodels and patsy dependencies
 
 `InteractionEngine.run_interaction_analysis` now fits its binomial GLM with FOE's own IRLS

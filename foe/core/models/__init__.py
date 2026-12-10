@@ -26,6 +26,7 @@ from foe.core.models.continuous import (
     PairwiseComparisonResult,
     GammaPosthocResult,
     OutlierDetectionResult,
+    TwoPartResult,
     ContinuousMetricResult,
 )
 from foe.core.models.sequential import (
@@ -89,6 +90,7 @@ __all__ = [
     "PairwiseComparisonResult",
     "GammaPosthocResult",
     "OutlierDetectionResult",
+    "TwoPartResult",
     "ContinuousMetricResult",
     "SequentialDataPoint",
     "SequentialConfig",

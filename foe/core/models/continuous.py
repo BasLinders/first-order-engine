@@ -100,6 +100,21 @@ class ContinuousMetricConfig(BaseModel):
             "absolute terms while remaining a tiny fraction of total rows)."
         ),
     )
+    zero_inflation_threshold: float = Field(
+        default=0.5,
+        gt=0.0,
+        le=1.0,
+        description=(
+            "Per-visitor analysis only: when at least this share of rows is "
+            "zero (e.g. visitors who did not buy), the result also carries a "
+            "two-part breakdown (two_part): a test of conversion and a test "
+            "of mean spend per buyer, next to the test of means per visitor. "
+            "On the heuristic route the rank test is then not reported as the "
+            "distribution test, because on mostly-zero data it mainly "
+            "compares conversion. Not applied to count KPIs routed to "
+            "Negative Binomial regression, which model the zeros themselves."
+        ),
+    )
 
 
 class PairwiseComparisonResult(BaseModel):
@@ -182,6 +197,37 @@ class OutlierDetectionResult(BaseModel):
     n_outliers: int
 
 
+class TwoPartResult(BaseModel):
+    """
+    Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor
+    = conversion rate x mean spend per buyer, with a test on each part.
+
+    The conversion test is Pearson's chi-squared test of equal conversion
+    rates (variants - 1 df). The spend test is a test of means on the
+    positive values only: Welch's ANOVA ("F") on the heuristic route, the
+    Gamma GLM Wald test of means ("Wald") on the Gamma route. Its fields are
+    None when it could not be computed (e.g. a variant with fewer than two
+    buyers). Neither part names a winner on its own.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    zero_share: float = Field(..., ge=0.0, le=1.0)
+    conversion_test_name: str
+    conversion_statistic: float
+    conversion_p_value: float = Field(..., ge=0.0, le=1.0)
+    conversion_is_significant: bool
+    # Share of rows with a positive value, per variant.
+    conversion_rates: Dict[str, float]
+    spend_test_name: str
+    spend_test_statistic_name: str  # "F" or "Wald"
+    spend_statistic: Optional[float] = None
+    spend_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
+    spend_is_significant: Optional[bool] = None
+    # Mean of the positive values, per variant (variants with buyers only).
+    spend_means: Dict[str, float] = Field(default_factory=dict)
+
+
 class ContinuousMetricResult(BaseModel):
     """
     Standardized, JSON-serializable output for a continuous-metric comparison.
@@ -255,5 +301,9 @@ class ContinuousMetricResult(BaseModel):
     # Kolmogorov-Smirnov p-value of each variant's positive values against
     # its own fitted Gamma (variants with 20+ positive values only).
     gof_p_values: Optional[Dict[str, float]] = None
+    # Per visitor, when the zero share is at or above the config's
+    # zero_inflation_threshold (and the KPI is not routed to Negative
+    # Binomial): tests of conversion and of mean spend per buyer.
+    two_part: Optional[TwoPartResult] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)
