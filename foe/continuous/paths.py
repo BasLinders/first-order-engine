@@ -24,18 +24,20 @@ from foe.continuous.gamma_means import (
     gamma_means_test,
 )
 from foe.continuous.negbin import is_count_kpi, run_negbin_posthoc, _run_negbin_lrt
+from foe.continuous.two_part import two_part_breakdown
 
 
 def _run_gamma_path(
     work, kpi, group_col, labels, groups, num_groups, unit, alpha,
-    control_label,
+    control_label, zero_inflated: bool = False,
 ) -> _PathOutcome:
     """
     Gamma route. The primary result (p_value) is the Wald test of equal
     means from foe.continuous.gamma_means; the likelihood-ratio test on the
     whole fitted distributions (shape and scale, plus conversion per visitor)
     is reported alongside as the distribution test. Post-hocs follow the
-    means test.
+    means test. ``zero_inflated`` (per visitor, mostly zeros) adds the
+    two-part breakdown, with the Gamma GLM test of means on spend per buyer.
     """
     outcome = _PathOutcome(
         test_name=_gamma_test_name(unit), p_value=1.0,
@@ -82,10 +84,17 @@ def _run_gamma_path(
         detail = ", ".join(f"'{lbl}' p={p:.3g}" for lbl, p in poor.items())
         outcome.extra_warnings.append(
             "The Gamma distribution fits the positive values poorly "
-            f"(Kolmogorov-Smirnov: {detail}). The test of means stays valid "
+            f"(Kolmogorov-Smirnov: {detail}; zeros are not part of this "
+            "check). The test of means stays valid "
             "(its dispersion is estimated from the data), but the "
             "distribution test is sensitive to this misfit."
         )
+
+    if zero_inflated:
+        outcome.two_part, tp_warnings = two_part_breakdown(
+            labels, groups, alpha, spend_test="gamma"
+        )
+        outcome.extra_warnings.extend(tp_warnings)
 
     # 4. Post-hoc on the means test.
     if means is not None and means.p_value < alpha and num_groups > 2:
@@ -126,7 +135,14 @@ def _run_heuristic_path(
     control_label,
     count_max_unique: int = 50,
     count_max_unique_ratio: float = 0.05,
+    zero_inflated: bool = False,
 ) -> _PathOutcome:
+    """
+    Heuristic route: count gate, then the normality/variance decision tree.
+    ``zero_inflated`` (per visitor, mostly zeros; ignored for count KPIs)
+    adds the two-part breakdown and keeps the rank test from being reported
+    as the distribution test.
+    """
     # Count-data gate runs first: a discrete, non-negative count KPI
     # (e.g. items/tickets per buyer) violates the continuous-data
     # assumptions the normality/variance tree below is built on, no
@@ -164,6 +180,12 @@ def _run_heuristic_path(
         levene_stat=levene_stat, levene_p=levene_p,
     )
     posthoc_fn = posthoc_name = None
+
+    if zero_inflated:
+        outcome.two_part, tp_warnings = two_part_breakdown(
+            labels, groups, alpha, spend_test="welch"
+        )
+        outcome.extra_warnings.extend(tp_warnings)
 
     if is_normal and is_homogeneous:
         aov = oneway.anova(groups)
@@ -229,6 +251,18 @@ def _run_heuristic_path(
             outcome.effect_size = eta_squared(groups)
             outcome.effect_size_name = "partial_eta_squared"
             posthoc_fn, posthoc_name = games_howell, "Games-Howell"
+        if welch is not None and zero_inflated:
+            # On mostly-zero data the rank test mainly compares how many
+            # zeros each variant has; the two-part breakdown tests that
+            # directly, so the rank test is not reported.
+            outcome.extra_warnings.append(
+                f"{outcome.two_part.zero_share:.0%} of the rows are zero, so "
+                f"the rank test ({rank['name']}) is not reported as the "
+                "distribution test: on mostly-zero data it mainly compares "
+                "conversion. See two_part for separate tests of conversion "
+                "and of spend per buyer."
+            )
+        elif welch is not None:
             outcome.distribution_test_name = rank["name"]
             outcome.distribution_p_value = rank["p_value"]
             outcome.distribution_test_statistic = rank["statistic"]

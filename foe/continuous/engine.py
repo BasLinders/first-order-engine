@@ -22,6 +22,7 @@ from foe.continuous import negbin as _negbin
 from foe.continuous import outliers as _outliers
 from foe.continuous import paths as _paths
 from foe.continuous import posthoc as _posthoc
+from foe.continuous import two_part as _two_part
 
 
 def _fmt_p(p: float) -> str:
@@ -135,11 +136,17 @@ def run_comparison_suite(
     )
     summary_stats = summary_df.reset_index().to_dict(orient="records")
 
+    # Mostly zeros per visitor (non-buyers): add the two-part breakdown.
+    zero_inflated = bool(
+        unit == AnalysisUnit.PER_VISITOR
+        and _two_part.zero_share(groups) >= config.zero_inflation_threshold
+    )
+
     # 3. Branch once on the approach.
     if approach == ContinuousApproach.GAMMA_GLM:
         outcome = _run_gamma_path(
             work, kpi, group_col, labels, groups, num_groups, unit, alpha,
-            config.control_label,
+            config.control_label, zero_inflated=zero_inflated,
         )
     else:
         outcome = _run_heuristic_path(
@@ -147,6 +154,7 @@ def run_comparison_suite(
             config.control_label,
             count_max_unique=config.count_max_unique,
             count_max_unique_ratio=config.count_max_unique_ratio,
+            zero_inflated=zero_inflated,
         )
     warnings.extend(outcome.extra_warnings)
 
@@ -165,6 +173,8 @@ def run_comparison_suite(
         alpha=alpha,
         distribution_difference=outcome.distribution_difference,
     )
+    if outcome.two_part is not None:
+        conclusion += " " + _two_part.two_part_sentence(kpi, outcome.two_part)
 
     dist_p = outcome.distribution_p_value
     if dist_p is not None:
@@ -205,6 +215,7 @@ def run_comparison_suite(
         distribution_effect_size=_finite_or_none(outcome.distribution_effect_size),
         distribution_effect_size_name=outcome.distribution_effect_size_name,
         gof_p_values=outcome.gof_p_values,
+        two_part=outcome.two_part,
     )
 
 
@@ -243,6 +254,14 @@ class ContinuousMetricEngine:
                         each variant gets its own shape and scale (and
                         conversion), plus a Kolmogorov-Smirnov goodness-of-fit
                         check of the Gamma per variant.
+
+    Per visitor, when at least ``zero_inflation_threshold`` of the rows are
+    zero, either route also reports a two-part breakdown (``two_part``):
+    Pearson's chi-squared test of conversion and a test of mean spend per
+    buyer (Welch on the heuristic route, Gamma GLM Wald on the Gamma route).
+    The heuristic route then does not report the rank test, which on
+    mostly-zero data mainly compares conversion. Count KPIs routed to
+    Negative Binomial are left as they are.
 
     Welch's ANOVA and the Tukey / Games-Howell / Dunn post-hocs are
     implemented natively on numpy + foe.stats distributions (no pingouin /
@@ -300,6 +319,14 @@ class ContinuousMetricEngine:
     fit_negbin = staticmethod(_negbin.fit_negbin)
     _run_negbin_lrt = staticmethod(_negbin._run_negbin_lrt)
     run_negbin_posthoc = staticmethod(_negbin.run_negbin_posthoc)
+
+    # ------------------------------------------------------------------ #
+    # Two-part breakdown (zero-inflated per-visitor KPIs)
+    # ------------------------------------------------------------------ #
+
+    zero_share = staticmethod(_two_part.zero_share)
+    conversion_test = staticmethod(_two_part.conversion_test)
+    two_part_breakdown = staticmethod(_two_part.two_part_breakdown)
 
     # ------------------------------------------------------------------ #
     # Main decision engine
