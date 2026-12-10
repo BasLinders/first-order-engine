@@ -38,14 +38,16 @@ def generate_continuous_conclusion(
     distribution_test: str | None = None,
     distribution_p_value: float | None = None,
     alpha: float = 0.05,
+    distribution_difference: str = "differ in shape or spread",
 ) -> str:
     """
     Generates a definitive, UI-agnostic summary for continuous evaluation.
 
-    Gamma route: ``highest_mean_label`` names the group with the highest mean
-    when the test of means is significant. ``distribution_test`` /
-    ``distribution_p_value`` add the distribution test's result; it is
-    described as a difference in shape or spread and never names a winner.
+    ``highest_mean_label`` names the group with the highest mean when a test
+    of means is significant. ``distribution_test`` / ``distribution_p_value``
+    add the secondary distribution test's result (the Gamma LRT, or a rank
+    test on the heuristic route), described as "the <kpi> distributions
+    <distribution_difference>"; it never names a winner.
     """
     unit_phrase = (
         "per visitor" if unit == AnalysisUnit.PER_VISITOR else "per transaction"
@@ -70,7 +72,7 @@ def generate_continuous_conclusion(
     if distribution_p_value is not None and distribution_p_value < alpha:
         return text + (
             f" The {distribution_test} ({_fmt_p(distribution_p_value)}) does find "
-            f"that the {kpi} distributions differ in shape or spread, but that "
+            f"that the {kpi} distributions {distribution_difference}, but that "
             f"does not show that any variant yields more {kpi} {unit_phrase}, so "
             "no winner can be named."
         )
@@ -161,6 +163,7 @@ def run_comparison_suite(
         distribution_test=outcome.distribution_test_name,
         distribution_p_value=outcome.distribution_p_value,
         alpha=alpha,
+        distribution_difference=outcome.distribution_difference,
     )
 
     dist_p = outcome.distribution_p_value
@@ -199,6 +202,8 @@ def run_comparison_suite(
         distribution_is_significant=(
             None if dist_p is None else bool(dist_p < alpha)
         ),
+        distribution_effect_size=_finite_or_none(outcome.distribution_effect_size),
+        distribution_effect_size_name=outcome.distribution_effect_size_name,
         gof_p_values=outcome.gof_p_values,
     )
 
@@ -218,8 +223,13 @@ class ContinuousMetricEngine:
                         post-hoc for 3+ groups:
                           - normal, equal variance   -> ANOVA        -> Tukey HSD
                           - normal, unequal variance -> Welch ANOVA  -> Games-Howell
-                          - non-normal, 3+ groups    -> Kruskal-Wallis -> Dunn
-                          - non-normal, 2 groups     -> Mann-Whitney U
+                          - non-normal               -> Welch ANOVA  -> Games-Howell
+                            (a test of means; Mann-Whitney U for 2 groups /
+                            Kruskal-Wallis for 3+ is reported alongside as
+                            the distribution test and never names a winner)
+                          - fewer than 20 rows, or Welch not computable
+                                                     -> Mann-Whitney U /
+                                                        Kruskal-Wallis -> Dunn
       * Gamma family -> Wald test of equal means in a Gamma GLM (log link,
                         one shared Pearson dispersion), with Wald z post-hocs
                         vs the control. The analysis unit selects the mean:

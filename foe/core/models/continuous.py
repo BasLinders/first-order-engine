@@ -202,7 +202,9 @@ class ContinuousMetricResult(BaseModel):
     test_statistic: Optional[float] = None
     test_statistic_name: Optional[str] = None
     # Heuristic path only: "eta_squared" (standard ANOVA), "partial_eta_squared"
-    # (Welch; equals eta squared in a one-way design), "eta_squared_h"
+    # (Welch, including the non-normal branch; equals eta squared in a one-way
+    # design); the rank-test sizes below only when a rank test is the main test
+    # (fewer than 20 rows, or Welch not computable), "eta_squared_h"
     # (Kruskal-Wallis, (H - k + 1) / (n - k) clamped to [0, 1]) or "rank_biserial" (Mann-Whitney: 1 - 2U / (n1 * n2),
     # positive when the second group in sort order tends to be larger).
     effect_size: Optional[float] = None
@@ -230,17 +232,26 @@ class ContinuousMetricResult(BaseModel):
     # Variance / mean of the KPI; Negative Binomial path only (> 1 indicates
     # overdispersion relative to Poisson).
     variance_mean_ratio: Optional[float] = None
-    # Gamma route only. p_value / is_significant / test_statistic ("Wald",
-    # chi^2 with groups - 1 df) are the test of equal means: a Gamma GLM with
-    # log link and one shared (Pearson) dispersion; per visitor the mean is
-    # conversion x spend (two-part hurdle). The distribution test below is the
-    # likelihood-ratio test in which every group gets its own Gamma shape and
-    # scale (and conversion rate per visitor): it is also significant when only
-    # the shape or spread differs, so it never names a winner.
+    # Secondary "distribution test", reported next to the test of means and
+    # never used to name a winner (None when not computed):
+    # * Gamma route: p_value / is_significant / test_statistic ("Wald", chi^2
+    #   with groups - 1 df) are the test of equal means in a Gamma GLM with log
+    #   link and one shared (Pearson) dispersion; per visitor the mean is
+    #   conversion x spend (two-part hurdle). The distribution test is the
+    #   likelihood-ratio test in which every group gets its own Gamma shape and
+    #   scale (and conversion rate per visitor): it is also significant when
+    #   only the shape or spread differs.
+    # * Heuristic route, non-normal data: p_value is Welch's ANOVA (a test of
+    #   means); the distribution test is the rank test (Mann-Whitney U for 2
+    #   groups, Kruskal-Wallis for 3+), which asks whether values in one group
+    #   tend to be larger -- not whether its mean is higher. Its effect size
+    #   (rank_biserial / eta_squared_h) is in distribution_effect_size.
     distribution_test_name: Optional[str] = None
     distribution_test_statistic: Optional[float] = None  # LR
     distribution_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
     distribution_is_significant: Optional[bool] = None
+    distribution_effect_size: Optional[float] = None
+    distribution_effect_size_name: Optional[str] = None
     # Kolmogorov-Smirnov p-value of each variant's positive values against
     # its own fitted Gamma (variants with 20+ positive values only).
     gof_p_values: Optional[Dict[str, float]] = None

@@ -94,8 +94,11 @@ def test_heuristic_normal_heterogeneous_uses_welch(engine):
     assert 0.0 <= result.p_value <= 1.0
 
 
-def test_heuristic_non_normal_two_groups_uses_mann_whitney(engine):
-    """Skewed (exponential) data with 2 groups should route to Mann-Whitney U."""
+def test_heuristic_non_normal_two_groups_uses_welch_with_mann_whitney_alongside(engine):
+    """
+    Skewed (exponential) data with 2 groups: the main test is Welch's ANOVA
+    (a test of means), with Mann-Whitney U reported as the distribution test.
+    """
     rng = np.random.default_rng(0)
     n = 200
     df = make_df({
@@ -104,13 +107,16 @@ def test_heuristic_non_normal_two_groups_uses_mann_whitney(engine):
     })
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
 
-    assert result.test_name == "Mann-Whitney U"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.distribution_test_name == "Mann-Whitney U"
     assert result.is_normal is False
     assert result.is_significant is True
+    assert result.distribution_is_significant is True
+    assert "'B' has the highest mean revenue" in result.conclusion
 
 
-def test_heuristic_non_normal_three_groups_uses_kruskal_wallis(engine):
-    """Skewed (exponential) data with 3 groups should route to Kruskal-Wallis."""
+def test_heuristic_non_normal_three_groups_uses_welch_with_kruskal_wallis_alongside(engine):
+    """Skewed data with 3 groups: Welch's ANOVA, Kruskal-Wallis alongside."""
     rng = np.random.default_rng(0)
     n = 200
     df = make_df({
@@ -120,7 +126,8 @@ def test_heuristic_non_normal_three_groups_uses_kruskal_wallis(engine):
     })
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
 
-    assert result.test_name == "Kruskal-Wallis"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.distribution_test_name == "Kruskal-Wallis"
     assert result.is_significant is True
 
 
@@ -134,6 +141,49 @@ def test_heuristic_small_sample_skips_normality_test(engine):
     df = make_df({"A": rng.normal(50, 5, 5), "B": rng.normal(50, 5, 5)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
     assert result.is_normal is False
+
+
+def test_heuristic_equal_means_different_shapes_names_no_winner(engine):
+    """
+    Same average, different shape: the rank test flags a difference (the
+    medians differ a lot), but the test of means must not, and the
+    conclusion must not name a winner.
+    """
+    rng = np.random.default_rng(1)
+
+    def with_mean(shape, n):
+        x = rng.gamma(shape, 100.0 / shape, n)
+        return x * (100.0 / x.mean())
+
+    df = make_df({"A": with_mean(3.0, 3000), "B": with_mean(0.7, 3000)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Welch's ANOVA"
+    assert result.is_significant is False
+    assert result.p_value == pytest.approx(1.0)
+    assert result.distribution_test_name == "Mann-Whitney U"
+    assert result.distribution_is_significant is True
+    assert "tend to be larger" in result.conclusion
+    assert "no winner can be named" in result.conclusion
+    assert "highest mean" not in result.conclusion
+    assert "winning group" not in result.conclusion
+
+
+def test_heuristic_small_sample_keeps_rank_test_with_warning(engine):
+    rng = np.random.default_rng(2)
+    df = make_df({"A": rng.exponential(20, 8), "B": rng.exponential(30, 9)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Mann-Whitney U"
+    assert result.distribution_test_name is None
+    assert any("Too few rows to test normality" in w for w in result.warnings)
+
+
+def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
+    """A zero-variance group makes Welch undefined; the rank test takes over."""
+    rng = np.random.default_rng(3)
+    df = make_df({"A": [25.0] * 40, "B": rng.exponential(30.0, 300)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Mann-Whitney U"
+    assert any("Welch's ANOVA could not be computed" in w for w in result.warnings)
 
 
 def test_heuristic_summary_stats_shape(engine):
@@ -1162,22 +1212,23 @@ def test_heuristic_welch_three_groups_runs_games_howell(engine):
     assert result.p_value == pytest.approx(p_ref)
 
 
-def test_heuristic_kruskal_runs_dunn_and_eta_squared_h(engine):
+def test_heuristic_non_normal_runs_games_howell_and_reports_eta_squared_h(engine):
     rng = np.random.default_rng(0)
     groups = {"A": rng.exponential(20, 200), "B": rng.exponential(20, 200),
               "C": rng.exponential(35, 200)}
     result = engine.run_comparison_suite(
         make_df(groups), ContinuousMetricConfig(kpi="revenue")
     )
-    assert result.test_name == "Kruskal-Wallis"
-    assert result.posthoc_test_name == "Dunn (Bonferroni)"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.posthoc_test_name == "Games-Howell"
     assert len(result.posthoc_results) == 3
-    for r in result.posthoc_results:
-        assert r.p_adj >= r.p_value
-    h = result.test_statistic
-    assert result.test_statistic_name == "H"
-    assert result.effect_size_name == "eta_squared_h"
-    assert result.effect_size == pytest.approx((h - 3 + 1) / (600 - 3))
+    assert result.test_statistic_name == "F"
+    assert result.effect_size_name == "partial_eta_squared"
+    h = stats.kruskal(*groups.values()).statistic
+    assert result.distribution_test_name == "Kruskal-Wallis"
+    assert result.distribution_test_statistic == pytest.approx(h)
+    assert result.distribution_effect_size_name == "eta_squared_h"
+    assert result.distribution_effect_size == pytest.approx((h - 3 + 1) / (600 - 3))
 
 
 def test_heuristic_kruskal_eta_squared_h_clamped_at_zero(engine):
@@ -1187,8 +1238,9 @@ def test_heuristic_kruskal_eta_squared_h_clamped_at_zero(engine):
         rng = np.random.default_rng(seed)
         df = make_df({k: rng.exponential(20, 100) for k in "ABC"})
         result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
-        if result.test_name == "Kruskal-Wallis" and result.test_statistic < 2:
-            assert result.effect_size == 0.0
+        if (result.distribution_test_name == "Kruskal-Wallis"
+                and result.distribution_test_statistic < 2):
+            assert result.distribution_effect_size == 0.0
             return
     pytest.fail("no seed produced H < k - 1")
 
@@ -1201,11 +1253,11 @@ def test_heuristic_mann_whitney_rank_biserial(engine):
     )
     from scipy.stats import mannwhitneyu
     u = mannwhitneyu(a, b, alternative="two-sided").statistic
-    assert result.test_statistic_name == "U"
-    assert result.test_statistic == pytest.approx(u)
-    assert result.effect_size_name == "rank_biserial"
-    assert result.effect_size == pytest.approx(1 - 2 * u / (200 * 200))
-    assert result.effect_size > 0  # B (second in sort order) is larger
+    assert result.distribution_test_name == "Mann-Whitney U"
+    assert result.distribution_test_statistic == pytest.approx(u)
+    assert result.distribution_effect_size_name == "rank_biserial"
+    assert result.distribution_effect_size == pytest.approx(1 - 2 * u / (200 * 200))
+    assert result.distribution_effect_size > 0  # B (second in sort order) is larger
     assert result.posthoc_results is None
 
 
