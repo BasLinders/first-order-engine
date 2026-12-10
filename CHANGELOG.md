@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+### Removed: statsmodels and patsy dependencies
+
+`InteractionEngine.run_interaction_analysis` now fits its binomial GLM with FOE's own IRLS
+(`foe/stats/glm.py`, following R's `glm.fit(family = binomial)`) and builds the design matrix
+itself (`foe/interaction/design.py`, the same columns and names as patsy's
+`~ C(t1) * C(t2) * ...`). This was the last use of both packages, so **`statsmodels` and
+`patsy` are no longer dependencies of FOE**. Callers that import them directly need to list
+them as their own dependencies.
+
+Results callers may notice:
+
+- **Coefficients and standard errors** are those of the maximum-likelihood fit to ~1e-11
+  relative (statsmodels stopped at its convergence tolerance, ~1e-6 to 1e-7). Term names
+  (`raw_term`) are unchanged.
+- **Separation warning:** a clean fit no longer reports perfect separation. statsmodels flagged
+  every saturated fit, and added a divide-by-zero warning, which is also gone. Real separation
+  (a variant combination with a 0% or 100% rate) is still reported.
+- **Missing variant combinations:** a term the data can't estimate now has a `nan` coefficient
+  and standard error, plus a "not estimable" warning. Before, it was reported as coefficient 0
+  with standard error 0.
+- **Non-convergence:** reported as a warning, with the number of iterations.
+
+Validation: `r_validation/07_interaction_glm.ipynb` compares against R's
+`glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)`; all 93 checks pass.
+
+**Hexkit:** If Hexkit uses statsmodels or patsy, they should be added to its own `requirements.txt`. Any page that shows interaction coefficients
+should handle `nan` for terms that can't be estimated.
+
 ### Changed: decision-tree route uses a test of means on non-normal data
 
 On the heuristic route (`ContinuousApproach.HEURISTIC`), non-normal data used to go to

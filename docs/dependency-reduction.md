@@ -25,9 +25,21 @@ All native statistics are in `foe/stats/`. It is the only package that imports s
 
 One PR per step, each validated against `r_validation/`.
 
+| Step | Status |
+|---|---|
+| 1. Distributions module | Done (#26) |
+| 2. Newcombe CI and one-way OLS/ANOVA | Done (#28) |
+| 3. OLS with HC3 | Done (#30) |
+| 4. NB2 fit | Done (#32) |
+| 5. Binomial GLM for interactions | In review |
+| 6. Rank and variance tests | To do |
+| 7. Boschloo exact test | To do |
+| 8. Studentized range | To do |
+| 9. prophet | To do |
+
 1. **Distributions module** (`foe/stats/distributions.py`): native `norm`, `chi2`, `f`, `beta` and `gamma` built on `scipy.special`. Route all existing calls through it. `t` follows in step 6, where `ttest_ind` first needs it.
 2. **Newcombe CI and one-way OLS/ANOVA** (`foe/stats/proportions.py`, `foe/stats/oneway.py`): replace `confint_proportions_2indep`, `smf.ols` + `anova_lm`, and the studentized residuals in `continuous` and `behavioral`. Fixes the outlier masks, which were misaligned with `df` (or raised) when the KPI or variant label had missing values.
-3. **OLS with HC3** (`foe/stats/regression.py`): replace Lin's covariate-adjusted model in `frequentist/operations.py`; pin R values (`lm` + `sandwich::vcovHC`) in place of the statsmodels oracle in `tests/test_frequentist_edge_cases.py`. Fixes failures on column names with spaces, labels with quotes and missing variant labels; a variant fit exactly by its own rows now reports nan instead of a round-off standard error.
+3. **OLS with HC3** (`foe/stats/regression.py`): replace Lin's covariate-adjusted model (now in `foe/frequentist/adjustment.py`); pin R values (`lm` + `sandwich::vcovHC`) in place of the statsmodels oracle in `tests/test_frequentist_edge_cases.py`. Fixes failures on column names with spaces, labels with quotes and missing variant labels; a variant fit exactly by its own rows now reports nan instead of a round-off standard error.
 4. **NB2 fit** (`foe/stats/mle.py`): group means are the MLE; fit α by its exact 1-D profile likelihood, with the Gamma MLE moved alongside. Replaces the statsmodels oracle in `tests/test_continuous.py` with pinned R values. A variant with only zero counts is now always tested (statsmodels-era behavior was inconsistent); only an all-zero sample is unfittable.
 5. **Binomial GLM for interactions**: native design matrix and IRLS with explicit separation detection. Removes statsmodels and patsy. Hexkit reads the output, so its contract is preserved:
    - First, add a contract test that pins the current output on fixed inputs: keys, `raw_term` strings, row order, values (1e-8), and the `fit_warnings` text for a separated case. The native version must pass it unchanged.
@@ -35,6 +47,7 @@ One PR per step, each validated against `r_validation/`.
    - Keep patsy's reference level: the alphabetically first variant. Hexkit's "first variant listed is the control" text conflicts with this; resolve it separately.
    - Under perfect separation, stop at an iteration cap and return results with the existing `fit_warnings` messages. Do not raise.
    - Add an `is_interaction: bool` field to each result. Derive `term` and `conclusion` from the design-matrix structure instead of parsing names. This fixes mislabeled terms when a variant name contains `:` or `]`. Hexkit can then replace its `":" in raw_term` check with `is_interaction`.
+   - Done in `foe/stats/glm.py` (IRLS as R's `glm.fit`) and `foe/interaction/design.py`; contract in `tests/test_interaction.py`. Two fixes: a clean fit no longer reports perfect separation (statsmodels flagged every saturated fit, and added a divide-by-zero warning that is gone too), and a term the data cannot estimate (missing variant combinations) is nan with a "Not estimable" warning instead of coefficient 0 and standard error 0.
 6. **Rank and variance tests**: native `rankdata`, `mannwhitneyu`, `kruskal`, `levene`, `normaltest`, `ttest_ind`, `chisquare`.
 7. **Boschloo exact test**: native implementation.
 8. **Studentized range**: port R's `ptukey`/`qtukey` (Copenhaver & Holland, AS 190).

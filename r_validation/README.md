@@ -29,7 +29,8 @@ scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4
 rpy2 3.6.9, sandwich 3.1.3) after Lin's adjustment moved to native OLS with HC3; notebook 04
 re-run (R 4.6.2, MASS 7.3.66) after the NB2 fit moved to the exact native profile likelihood, and again
 (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, car 3.1.5) after the Gamma route's `p_value` became the test of means, and again after the heuristic
-path's non-normal branch moved to Welch's ANOVA with the rank test alongside).
+path's non-normal branch moved to Welch's ANOVA with the rank test alongside; notebook 07
+re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels).
 
 ### Tolerances
 

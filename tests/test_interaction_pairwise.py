@@ -107,11 +107,10 @@ class TestMatchesFactorialModelForTwoTests:
 
         assert [r["raw_term"] for r in screen] == [r["raw_term"] for r in factorial]
         assert [r["term"] for r in screen] == [r["term"] for r in factorial]
-        # statsmodels' IRLS stops at its convergence tolerance, so its standard
-        # errors agree with the exact closed form to ~1e-6 relative, not 1e-12.
+        # Both are the MLE: the closed form exactly, IRLS to ~1e-11 relative.
         for s, f in zip(screen, factorial):
             for key in ("coefficient", "std_err", "z_score", "p_value"):
-                assert s[key] == pytest.approx(f[key], rel=1e-4, abs=1e-9)
+                assert s[key] == pytest.approx(f[key], rel=1e-9, abs=1e-12)
 
 
 class TestHexkitContract:
