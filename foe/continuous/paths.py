@@ -185,30 +185,63 @@ def _run_heuristic_path(
         outcome.effect_size_name = "partial_eta_squared"
         posthoc_fn, posthoc_name = games_howell, "Games-Howell"
 
-    elif num_groups > 2:
-        # Non-normal -> non-parametric.
-        h_stat, p = kruskal(*groups)
-        n_total = sum(len(g) for g in groups)
-        outcome.test_name = "Kruskal-Wallis"
-        outcome.p_value = float(p)
-        outcome.test_statistic = float(h_stat)
-        outcome.test_statistic_name = "H"
-        if n_total > num_groups:
-            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
-            # formula dips below 0 when H < k - 1 (no effect at all).
-            eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
-            outcome.effect_size = float(min(max(eta_h, 0.0), 1.0))
-            outcome.effect_size_name = "eta_squared_h"
-        posthoc_fn, posthoc_name = dunn_test, "Dunn (Bonferroni)"
-
     else:
-        u_stat, p = mannwhitneyu(groups[0], groups[1], alternative="two-sided")
-        outcome.test_name = "Mann-Whitney U"
-        outcome.p_value = float(p)
-        outcome.test_statistic = float(u_stat)
-        outcome.test_statistic_name = "U"
-        outcome.effect_size = 1.0 - 2.0 * u_stat / (len(groups[0]) * len(groups[1]))
-        outcome.effect_size_name = "rank_biserial"
+        # Non-normal. Revenue-like KPIs almost always land here once the
+        # sample is large enough for the normality test to have power.
+        rank = _rank_test(groups, num_groups)
+        welch = None
+        if normality_p is None:
+            outcome.extra_warnings.append(
+                "Too few rows to test normality, so a rank test "
+                f"({rank['name']}) was used. It compares typical values, "
+                "not means, and cannot name the variant with the highest "
+                "average."
+            )
+        else:
+            # A test of means stays valid on non-normal data: what Welch
+            # needs is approximately normal *group means* (CLT), not
+            # normal values.
+            try:
+                welch = welch_anova(groups)
+            except ValueError as exc:
+                outcome.extra_warnings.append(
+                    f"Welch's ANOVA could not be computed ({exc}), so a rank "
+                    f"test ({rank['name']}) was used. It compares typical "
+                    "values, not means, and cannot name the variant with "
+                    "the highest average."
+                )
+
+        if welch is None:
+            outcome.test_name = rank["name"]
+            outcome.p_value = rank["p_value"]
+            outcome.test_statistic = rank["statistic"]
+            outcome.test_statistic_name = rank["statistic_name"]
+            outcome.effect_size = rank["effect_size"]
+            outcome.effect_size_name = rank["effect_size_name"]
+            if num_groups > 2:
+                posthoc_fn, posthoc_name = dunn_test, "Dunn (Bonferroni)"
+        else:
+            f_stat, _, _, p = welch
+            outcome.test_name = "Welch's ANOVA"
+            outcome.p_value = p
+            outcome.test_statistic = f_stat
+            outcome.test_statistic_name = "F"
+            outcome.effect_size = eta_squared(groups)
+            outcome.effect_size_name = "partial_eta_squared"
+            posthoc_fn, posthoc_name = games_howell, "Games-Howell"
+            outcome.distribution_test_name = rank["name"]
+            outcome.distribution_p_value = rank["p_value"]
+            outcome.distribution_test_statistic = rank["statistic"]
+            outcome.distribution_effect_size = rank["effect_size"]
+            outcome.distribution_effect_size_name = rank["effect_size_name"]
+            outcome.distribution_difference = (
+                "differ (values in some variants tend to be larger than in "
+                "others)"
+            )
+
+    if outcome.test_name in ("Standard ANOVA", "Welch's ANOVA") and outcome.p_value < alpha:
+        means = [float(np.mean(g)) for g in groups]
+        outcome.highest_mean_label = labels[int(np.argmax(means))]
 
     if posthoc_fn is not None and outcome.p_value < alpha and num_groups > 2:
         try:
@@ -220,6 +253,31 @@ def _run_heuristic_path(
             )
 
     return outcome
+
+
+def _rank_test(groups, num_groups) -> dict:
+    """Kruskal-Wallis (3+ groups) or Mann-Whitney U (2 groups) with effect size."""
+    if num_groups > 2:
+        h_stat, p = kruskal(*groups)
+        n_total = sum(len(g) for g in groups)
+        eff = None
+        if n_total > num_groups:
+            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
+            # formula dips below 0 when H < k - 1 (no effect at all).
+            eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
+            eff = float(min(max(eta_h, 0.0), 1.0))
+        return dict(
+            name="Kruskal-Wallis", p_value=float(p),
+            statistic=float(h_stat), statistic_name="H",
+            effect_size=eff, effect_size_name="eta_squared_h" if eff is not None else None,
+        )
+    u_stat, p = mannwhitneyu(groups[0], groups[1], alternative="two-sided")
+    return dict(
+        name="Mann-Whitney U", p_value=float(p),
+        statistic=float(u_stat), statistic_name="U",
+        effect_size=1.0 - 2.0 * u_stat / (len(groups[0]) * len(groups[1])),
+        effect_size_name="rank_biserial",
+    )
 
 
 def _run_negbin_path(

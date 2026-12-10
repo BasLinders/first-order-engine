@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+### Changed: decision-tree route uses a test of means on non-normal data
+
+On the heuristic route (`ContinuousApproach.HEURISTIC`), non-normal data used to go to
+Mann-Whitney U (2 variants) or Kruskal-Wallis (3+). Those are rank tests: they ask whether
+values in one variant tend to be larger, not whether its average is higher. With equal means
+and different shapes they can be highly significant (p = 3e-53 on a synthetic example). On
+per-visitor revenue, with mostly zeros, they mostly test conversion. Revenue KPIs almost always
+fail the normality check at realistic sample sizes, so this was the usual outcome for revenue.
+
+Non-normal data now goes to **Welch's ANOVA** (a test of means; for 2 variants it equals Welch's
+t-test). With 3+ variants the post-hoc is **Games-Howell**, not Dunn. The rank test is still run
+and reported as the distribution test, which never names a winner.
+
+| Field | Before (non-normal) | Now |
+|---|---|---|
+| `test_name` | `Mann-Whitney U` / `Kruskal-Wallis` | `Welch's ANOVA` (`is_normal` is `False`) |
+| `test_statistic_name` | `U` / `H` | `F` |
+| `effect_size_name` | `rank_biserial` / `eta_squared_h` | `partial_eta_squared` |
+| `posthoc_test_name` | `Dunn (Bonferroni)` | `Games-Howell` |
+| `distribution_test_name`, `_statistic`, `_p_value`, `_is_significant` | — | the rank test |
+| `distribution_effect_size`, `distribution_effect_size_name` (new) | — | `rank_biserial` / `eta_squared_h` |
+
+- The rank test stays the main test, with a warning, when there are fewer than 20 rows (too few
+  to test normality) or when Welch's ANOVA can't be computed (e.g. a variant with zero variance).
+- The ANOVA, Welch and Negative Binomial branches are unchanged, except that the conclusion now
+  names the variant with the highest mean when ANOVA or Welch is significant.
+- When only the rank test is significant, the conclusion says the distributions differ (values
+  in some variants tend to be larger) and that no winner can be named.
+- `generate_continuous_conclusion` has a new optional `distribution_difference` phrase.
+
+On the A/B export from the Gamma bug report, the result is unchanged: not significant (per
+visitor p = 0.89, per transaction p = 0.22; before, Mann-Whitney gave 0.06 and 0.32).
+
+Validation: notebook 04 re-implements the new decision tree in R (`oneway.test`, with
+`wilcox.test` / `kruskal.test` as the distribution test). It now has 317 checks, all passing.
+
+**Hexkit:** for most revenue KPIs, `test_name` changes from Mann-Whitney U to Welch's ANOVA.
+Show `distribution_p_value` alongside, as on the Gamma route, and update any page text that
+describes the non-normal branch as non-parametric.
+
 ### Changed: Gamma route `p_value` is now a test of means
 
 `run_comparison_suite` with `approach=ContinuousApproach.GAMMA_GLM` used to report a
