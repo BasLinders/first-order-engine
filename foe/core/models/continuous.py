@@ -27,7 +27,7 @@ class ContinuousApproach(str, Enum):
     """Which analysis path the engine should take."""
 
     HEURISTIC = "heuristic"          # normality/variance decision tree
-    GAMMA_GLM = "gamma"              # Gamma / two-part likelihood-ratio test
+    GAMMA_GLM = "gamma"              # Gamma / two-part GLM: test of means (+ distribution LRT)
 
 
 class VarianceScaling(str, Enum):
@@ -108,19 +108,22 @@ class PairwiseComparisonResult(BaseModel):
 
     Shared by every post-hoc the continuous engine runs:
 
-    * LRT vs control (Gamma, two-part hurdle, Negative Binomial): group_a is
-      the treatment, group_b the control, Bonferroni-adjusted.
+    * vs control, Bonferroni-adjusted (group_a the treatment, group_b the
+      control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``
+      is populated, positive z means a higher treatment mean) or LRT
+      (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).
     * All-pairs after the heuristic global test: Tukey HSD (after standard
       ANOVA), Games-Howell (after Welch's ANOVA), Dunn (after Kruskal-Wallis,
       Bonferroni-adjusted). group_a is the later label in sort order, group_b
       the earlier one (R's ``TukeyHSD`` "B-A" convention).
 
-    ``mean_diff`` is always mean(group_a) - mean(group_b), and ``ci_low`` /
-    ``ci_high`` are the family-wise interval on it. Both are populated for
-    Tukey and Games-Howell only.
+    ``mean_diff`` is always mean(group_a) - mean(group_b), populated for
+    Tukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /
+    ``ci_high`` are the family-wise interval on it, for Tukey and
+    Games-Howell only.
 
     ``p_value`` is the unadjusted pairwise p-value where the method has one
-    (LRT, Dunn). Tukey and Games-Howell adjust through the studentized range
+    (LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range
     distribution itself and have no separate unadjusted p-value, so for those
     ``p_value == p_adj``.
     """
@@ -194,12 +197,14 @@ class ContinuousMetricResult(BaseModel):
     p_value: float = Field(..., ge=0.0, le=1.0)
     is_significant: bool
     # Global test statistic: "F" (ANOVA, Welch), "H" (Kruskal-Wallis),
-    # "U" (Mann-Whitney, for the first group in sort order) or "LR" (Gamma,
-    # hurdle, Negative Binomial). None when the model could not be fit.
+    # "U" (Mann-Whitney, for the first group in sort order), "Wald" (Gamma,
+    # hurdle: chi^2 test of equal means) or "LR" (Negative Binomial). None when the model could not be fit.
     test_statistic: Optional[float] = None
     test_statistic_name: Optional[str] = None
     # Heuristic path only: "eta_squared" (standard ANOVA), "partial_eta_squared"
-    # (Welch; equals eta squared in a one-way design), "eta_squared_h"
+    # (Welch, including the non-normal branch; equals eta squared in a one-way
+    # design); the rank-test sizes below only when a rank test is the main test
+    # (fewer than 20 rows, or Welch not computable), "eta_squared_h"
     # (Kruskal-Wallis, (H - k + 1) / (n - k) clamped to [0, 1]) or "rank_biserial" (Mann-Whitney: 1 - 2U / (n1 * n2),
     # positive when the second group in sort order tends to be larger).
     effect_size: Optional[float] = None
@@ -227,5 +232,28 @@ class ContinuousMetricResult(BaseModel):
     # Variance / mean of the KPI; Negative Binomial path only (> 1 indicates
     # overdispersion relative to Poisson).
     variance_mean_ratio: Optional[float] = None
+    # Secondary "distribution test", reported next to the test of means and
+    # never used to name a winner (None when not computed):
+    # * Gamma route: p_value / is_significant / test_statistic ("Wald", chi^2
+    #   with groups - 1 df) are the test of equal means in a Gamma GLM with log
+    #   link and one shared (Pearson) dispersion; per visitor the mean is
+    #   conversion x spend (two-part hurdle). The distribution test is the
+    #   likelihood-ratio test in which every group gets its own Gamma shape and
+    #   scale (and conversion rate per visitor): it is also significant when
+    #   only the shape or spread differs.
+    # * Heuristic route, non-normal data: p_value is Welch's ANOVA (a test of
+    #   means); the distribution test is the rank test (Mann-Whitney U for 2
+    #   groups, Kruskal-Wallis for 3+), which asks whether values in one group
+    #   tend to be larger -- not whether its mean is higher. Its effect size
+    #   (rank_biserial / eta_squared_h) is in distribution_effect_size.
+    distribution_test_name: Optional[str] = None
+    distribution_test_statistic: Optional[float] = None  # LR
+    distribution_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
+    distribution_is_significant: Optional[bool] = None
+    distribution_effect_size: Optional[float] = None
+    distribution_effect_size_name: Optional[str] = None
+    # Kolmogorov-Smirnov p-value of each variant's positive values against
+    # its own fitted Gamma (variants with 20+ positive values only).
+    gof_p_values: Optional[Dict[str, float]] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)

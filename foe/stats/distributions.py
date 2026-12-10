@@ -121,6 +121,14 @@ class _Gamma:
         lp = np.where(x < 0, -np.inf, lp)
         return _out(np.where(valid, lp, np.nan))
 
+    def cdf(self, x, a, scale=1.0):
+        x, a, scale = np.broadcast_arrays(_arr(x), _arr(a), _arr(scale))
+        valid = (a > 0) & (scale > 0)
+        a_s = np.where(valid, a, 1.0)
+        scale_s = np.where(valid, scale, 1.0)
+        p = special.gammainc(a_s, np.maximum(x, 0.0) / scale_s)
+        return _out(np.where(valid, p, np.nan))
+
 
 class _Beta:
     """Beta distribution with shapes a and b on [0, 1]."""

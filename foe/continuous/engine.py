@@ -16,11 +16,16 @@ from foe.core.validators import validate_continuous_data
 from foe.continuous._types import _finite_or_none
 from foe.continuous.paths import _run_gamma_path, _run_heuristic_path
 from foe.continuous import gamma as _gamma
+from foe.continuous import gamma_means as _gamma_means
 from foe.continuous import monetary as _monetary
 from foe.continuous import negbin as _negbin
 from foe.continuous import outliers as _outliers
 from foe.continuous import paths as _paths
 from foe.continuous import posthoc as _posthoc
+
+
+def _fmt_p(p: float) -> str:
+    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
 
 
 def generate_continuous_conclusion(
@@ -29,24 +34,49 @@ def generate_continuous_conclusion(
     test_used: str,
     p_value: float,
     unit: AnalysisUnit = AnalysisUnit.PER_TRANSACTION,
+    highest_mean_label: str | None = None,
+    distribution_test: str | None = None,
+    distribution_p_value: float | None = None,
+    alpha: float = 0.05,
+    distribution_difference: str = "differ in shape or spread",
 ) -> str:
-    """Generates a definitive, UI-agnostic summary for continuous evaluation."""
+    """
+    Generates a definitive, UI-agnostic summary for continuous evaluation.
+
+    ``highest_mean_label`` names the group with the highest mean when a test
+    of means is significant. ``distribution_test`` / ``distribution_p_value``
+    add the secondary distribution test's result (the Gamma LRT, or a rank
+    test on the heuristic route), described as "the <kpi> distributions
+    <distribution_difference>"; it never names a winner.
+    """
     unit_phrase = (
         "per visitor" if unit == AnalysisUnit.PER_VISITOR else "per transaction"
     )
-    if not is_significant:
-        return (
-            f"No Significant Difference: Based on the {test_used} (p={p_value:.3f}), "
-            f"there is no statistically significant difference in {kpi} "
-            f"{unit_phrase} across the variants. The metric performs similarly "
-            "across all groups."
+    if is_significant:
+        text = (
+            f"Significant Variance Detected: The {test_used} (p={p_value:.3f}) detected a "
+            f"statistically significant difference in {kpi} {unit_phrase} between the "
+            "variants. "
         )
+        if highest_mean_label is not None:
+            text += f"'{highest_mean_label}' has the highest mean {kpi} {unit_phrase}."
+        else:
+            text += "Review the summary statistics to identify the winning group."
+        return text
 
-    return (
-        f"Significant Variance Detected: The {test_used} (p={p_value:.3f}) detected a "
-        f"statistically significant difference in {kpi} {unit_phrase} between the "
-        "variants. Review the summary statistics to identify the winning group."
+    text = (
+        f"No Significant Difference: Based on the {test_used} (p={p_value:.3f}), "
+        f"there is no statistically significant difference in {kpi} "
+        f"{unit_phrase} across the variants."
     )
+    if distribution_p_value is not None and distribution_p_value < alpha:
+        return text + (
+            f" The {distribution_test} ({_fmt_p(distribution_p_value)}) does find "
+            f"that the {kpi} distributions {distribution_difference}, but that "
+            f"does not show that any variant yields more {kpi} {unit_phrase}, so "
+            "no winner can be named."
+        )
+    return text + " The metric performs similarly across all groups."
 
 
 def run_comparison_suite(
@@ -108,7 +138,7 @@ def run_comparison_suite(
     # 3. Branch once on the approach.
     if approach == ContinuousApproach.GAMMA_GLM:
         outcome = _run_gamma_path(
-            work, kpi, group_col, groups, num_groups, unit, alpha,
+            work, kpi, group_col, labels, groups, num_groups, unit, alpha,
             config.control_label,
         )
     else:
@@ -129,7 +159,16 @@ def run_comparison_suite(
         test_used=outcome.test_name,
         p_value=p_value,
         unit=unit,
+        highest_mean_label=outcome.highest_mean_label,
+        distribution_test=outcome.distribution_test_name,
+        distribution_p_value=outcome.distribution_p_value,
+        alpha=alpha,
+        distribution_difference=outcome.distribution_difference,
     )
+
+    dist_p = outcome.distribution_p_value
+    if dist_p is not None:
+        dist_p = float(min(max(dist_p, 0.0), 1.0))
 
     return ContinuousMetricResult(
         kpi=kpi,
@@ -155,6 +194,17 @@ def run_comparison_suite(
         warnings=warnings,
         dispersion_alpha=outcome.dispersion_alpha,
         variance_mean_ratio=_finite_or_none(outcome.variance_mean_ratio),
+        distribution_test_name=outcome.distribution_test_name,
+        distribution_test_statistic=_finite_or_none(
+            outcome.distribution_test_statistic
+        ),
+        distribution_p_value=dist_p,
+        distribution_is_significant=(
+            None if dist_p is None else bool(dist_p < alpha)
+        ),
+        distribution_effect_size=_finite_or_none(outcome.distribution_effect_size),
+        distribution_effect_size_name=outcome.distribution_effect_size_name,
+        gof_p_values=outcome.gof_p_values,
     )
 
 
@@ -173,14 +223,26 @@ class ContinuousMetricEngine:
                         post-hoc for 3+ groups:
                           - normal, equal variance   -> ANOVA        -> Tukey HSD
                           - normal, unequal variance -> Welch ANOVA  -> Games-Howell
-                          - non-normal, 3+ groups    -> Kruskal-Wallis -> Dunn
-                          - non-normal, 2 groups     -> Mann-Whitney U
-      * Gamma family -> likelihood-ratio test on fitted distributions. The
-                        analysis unit selects the model:
-                          - per_transaction: a two-parameter Gamma per variant.
-                          - per_visitor:     a two-part hurdle model per variant
-                                             (Bernoulli convert x Gamma spend),
-                                             which keeps non-converting zeros.
+                          - non-normal               -> Welch ANOVA  -> Games-Howell
+                            (a test of means; Mann-Whitney U for 2 groups /
+                            Kruskal-Wallis for 3+ is reported alongside as
+                            the distribution test and never names a winner)
+                          - fewer than 20 rows, or Welch not computable
+                                                     -> Mann-Whitney U /
+                                                        Kruskal-Wallis -> Dunn
+      * Gamma family -> Wald test of equal means in a Gamma GLM (log link,
+                        one shared Pearson dispersion), with Wald z post-hocs
+                        vs the control. The analysis unit selects the mean:
+                          - per_transaction: the Gamma mean per variant.
+                          - per_visitor:     the two-part hurdle mean per
+                                             variant (Bernoulli convert x Gamma
+                                             spend), which keeps non-converting
+                                             zeros.
+                        Reported alongside, never used to name a winner: the
+                        distribution test, a likelihood-ratio test in which
+                        each variant gets its own shape and scale (and
+                        conversion), plus a Kolmogorov-Smirnov goodness-of-fit
+                        check of the Gamma per variant.
 
     Welch's ANOVA and the Tukey / Games-Howell / Dunn post-hocs are
     implemented natively on numpy + foe.stats distributions (no pingouin /
@@ -225,6 +287,10 @@ class ContinuousMetricEngine:
     fit_unit_model = staticmethod(_gamma.fit_unit_model)
     _lrt_posthoc_result = staticmethod(_posthoc._lrt_posthoc_result)
     run_gamma_posthoc = staticmethod(_gamma.run_gamma_posthoc)
+    fit_gamma_means = staticmethod(_gamma_means.fit_gamma_means)
+    gamma_means_test = staticmethod(_gamma_means.gamma_means_test)
+    gamma_means_posthoc = staticmethod(_gamma_means.gamma_means_posthoc)
+    gamma_goodness_of_fit = staticmethod(_gamma_means.gamma_goodness_of_fit)
 
     # ------------------------------------------------------------------ #
     # Negative Binomial fitting (discrete count KPIs)
@@ -247,6 +313,7 @@ class ContinuousMetricEngine:
 
     _run_gamma_path = staticmethod(_paths._run_gamma_path)
     _gamma_test_name = staticmethod(_paths._gamma_test_name)
+    _gamma_distribution_test_name = staticmethod(_paths._gamma_distribution_test_name)
     _run_heuristic_path = staticmethod(_paths._run_heuristic_path)
     _run_negbin_path = staticmethod(_paths._run_negbin_path)
 

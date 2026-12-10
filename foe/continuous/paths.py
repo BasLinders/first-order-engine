@@ -17,48 +17,84 @@ from foe.continuous.posthoc import (
     tukey_hsd,
     welch_anova,
 )
-from foe.continuous.gamma import fit_unit_model, run_gamma_posthoc
+from foe.continuous.gamma import fit_unit_model
+from foe.continuous.gamma_means import (
+    gamma_goodness_of_fit,
+    gamma_means_posthoc,
+    gamma_means_test,
+)
 from foe.continuous.negbin import is_count_kpi, run_negbin_posthoc, _run_negbin_lrt
 
 
 def _run_gamma_path(
-    work, kpi, group_col, groups, num_groups, unit, alpha,
+    work, kpi, group_col, labels, groups, num_groups, unit, alpha,
     control_label,
 ) -> _PathOutcome:
-    test_name = _gamma_test_name(unit)
-    ll_null, n_params = fit_unit_model(work[kpi], unit)
-    ll_alt = 0.0
-    for grp in groups:
-        ll_g, _ = fit_unit_model(grp, unit)
-        ll_alt += ll_g
-
-    if np.isnan(ll_null) or np.isnan(ll_alt):
-        # Validation should prevent this; treat as "no detectable difference".
-        return _PathOutcome(
-            test_name=test_name, p_value=1.0,
-            extra_warnings=[
-                "The likelihood model could not be fit on all groups; the global "
-                "test was treated as non-significant."
-            ],
-        )
-
-    df_diff = n_params * (num_groups - 1)
-    lr_stat = max(2.0 * (ll_alt - ll_null), 0.0)
-    p_value = float(dist.chi2.sf(lr_stat, df=df_diff))
+    """
+    Gamma route. The primary result (p_value) is the Wald test of equal
+    means from foe.continuous.gamma_means; the likelihood-ratio test on the
+    whole fitted distributions (shape and scale, plus conversion per visitor)
+    is reported alongside as the distribution test. Post-hocs follow the
+    means test.
+    """
     outcome = _PathOutcome(
-        test_name=test_name, p_value=p_value,
-        test_statistic=lr_stat, test_statistic_name="LR",
+        test_name=_gamma_test_name(unit), p_value=1.0,
+        test_statistic_name="Wald",
     )
 
-    if p_value < alpha and num_groups > 2:
+    # 1. Means test (primary).
+    try:
+        means = gamma_means_test(labels, groups, unit)
+    except ValueError as exc:
+        means = None
+        outcome.extra_warnings.append(
+            f"The Gamma test of means could not be computed ({exc}); the "
+            "global test was treated as non-significant."
+        )
+    if means is not None:
+        outcome.p_value = means.p_value
+        outcome.test_statistic = means.statistic
+        if means.p_value < alpha:
+            top = int(np.argmax(means.fit.means))
+            outcome.highest_mean_label = means.fit.labels[top]
+
+    # 2. Distribution test (secondary): LRT, each group its own model.
+    outcome.distribution_test_name = _gamma_distribution_test_name(unit)
+    ll_null, n_params = fit_unit_model(work[kpi], unit)
+    ll_alt = sum(fit_unit_model(grp, unit)[0] for grp in groups)
+    if np.isnan(ll_null) or np.isnan(ll_alt):
+        outcome.extra_warnings.append(
+            "The likelihood model could not be fit on all groups; the "
+            "distribution test was not computed."
+        )
+    else:
+        lr_stat = max(2.0 * (ll_alt - ll_null), 0.0)
+        outcome.distribution_test_statistic = lr_stat
+        outcome.distribution_p_value = float(
+            dist.chi2.sf(lr_stat, df=n_params * (num_groups - 1))
+        )
+
+    # 3. Goodness of fit of the Gamma to each group's positive values.
+    gof = gamma_goodness_of_fit(labels, groups)
+    outcome.gof_p_values = gof or None
+    poor = {lbl: p for lbl, p in gof.items() if p < 0.05}
+    if poor:
+        detail = ", ".join(f"'{lbl}' p={p:.3g}" for lbl, p in poor.items())
+        outcome.extra_warnings.append(
+            "The Gamma distribution fits the positive values poorly "
+            f"(Kolmogorov-Smirnov: {detail}). The test of means stays valid "
+            "(its dispersion is estimated from the data), but the "
+            "distribution test is sensitive to this misfit."
+        )
+
+    # 4. Post-hoc on the means test.
+    if means is not None and means.p_value < alpha and num_groups > 2:
         if control_label:
-            outcome.posthoc = run_gamma_posthoc(
-                work, kpi, group_col, control_label, unit, alpha
-            )
+            outcome.posthoc = gamma_means_posthoc(means.fit, control_label, alpha)
             outcome.posthoc_test_name = (
-                "Two-part hurdle LRT vs control (Bonferroni)"
+                "Two-part hurdle Wald test of means vs control (Bonferroni)"
                 if unit == AnalysisUnit.PER_VISITOR
-                else "Gamma LRT vs control (Bonferroni)"
+                else "Gamma GLM Wald test of means vs control (Bonferroni)"
             )
         else:
             outcome.extra_warnings.append(
@@ -71,9 +107,17 @@ def _run_gamma_path(
 
 def _gamma_test_name(unit: AnalysisUnit) -> str:
     return (
-        "Two-Part Hurdle (Likelihood Ratio Test)"
+        "Two-Part Hurdle (Wald test of means)"
         if unit == AnalysisUnit.PER_VISITOR
-        else "Gamma GLM (Likelihood Ratio Test)"
+        else "Gamma GLM (Wald test of means)"
+    )
+
+
+def _gamma_distribution_test_name(unit: AnalysisUnit) -> str:
+    return (
+        "Two-Part Hurdle distribution test (LRT on conversion, shape and scale)"
+        if unit == AnalysisUnit.PER_VISITOR
+        else "Gamma distribution test (LRT on shape and scale)"
     )
 
 
@@ -141,30 +185,63 @@ def _run_heuristic_path(
         outcome.effect_size_name = "partial_eta_squared"
         posthoc_fn, posthoc_name = games_howell, "Games-Howell"
 
-    elif num_groups > 2:
-        # Non-normal -> non-parametric.
-        h_stat, p = kruskal(*groups)
-        n_total = sum(len(g) for g in groups)
-        outcome.test_name = "Kruskal-Wallis"
-        outcome.p_value = float(p)
-        outcome.test_statistic = float(h_stat)
-        outcome.test_statistic_name = "H"
-        if n_total > num_groups:
-            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
-            # formula dips below 0 when H < k - 1 (no effect at all).
-            eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
-            outcome.effect_size = float(min(max(eta_h, 0.0), 1.0))
-            outcome.effect_size_name = "eta_squared_h"
-        posthoc_fn, posthoc_name = dunn_test, "Dunn (Bonferroni)"
-
     else:
-        u_stat, p = mannwhitneyu(groups[0], groups[1], alternative="two-sided")
-        outcome.test_name = "Mann-Whitney U"
-        outcome.p_value = float(p)
-        outcome.test_statistic = float(u_stat)
-        outcome.test_statistic_name = "U"
-        outcome.effect_size = 1.0 - 2.0 * u_stat / (len(groups[0]) * len(groups[1]))
-        outcome.effect_size_name = "rank_biserial"
+        # Non-normal. Revenue-like KPIs almost always land here once the
+        # sample is large enough for the normality test to have power.
+        rank = _rank_test(groups, num_groups)
+        welch = None
+        if normality_p is None:
+            outcome.extra_warnings.append(
+                "Too few rows to test normality, so a rank test "
+                f"({rank['name']}) was used. It compares typical values, "
+                "not means, and cannot name the variant with the highest "
+                "average."
+            )
+        else:
+            # A test of means stays valid on non-normal data: what Welch
+            # needs is approximately normal *group means* (CLT), not
+            # normal values.
+            try:
+                welch = welch_anova(groups)
+            except ValueError as exc:
+                outcome.extra_warnings.append(
+                    f"Welch's ANOVA could not be computed ({exc}), so a rank "
+                    f"test ({rank['name']}) was used. It compares typical "
+                    "values, not means, and cannot name the variant with "
+                    "the highest average."
+                )
+
+        if welch is None:
+            outcome.test_name = rank["name"]
+            outcome.p_value = rank["p_value"]
+            outcome.test_statistic = rank["statistic"]
+            outcome.test_statistic_name = rank["statistic_name"]
+            outcome.effect_size = rank["effect_size"]
+            outcome.effect_size_name = rank["effect_size_name"]
+            if num_groups > 2:
+                posthoc_fn, posthoc_name = dunn_test, "Dunn (Bonferroni)"
+        else:
+            f_stat, _, _, p = welch
+            outcome.test_name = "Welch's ANOVA"
+            outcome.p_value = p
+            outcome.test_statistic = f_stat
+            outcome.test_statistic_name = "F"
+            outcome.effect_size = eta_squared(groups)
+            outcome.effect_size_name = "partial_eta_squared"
+            posthoc_fn, posthoc_name = games_howell, "Games-Howell"
+            outcome.distribution_test_name = rank["name"]
+            outcome.distribution_p_value = rank["p_value"]
+            outcome.distribution_test_statistic = rank["statistic"]
+            outcome.distribution_effect_size = rank["effect_size"]
+            outcome.distribution_effect_size_name = rank["effect_size_name"]
+            outcome.distribution_difference = (
+                "differ (values in some variants tend to be larger than in "
+                "others)"
+            )
+
+    if outcome.test_name in ("Standard ANOVA", "Welch's ANOVA") and outcome.p_value < alpha:
+        means = [float(np.mean(g)) for g in groups]
+        outcome.highest_mean_label = labels[int(np.argmax(means))]
 
     if posthoc_fn is not None and outcome.p_value < alpha and num_groups > 2:
         try:
@@ -176,6 +253,31 @@ def _run_heuristic_path(
             )
 
     return outcome
+
+
+def _rank_test(groups, num_groups) -> dict:
+    """Kruskal-Wallis (3+ groups) or Mann-Whitney U (2 groups) with effect size."""
+    if num_groups > 2:
+        h_stat, p = kruskal(*groups)
+        n_total = sum(len(g) for g in groups)
+        eff = None
+        if n_total > num_groups:
+            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
+            # formula dips below 0 when H < k - 1 (no effect at all).
+            eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
+            eff = float(min(max(eta_h, 0.0), 1.0))
+        return dict(
+            name="Kruskal-Wallis", p_value=float(p),
+            statistic=float(h_stat), statistic_name="H",
+            effect_size=eff, effect_size_name="eta_squared_h" if eff is not None else None,
+        )
+    u_stat, p = mannwhitneyu(groups[0], groups[1], alternative="two-sided")
+    return dict(
+        name="Mann-Whitney U", p_value=float(p),
+        statistic=float(u_stat), statistic_name="U",
+        effect_size=1.0 - 2.0 * u_stat / (len(groups[0]) * len(groups[1])),
+        effect_size_name="rank_biserial",
+    )
 
 
 def _run_negbin_path(

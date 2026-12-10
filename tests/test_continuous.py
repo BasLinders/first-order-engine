@@ -94,8 +94,11 @@ def test_heuristic_normal_heterogeneous_uses_welch(engine):
     assert 0.0 <= result.p_value <= 1.0
 
 
-def test_heuristic_non_normal_two_groups_uses_mann_whitney(engine):
-    """Skewed (exponential) data with 2 groups should route to Mann-Whitney U."""
+def test_heuristic_non_normal_two_groups_uses_welch_with_mann_whitney_alongside(engine):
+    """
+    Skewed (exponential) data with 2 groups: the main test is Welch's ANOVA
+    (a test of means), with Mann-Whitney U reported as the distribution test.
+    """
     rng = np.random.default_rng(0)
     n = 200
     df = make_df({
@@ -104,13 +107,16 @@ def test_heuristic_non_normal_two_groups_uses_mann_whitney(engine):
     })
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
 
-    assert result.test_name == "Mann-Whitney U"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.distribution_test_name == "Mann-Whitney U"
     assert result.is_normal is False
     assert result.is_significant is True
+    assert result.distribution_is_significant is True
+    assert "'B' has the highest mean revenue" in result.conclusion
 
 
-def test_heuristic_non_normal_three_groups_uses_kruskal_wallis(engine):
-    """Skewed (exponential) data with 3 groups should route to Kruskal-Wallis."""
+def test_heuristic_non_normal_three_groups_uses_welch_with_kruskal_wallis_alongside(engine):
+    """Skewed data with 3 groups: Welch's ANOVA, Kruskal-Wallis alongside."""
     rng = np.random.default_rng(0)
     n = 200
     df = make_df({
@@ -120,7 +126,8 @@ def test_heuristic_non_normal_three_groups_uses_kruskal_wallis(engine):
     })
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
 
-    assert result.test_name == "Kruskal-Wallis"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.distribution_test_name == "Kruskal-Wallis"
     assert result.is_significant is True
 
 
@@ -134,6 +141,49 @@ def test_heuristic_small_sample_skips_normality_test(engine):
     df = make_df({"A": rng.normal(50, 5, 5), "B": rng.normal(50, 5, 5)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
     assert result.is_normal is False
+
+
+def test_heuristic_equal_means_different_shapes_names_no_winner(engine):
+    """
+    Same average, different shape: the rank test flags a difference (the
+    medians differ a lot), but the test of means must not, and the
+    conclusion must not name a winner.
+    """
+    rng = np.random.default_rng(1)
+
+    def with_mean(shape, n):
+        x = rng.gamma(shape, 100.0 / shape, n)
+        return x * (100.0 / x.mean())
+
+    df = make_df({"A": with_mean(3.0, 3000), "B": with_mean(0.7, 3000)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Welch's ANOVA"
+    assert result.is_significant is False
+    assert result.p_value == pytest.approx(1.0)
+    assert result.distribution_test_name == "Mann-Whitney U"
+    assert result.distribution_is_significant is True
+    assert "tend to be larger" in result.conclusion
+    assert "no winner can be named" in result.conclusion
+    assert "highest mean" not in result.conclusion
+    assert "winning group" not in result.conclusion
+
+
+def test_heuristic_small_sample_keeps_rank_test_with_warning(engine):
+    rng = np.random.default_rng(2)
+    df = make_df({"A": rng.exponential(20, 8), "B": rng.exponential(30, 9)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Mann-Whitney U"
+    assert result.distribution_test_name is None
+    assert any("Too few rows to test normality" in w for w in result.warnings)
+
+
+def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
+    """A zero-variance group makes Welch undefined; the rank test takes over."""
+    rng = np.random.default_rng(3)
+    df = make_df({"A": [25.0] * 40, "B": rng.exponential(30.0, 300)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Mann-Whitney U"
+    assert any("Welch's ANOVA could not be computed" in w for w in result.warnings)
 
 
 def test_heuristic_summary_stats_shape(engine):
@@ -171,8 +221,10 @@ def test_gamma_per_transaction_detects_winner(engine):
     )
     result = engine.run_comparison_suite(df, config)
 
-    assert result.test_name == "Gamma GLM (Likelihood Ratio Test)"
+    assert result.test_name == "Gamma GLM (Wald test of means)"
     assert result.is_significant is True
+    assert result.distribution_is_significant is True
+    assert "'Winner' has the highest mean" in result.conclusion
     assert result.is_normal is None  # diagnostics are heuristic-only
     assert result.is_homogeneous is None
     assert result.warnings == []
@@ -214,7 +266,10 @@ def test_gamma_per_visitor_hurdle_model_keeps_zeros(engine):
     )
     result = engine.run_comparison_suite(df, config)
 
-    assert result.test_name == "Two-Part Hurdle (Likelihood Ratio Test)"
+    assert result.test_name == "Two-Part Hurdle (Wald test of means)"
+    assert result.distribution_test_name == (
+        "Two-Part Hurdle distribution test (LRT on conversion, shape and scale)"
+    )
     assert result.is_significant is True
 
 
@@ -245,11 +300,12 @@ def test_gamma_three_groups_triggers_posthoc(engine):
         assert r.is_significant is True
 
 
-def test_gamma_global_test_unfittable_group_treated_as_non_significant(engine):
+def test_gamma_unfittable_group_skips_only_the_distribution_test(engine):
     """
     A group with zero variance (all-identical values) can't fit a Gamma MLE,
-    so ll_alt is nan; the engine must fall back to p=1.0 with a warning
-    rather than propagating the nan.
+    so the distribution LRT's ll_alt is nan: it must be left out with a
+    warning rather than propagating the nan. The test of means only needs a
+    pooled dispersion, which the other group provides, so it still runs.
     """
     rng = np.random.default_rng(0)
     df = make_df({
@@ -259,9 +315,12 @@ def test_gamma_global_test_unfittable_group_treated_as_non_significant(engine):
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="revenue", approach=ContinuousApproach.GAMMA_GLM)
     )
-    assert result.p_value == 1.0
-    assert result.is_significant is False
-    assert any("could not be fit on all groups" in w for w in result.warnings)
+    assert result.distribution_p_value is None
+    assert result.distribution_test_statistic is None
+    assert result.distribution_is_significant is None
+    assert any("distribution test was not computed" in w for w in result.warnings)
+    assert result.test_statistic_name == "Wald"
+    assert 0.0 <= result.p_value <= 1.0
 
 
 def test_gamma_posthoc_unfittable_pair_reports_non_significant(engine):
@@ -301,6 +360,181 @@ def test_gamma_three_groups_significant_without_control_label_warns(engine):
 
     assert result.posthoc_results is None
     assert any("no control_label" in w for w in result.warnings)
+
+
+# --------------------------------------------------------------------- #
+#  Gamma route: test of means vs distribution test
+# --------------------------------------------------------------------- #
+
+
+def _gamma_with_mean(rng, shape, mean, n):
+    """Gamma draws rescaled so the sample mean is exactly ``mean``."""
+    x = rng.gamma(shape, mean / shape, n)
+    return x * (mean / x.mean())
+
+
+def test_gamma_equal_means_different_shapes_names_no_winner(engine):
+    """
+    Same average order value, different spread (the issue's dataset had
+    k = 1.42 vs 0.92). The distribution LRT must still flag the difference,
+    but the test of means must not, and the conclusion must not name a winner.
+    """
+    rng = np.random.default_rng(7)
+    df = make_df({
+        "A": _gamma_with_mean(rng, 1.4, 120.0, 3000),
+        "B": _gamma_with_mean(rng, 0.9, 120.0, 3000),
+    })
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM, control_label="A",
+    ))
+    assert result.is_significant is False
+    assert result.p_value == pytest.approx(1.0)
+    assert result.test_statistic == pytest.approx(0.0, abs=1e-12)
+    assert result.distribution_is_significant is True
+    assert result.distribution_p_value < 1e-6
+    assert "differ in shape or spread" in result.conclusion
+    assert "no winner can be named" in result.conclusion
+    assert "highest mean" not in result.conclusion
+    assert "winning group" not in result.conclusion
+
+
+def test_gamma_per_visitor_equal_means_different_shapes_names_no_winner(engine):
+    """Per visitor: same conversion rate and AOV, different spend shape."""
+    rng = np.random.default_rng(8)
+    n, buyers = 8000, 400
+
+    def visitors(shape):
+        x = np.zeros(n)
+        x[:buyers] = _gamma_with_mean(rng, shape, 120.0, buyers)
+        return x
+
+    df = make_df({"A": visitors(1.4), "B": visitors(0.9)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM,
+        unit=AnalysisUnit.PER_VISITOR, control_label="A",
+    ))
+    assert result.is_significant is False
+    assert result.p_value == pytest.approx(1.0)
+    assert result.distribution_is_significant is True
+    assert "no winner can be named" in result.conclusion
+
+
+def test_gamma_mean_shift_same_shape_significant_on_both_tests(engine):
+    rng = np.random.default_rng(9)
+    df = make_df({
+        "A": rng.gamma(2.0, 25.0, 1500),  # mean 50
+        "B": rng.gamma(2.0, 30.0, 1500),  # mean 60
+    })
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM, control_label="A",
+    ))
+    assert result.is_significant is True
+    assert result.distribution_is_significant is True
+    assert "'B' has the highest mean revenue per transaction" in result.conclusion
+
+
+def test_gamma_means_test_matches_statsmodels_glm():
+    """
+    Reference: statsmodels 0.15 GLM(y ~ C(g), Gamma(Log()), scale="X2"),
+    joint wald_test of both group coefficients (use_f=False) and the
+    coefficient z / p-values for the pairwise comparisons vs A.
+    """
+    rng = np.random.default_rng(42)
+    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
+    labels = ["A", "B", "C"]
+    t = ContinuousMetricEngine.gamma_means_test(labels, groups, AnalysisUnit.PER_TRANSACTION)
+    assert t.df == 2
+    assert t.statistic == pytest.approx(10.095856619159157, rel=1e-10)
+    assert t.p_value == pytest.approx(0.006422625364574233, rel=1e-10)
+    assert t.fit.dispersion == pytest.approx(0.5186511514122202, rel=1e-10)
+
+    ph = ContinuousMetricEngine.gamma_means_posthoc(t.fit, "A", alpha=0.05)
+    by = {r.comparison: r for r in ph}
+    assert by["B vs A"].statistic == pytest.approx(3.09359914, rel=1e-8)
+    assert by["B vs A"].p_value == pytest.approx(0.00197744, rel=1e-5)
+    assert by["C vs A"].statistic == pytest.approx(0.89222589, rel=1e-8)
+    assert by["C vs A"].p_value == pytest.approx(0.37227187, rel=1e-7)
+    assert by["B vs A"].p_adj == pytest.approx(2 * by["B vs A"].p_value)
+    assert by["B vs A"].statistic_name == "z"
+    assert by["B vs A"].mean_diff == pytest.approx(groups[1].mean() - groups[0].mean())
+    assert by["B vs A"].is_significant is True
+    assert by["C vs A"].is_significant is False
+
+
+def test_gamma_means_per_visitor_delta_method_by_hand():
+    """Var(log p mu) = (1 - p) / (n p) + phi / n_pos, phi pooled over groups."""
+    rng = np.random.default_rng(5)
+    a = np.where(rng.random(2000) < 0.05, rng.gamma(2.0, 25.0, 2000), 0.0)
+    b = np.where(rng.random(2500) < 0.07, rng.gamma(1.5, 30.0, 2500), 0.0)
+    fit = ContinuousMetricEngine.fit_gamma_means(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
+    pos = [a[a > 0], b[b > 0]]
+    phi = sum((((x - x.mean()) / x.mean()) ** 2).sum() for x in pos) / (sum(x.size for x in pos) - 2)
+    assert fit.dispersion == pytest.approx(phi, rel=1e-12)
+    for i, (x, xp) in enumerate(zip([a, b], pos)):
+        p = xp.size / x.size
+        assert fit.means[i] == pytest.approx(x.mean(), rel=1e-12)
+        assert fit.variances[i] == pytest.approx((1 - p) / (x.size * p) + phi / xp.size, rel=1e-12)
+    t = ContinuousMetricEngine.gamma_means_test(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
+    z = (fit.log_means[1] - fit.log_means[0]) / math.sqrt(fit.variances.sum())
+    assert t.statistic == pytest.approx(z ** 2, rel=1e-12)
+
+
+def test_gamma_means_per_visitor_without_zeros_equals_per_transaction():
+    rng = np.random.default_rng(6)
+    groups = [rng.gamma(2.0, 25.0, 300), rng.gamma(2.0, 28.0, 300)]
+    pv = ContinuousMetricEngine.gamma_means_test(["A", "B"], groups, AnalysisUnit.PER_VISITOR)
+    pt = ContinuousMetricEngine.gamma_means_test(["A", "B"], groups, AnalysisUnit.PER_TRANSACTION)
+    assert pv.statistic == pytest.approx(pt.statistic, rel=1e-12)
+
+
+def test_gamma_means_variant_without_buyers_is_reported_not_raised(engine):
+    rng = np.random.default_rng(3)
+    a = np.where(rng.random(500) < 0.1, rng.gamma(2.0, 25.0, 500), 0.0)
+    df = make_df({"A": a, "B": np.zeros(500)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM, unit=AnalysisUnit.PER_VISITOR,
+    ))
+    assert result.p_value == 1.0
+    assert result.is_significant is False
+    assert any("'B' has no positive values" in w for w in result.warnings)
+
+
+def test_gamma_goodness_of_fit_matches_scipy_kstest():
+    """Reference: scipy.stats.kstest(x, "gamma", args=(k, 0, theta), method="asymp")."""
+    rng = np.random.default_rng(42)
+    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
+    gof = ContinuousMetricEngine.gamma_goodness_of_fit(["A", "B", "C"], groups)
+    assert gof["A"] == pytest.approx(0.7818316779942635, rel=1e-10)
+    assert gof["B"] == pytest.approx(0.8679611479875264, rel=1e-10)
+    assert gof["C"] == pytest.approx(0.8867262479657414, rel=1e-10)
+    # Too few positive values: skipped.
+    assert ContinuousMetricEngine.gamma_goodness_of_fit(["A"], [groups[0][:10]]) == {}
+
+
+def test_gamma_poor_fit_warns(engine):
+    rng = np.random.default_rng(4)
+    # Lognormal orders with a heavy tail: not Gamma.
+    df = make_df({"A": rng.lognormal(3.5, 1.2, 2000), "B": rng.lognormal(3.5, 1.2, 2000)})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM,
+    ))
+    assert set(result.gof_p_values) == {"A", "B"}
+    assert any("fits the positive values poorly" in w for w in result.warnings)
+
+
+def test_monetary_conclusion_never_significant_when_range_includes_zero():
+    text = ContinuousMetricEngine.generate_monetary_conclusion(
+        "B", {"point_estimate": 100.0, "ci_low": -50.0, "ci_high": 250.0,
+              "projection_period": 183},
+        is_significant=True,
+    )
+    assert "range includes zero -- treat as directional" in text
+    clean = ContinuousMetricEngine.generate_monetary_conclusion(
+        "B", {"point_estimate": 100.0, "ci_low": 20.0, "ci_high": 180.0,
+              "projection_period": 183},
+        is_significant=True,
+    )
+    assert "directional" not in clean
 
 
 # --------------------------------------------------------------------- #
@@ -978,22 +1212,23 @@ def test_heuristic_welch_three_groups_runs_games_howell(engine):
     assert result.p_value == pytest.approx(p_ref)
 
 
-def test_heuristic_kruskal_runs_dunn_and_eta_squared_h(engine):
+def test_heuristic_non_normal_runs_games_howell_and_reports_eta_squared_h(engine):
     rng = np.random.default_rng(0)
     groups = {"A": rng.exponential(20, 200), "B": rng.exponential(20, 200),
               "C": rng.exponential(35, 200)}
     result = engine.run_comparison_suite(
         make_df(groups), ContinuousMetricConfig(kpi="revenue")
     )
-    assert result.test_name == "Kruskal-Wallis"
-    assert result.posthoc_test_name == "Dunn (Bonferroni)"
+    assert result.test_name == "Welch's ANOVA"
+    assert result.posthoc_test_name == "Games-Howell"
     assert len(result.posthoc_results) == 3
-    for r in result.posthoc_results:
-        assert r.p_adj >= r.p_value
-    h = result.test_statistic
-    assert result.test_statistic_name == "H"
-    assert result.effect_size_name == "eta_squared_h"
-    assert result.effect_size == pytest.approx((h - 3 + 1) / (600 - 3))
+    assert result.test_statistic_name == "F"
+    assert result.effect_size_name == "partial_eta_squared"
+    h = stats.kruskal(*groups.values()).statistic
+    assert result.distribution_test_name == "Kruskal-Wallis"
+    assert result.distribution_test_statistic == pytest.approx(h)
+    assert result.distribution_effect_size_name == "eta_squared_h"
+    assert result.distribution_effect_size == pytest.approx((h - 3 + 1) / (600 - 3))
 
 
 def test_heuristic_kruskal_eta_squared_h_clamped_at_zero(engine):
@@ -1003,8 +1238,9 @@ def test_heuristic_kruskal_eta_squared_h_clamped_at_zero(engine):
         rng = np.random.default_rng(seed)
         df = make_df({k: rng.exponential(20, 100) for k in "ABC"})
         result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
-        if result.test_name == "Kruskal-Wallis" and result.test_statistic < 2:
-            assert result.effect_size == 0.0
+        if (result.distribution_test_name == "Kruskal-Wallis"
+                and result.distribution_test_statistic < 2):
+            assert result.distribution_effect_size == 0.0
             return
     pytest.fail("no seed produced H < k - 1")
 
@@ -1017,11 +1253,11 @@ def test_heuristic_mann_whitney_rank_biserial(engine):
     )
     from scipy.stats import mannwhitneyu
     u = mannwhitneyu(a, b, alternative="two-sided").statistic
-    assert result.test_statistic_name == "U"
-    assert result.test_statistic == pytest.approx(u)
-    assert result.effect_size_name == "rank_biserial"
-    assert result.effect_size == pytest.approx(1 - 2 * u / (200 * 200))
-    assert result.effect_size > 0  # B (second in sort order) is larger
+    assert result.distribution_test_name == "Mann-Whitney U"
+    assert result.distribution_test_statistic == pytest.approx(u)
+    assert result.distribution_effect_size_name == "rank_biserial"
+    assert result.distribution_effect_size == pytest.approx(1 - 2 * u / (200 * 200))
+    assert result.distribution_effect_size > 0  # B (second in sort order) is larger
     assert result.posthoc_results is None
 
 
@@ -1064,14 +1300,15 @@ def test_heuristic_posthoc_labels_match_group_values_for_unsorted_input(engine):
     assert by_comp["C vs A"].mean_diff > 20
 
 
-def test_gamma_path_reports_lr_statistic_and_no_heuristic_diagnostics(engine):
+def test_gamma_path_reports_wald_and_lr_statistics_and_no_heuristic_diagnostics(engine):
     rng = np.random.default_rng(0)
     df = make_df({"A": rng.gamma(2.0, 30.0, 300), "B": rng.gamma(2.0, 45.0, 300)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(
         kpi="revenue", approach=ContinuousApproach.GAMMA_GLM,
     ))
-    assert result.test_statistic_name == "LR"
+    assert result.test_statistic_name == "Wald"
     assert result.test_statistic > 0
+    assert result.distribution_test_statistic > 0
     assert result.effect_size is None
     assert result.normality_p is None and result.levene_p is None
 

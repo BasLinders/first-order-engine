@@ -164,3 +164,36 @@ def compound_per_visitor_moments(
     mean_r = p * txn_mean
     var_r = p * txn_variance + (txn_mean ** 2) * p * (1 - p)
     return float(mean_r), float(var_r)
+
+
+def per_visitor_moments(values) -> tuple[float, float]:
+    """
+    Per-visitor mean and sample variance (ddof=1) taken directly from raw
+    per-visitor values, e.g. revenue per visitor with one entry per visitor.
+
+    Pass every visitor in the analysis, including those with a value of 0
+    (non-converters). Dropping the zeros turns the result into buyer-only
+    moments, which understate the variance of a per-visitor metric and so
+    the required sample size.
+
+    The result can go straight into the continuous calculators as ``mean``
+    and ``variance`` with ``unit=AnalysisUnit.PER_VISITOR``, n counted in
+    visitors. It is the
+    data-driven counterpart of ``compound_per_visitor_moments``, which
+    rebuilds the same moments from buyer-only moments and a conversion rate.
+    """
+    arr = np.asarray(values, dtype=float)
+    if arr.ndim != 1:
+        raise ValueError(
+            f"values must be one-dimensional, got shape {arr.shape}."
+        )
+    if arr.size < 2:
+        raise ValueError(
+            "At least two per-visitor values are needed to estimate a variance."
+        )
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(
+            "values contains NaN or infinite entries. Fill visitors without "
+            "a value with 0 rather than leaving them missing."
+        )
+    return float(arr.mean()), float(arr.var(ddof=1))
