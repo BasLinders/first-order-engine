@@ -51,6 +51,12 @@ class _PathOutcome:
     posthoc_test_name: str | None = None
     dispersion_alpha: float | None = None
     variance_mean_ratio: float | None = None
+    # Gamma route only.
+    distribution_test_name: str | None = None
+    distribution_test_statistic: float | None = None
+    distribution_p_value: float | None = None
+    gof_p_values: dict | None = None
+    highest_mean_label: str | None = None
     extra_warnings: list[str] = field(default_factory=list)
 
 

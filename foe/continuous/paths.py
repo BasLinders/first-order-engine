@@ -17,48 +17,84 @@ from foe.continuous.posthoc import (
     tukey_hsd,
     welch_anova,
 )
-from foe.continuous.gamma import fit_unit_model, run_gamma_posthoc
+from foe.continuous.gamma import fit_unit_model
+from foe.continuous.gamma_means import (
+    gamma_goodness_of_fit,
+    gamma_means_posthoc,
+    gamma_means_test,
+)
 from foe.continuous.negbin import is_count_kpi, run_negbin_posthoc, _run_negbin_lrt
 
 
 def _run_gamma_path(
-    work, kpi, group_col, groups, num_groups, unit, alpha,
+    work, kpi, group_col, labels, groups, num_groups, unit, alpha,
     control_label,
 ) -> _PathOutcome:
-    test_name = _gamma_test_name(unit)
-    ll_null, n_params = fit_unit_model(work[kpi], unit)
-    ll_alt = 0.0
-    for grp in groups:
-        ll_g, _ = fit_unit_model(grp, unit)
-        ll_alt += ll_g
-
-    if np.isnan(ll_null) or np.isnan(ll_alt):
-        # Validation should prevent this; treat as "no detectable difference".
-        return _PathOutcome(
-            test_name=test_name, p_value=1.0,
-            extra_warnings=[
-                "The likelihood model could not be fit on all groups; the global "
-                "test was treated as non-significant."
-            ],
-        )
-
-    df_diff = n_params * (num_groups - 1)
-    lr_stat = max(2.0 * (ll_alt - ll_null), 0.0)
-    p_value = float(dist.chi2.sf(lr_stat, df=df_diff))
+    """
+    Gamma route. The primary result (p_value) is the Wald test of equal
+    means from foe.continuous.gamma_means; the likelihood-ratio test on the
+    whole fitted distributions (shape and scale, plus conversion per visitor)
+    is reported alongside as the distribution test. Post-hocs follow the
+    means test.
+    """
     outcome = _PathOutcome(
-        test_name=test_name, p_value=p_value,
-        test_statistic=lr_stat, test_statistic_name="LR",
+        test_name=_gamma_test_name(unit), p_value=1.0,
+        test_statistic_name="Wald",
     )
 
-    if p_value < alpha and num_groups > 2:
+    # 1. Means test (primary).
+    try:
+        means = gamma_means_test(labels, groups, unit)
+    except ValueError as exc:
+        means = None
+        outcome.extra_warnings.append(
+            f"The Gamma test of means could not be computed ({exc}); the "
+            "global test was treated as non-significant."
+        )
+    if means is not None:
+        outcome.p_value = means.p_value
+        outcome.test_statistic = means.statistic
+        if means.p_value < alpha:
+            top = int(np.argmax(means.fit.means))
+            outcome.highest_mean_label = means.fit.labels[top]
+
+    # 2. Distribution test (secondary): LRT, each group its own model.
+    outcome.distribution_test_name = _gamma_distribution_test_name(unit)
+    ll_null, n_params = fit_unit_model(work[kpi], unit)
+    ll_alt = sum(fit_unit_model(grp, unit)[0] for grp in groups)
+    if np.isnan(ll_null) or np.isnan(ll_alt):
+        outcome.extra_warnings.append(
+            "The likelihood model could not be fit on all groups; the "
+            "distribution test was not computed."
+        )
+    else:
+        lr_stat = max(2.0 * (ll_alt - ll_null), 0.0)
+        outcome.distribution_test_statistic = lr_stat
+        outcome.distribution_p_value = float(
+            dist.chi2.sf(lr_stat, df=n_params * (num_groups - 1))
+        )
+
+    # 3. Goodness of fit of the Gamma to each group's positive values.
+    gof = gamma_goodness_of_fit(labels, groups)
+    outcome.gof_p_values = gof or None
+    poor = {lbl: p for lbl, p in gof.items() if p < 0.05}
+    if poor:
+        detail = ", ".join(f"'{lbl}' p={p:.3g}" for lbl, p in poor.items())
+        outcome.extra_warnings.append(
+            "The Gamma distribution fits the positive values poorly "
+            f"(Kolmogorov-Smirnov: {detail}). The test of means stays valid "
+            "(its dispersion is estimated from the data), but the "
+            "distribution test is sensitive to this misfit."
+        )
+
+    # 4. Post-hoc on the means test.
+    if means is not None and means.p_value < alpha and num_groups > 2:
         if control_label:
-            outcome.posthoc = run_gamma_posthoc(
-                work, kpi, group_col, control_label, unit, alpha
-            )
+            outcome.posthoc = gamma_means_posthoc(means.fit, control_label, alpha)
             outcome.posthoc_test_name = (
-                "Two-part hurdle LRT vs control (Bonferroni)"
+                "Two-part hurdle Wald test of means vs control (Bonferroni)"
                 if unit == AnalysisUnit.PER_VISITOR
-                else "Gamma LRT vs control (Bonferroni)"
+                else "Gamma GLM Wald test of means vs control (Bonferroni)"
             )
         else:
             outcome.extra_warnings.append(
@@ -71,9 +107,17 @@ def _run_gamma_path(
 
 def _gamma_test_name(unit: AnalysisUnit) -> str:
     return (
-        "Two-Part Hurdle (Likelihood Ratio Test)"
+        "Two-Part Hurdle (Wald test of means)"
         if unit == AnalysisUnit.PER_VISITOR
-        else "Gamma GLM (Likelihood Ratio Test)"
+        else "Gamma GLM (Wald test of means)"
+    )
+
+
+def _gamma_distribution_test_name(unit: AnalysisUnit) -> str:
+    return (
+        "Two-Part Hurdle distribution test (LRT on conversion, shape and scale)"
+        if unit == AnalysisUnit.PER_VISITOR
+        else "Gamma distribution test (LRT on shape and scale)"
     )
 
 

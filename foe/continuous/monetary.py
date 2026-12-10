@@ -103,7 +103,18 @@ def generate_monetary_conclusion(
     period = monetary_result["projection_period"]
 
     direction = "gain" if point >= 0 else "loss"
-    qualifier = "" if is_significant else " (not statistically significant -- treat as directional)"
+    if not is_significant:
+        qualifier = " (not statistically significant -- treat as directional)"
+    elif low <= 0.0 <= high:
+        # The test behind is_significant and this delta-method interval use
+        # different variance models, so they can disagree near the boundary.
+        # Never call an effect significant while its own range includes zero.
+        qualifier = (
+            " (the significance test is significant, but this range includes "
+            "zero -- treat as directional)"
+        )
+    else:
+        qualifier = ""
 
     return (
         f"Over the next {period} days, '{variant_name}' is projected to produce a "
@@ -127,6 +138,12 @@ def run_business_case(
     Runs estimate_monetary_impact_per_variant for every non-control variant
     against the control, using per-variant {"mean", "std", "count"} stats
     (the same shape run_comparison_suite's summary_stats already produces).
+
+    ``significance_by_variant`` ({label: bool}) should come from a test of
+    *means* -- on the Gamma route, the result's ``is_significant`` (2 groups)
+    or its post-hoc ``is_significant`` per variant, never
+    ``distribution_is_significant``, which is also true when only the shape
+    of the distribution differs.
     """
     ctrl = group_stats[control_label]
     visitor_counts = visitor_counts or {}
