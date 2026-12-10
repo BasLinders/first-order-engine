@@ -27,7 +27,7 @@ class ContinuousApproach(str, Enum):
     """Which analysis path the engine should take."""
 
     HEURISTIC = "heuristic"          # normality/variance decision tree
-    GAMMA_GLM = "gamma"              # Gamma / two-part likelihood-ratio test
+    GAMMA_GLM = "gamma"              # Gamma / two-part GLM: test of means (+ distribution LRT)
 
 
 class VarianceScaling(str, Enum):
@@ -108,19 +108,22 @@ class PairwiseComparisonResult(BaseModel):
 
     Shared by every post-hoc the continuous engine runs:
 
-    * LRT vs control (Gamma, two-part hurdle, Negative Binomial): group_a is
-      the treatment, group_b the control, Bonferroni-adjusted.
+    * vs control, Bonferroni-adjusted (group_a the treatment, group_b the
+      control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``
+      is populated, positive z means a higher treatment mean) or LRT
+      (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).
     * All-pairs after the heuristic global test: Tukey HSD (after standard
       ANOVA), Games-Howell (after Welch's ANOVA), Dunn (after Kruskal-Wallis,
       Bonferroni-adjusted). group_a is the later label in sort order, group_b
       the earlier one (R's ``TukeyHSD`` "B-A" convention).
 
-    ``mean_diff`` is always mean(group_a) - mean(group_b), and ``ci_low`` /
-    ``ci_high`` are the family-wise interval on it. Both are populated for
-    Tukey and Games-Howell only.
+    ``mean_diff`` is always mean(group_a) - mean(group_b), populated for
+    Tukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /
+    ``ci_high`` are the family-wise interval on it, for Tukey and
+    Games-Howell only.
 
     ``p_value`` is the unadjusted pairwise p-value where the method has one
-    (LRT, Dunn). Tukey and Games-Howell adjust through the studentized range
+    (LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range
     distribution itself and have no separate unadjusted p-value, so for those
     ``p_value == p_adj``.
     """
@@ -194,8 +197,8 @@ class ContinuousMetricResult(BaseModel):
     p_value: float = Field(..., ge=0.0, le=1.0)
     is_significant: bool
     # Global test statistic: "F" (ANOVA, Welch), "H" (Kruskal-Wallis),
-    # "U" (Mann-Whitney, for the first group in sort order) or "LR" (Gamma,
-    # hurdle, Negative Binomial). None when the model could not be fit.
+    # "U" (Mann-Whitney, for the first group in sort order), "Wald" (Gamma,
+    # hurdle: chi^2 test of equal means) or "LR" (Negative Binomial). None when the model could not be fit.
     test_statistic: Optional[float] = None
     test_statistic_name: Optional[str] = None
     # Heuristic path only: "eta_squared" (standard ANOVA), "partial_eta_squared"
@@ -227,5 +230,19 @@ class ContinuousMetricResult(BaseModel):
     # Variance / mean of the KPI; Negative Binomial path only (> 1 indicates
     # overdispersion relative to Poisson).
     variance_mean_ratio: Optional[float] = None
+    # Gamma route only. p_value / is_significant / test_statistic ("Wald",
+    # chi^2 with groups - 1 df) are the test of equal means: a Gamma GLM with
+    # log link and one shared (Pearson) dispersion; per visitor the mean is
+    # conversion x spend (two-part hurdle). The distribution test below is the
+    # likelihood-ratio test in which every group gets its own Gamma shape and
+    # scale (and conversion rate per visitor): it is also significant when only
+    # the shape or spread differs, so it never names a winner.
+    distribution_test_name: Optional[str] = None
+    distribution_test_statistic: Optional[float] = None  # LR
+    distribution_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
+    distribution_is_significant: Optional[bool] = None
+    # Kolmogorov-Smirnov p-value of each variant's positive values against
+    # its own fitted Gamma (variants with 20+ positive values only).
+    gof_p_values: Optional[Dict[str, float]] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)

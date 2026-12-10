@@ -106,6 +106,7 @@ first-order-engine/
 │   │   ├── paths.py             # Gamma, heuristic and Negative Binomial analysis paths
 │   │   ├── posthoc.py           # Welch ANOVA, Tukey HSD, Games-Howell, Dunn
 │   │   ├── gamma.py             # Gamma / two-part hurdle fits and LRT post-hoc
+│   │   ├── gamma_means.py       # Gamma route test of means (Wald), post-hoc, goodness of fit
 │   │   ├── negbin.py            # Count-KPI gate, NB2 fit and LRT post-hoc
 │   │   ├── outliers.py          # Outlier detection and winsorizing
 │   │   ├── monetary.py          # Business case projection
