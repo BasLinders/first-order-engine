@@ -1,5 +1,5 @@
 """
-Enforces FOE's dependency boundary (docs/dependency-reduction.md).
+Enforces FOE's dependency boundary (docs/dev/dependency-reduction.md).
 
 Only foe/stats/ may import third-party statistical code, and only numerical
 primitives. Every other module imports its statistics from foe.stats.

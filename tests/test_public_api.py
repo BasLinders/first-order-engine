@@ -15,7 +15,7 @@ import importlib
 import pytest
 
 # Package -> names that must be importable from it. Includes everything
-# hexkit uses; see docs/module-split.md "Hexkit's FOE surface".
+# hexkit uses; see docs/dev/module-split.md "Hexkit's FOE surface".
 PUBLIC_API = {
     "foe.core.models": [
         "AlternativeHypothesis",
@@ -92,7 +92,7 @@ PUBLIC_API = {
 }
 
 # (package, class) -> methods that must exist on it. Hexkit calls these on
-# the class or an instance; see docs/module-split.md "Hexkit's FOE surface".
+# the class or an instance; see docs/dev/module-split.md "Hexkit's FOE surface".
 ENGINE_METHODS = {
     ("foe.continuous", "ContinuousMetricEngine"): [
         "detect_outliers",

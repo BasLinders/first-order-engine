@@ -43,6 +43,13 @@ bigquery = [
     "google-auth>=2.0.0",
     "google-auth-oauthlib>=1.0.0",
 ]
+# API documentation site, built with Zensical from mkdocs.yml.
+# `zensical serve` to preview; see .github/workflows/docs.yml for the CI build.
+docs = [
+    "zensical>=0.1.6",
+    "mkdocstrings-python>=1.12",
+    "griffe-pydantic>=1.1",
+]
 # Notebook tooling and the R bridge for r_validation/. R itself and its packages
 # are installed separately (see r_validation/README.md).
 validation = [

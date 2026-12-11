@@ -1,0 +1,3 @@
+# Continuous metrics
+
+::: foe.continuous

@@ -9,7 +9,14 @@ ForecastingEngine is loaded on first access, so importing the mock data
 generator does not import Prophet.
 """
 
+from typing import TYPE_CHECKING
+
 from foe.forecasting.mock_data import MockForecastDataset, generate_mock_forecast_data
+
+# Static-only import: lets type checkers and the docs generator see the
+# lazily loaded name without importing Prophet at runtime.
+if TYPE_CHECKING:
+    from foe.forecasting.engine import ForecastingEngine
 
 __all__ = [
     "ForecastingEngine",

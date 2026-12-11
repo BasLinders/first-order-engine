@@ -1,13 +1,13 @@
-"""
+r"""
 Decision risk: false-positive risk (FPR) and false-negative discovery rate (FNDR).
 
 How likely is a significant result to be a false positive, or a flat result to
-have missed a real effect? Both follow from Bayes' rule given alpha, the
-planned power and a prior P(H1).
+have missed a real effect? Both follow from Bayes' rule given \(\alpha\), the
+planned power and a prior \(P(H_1)\).
 
 Power must be the *planned* power at a pre-specified MDE, never power at the
 observed effect: observed power is a function of the p-value (exactly 50% at
-p = alpha) and would make these risks circular.
+\(p = \alpha\)) and would make these risks circular.
 
 Two FPR flavours are reported for a significant result:
   - fpr       ('p <= alpha'): the same for every significant result at a given
@@ -70,8 +70,8 @@ def resolve_prior(
     sensitivity_mode: str = DEFAULT_SENSITIVITY_MODE,
     custom_prior: Optional[float] = None,
 ) -> float:
-    """
-    Prior P(H1) from a preset ('skeptical' 0.10, 'neutral' 0.50, 'optimistic'
+    r"""
+    Prior \(P(H_1)\) from a preset ('skeptical' 0.10, 'neutral' 0.50, 'optimistic'
     0.90) or, with sensitivity_mode='custom', from `custom_prior` in [0, 1]
     (e.g. a historical win rate as a fraction, not a percentage).
     """
@@ -91,10 +91,12 @@ def resolve_prior(
 
 
 def false_positive_risk(alpha: float, power: float, prior: float) -> float:
-    """
-    Standard FPR, P(H0 | significant):
+    r"""
+    Standard FPR, \(P(H_0 \mid \text{significant})\):
 
-        FPR = alpha*P(H0) / [ alpha*P(H0) + power*P(H1) ]
+    \[
+    \mathrm{FPR} = \frac{\alpha P(H_0)}{\alpha P(H_0) + \text{power} \cdot P(H_1)}
+    \]
     """
     _validate(alpha, power, prior)
     p1, p0 = prior, 1.0 - prior
@@ -103,10 +105,13 @@ def false_positive_risk(alpha: float, power: float, prior: float) -> float:
 
 
 def false_negative_discovery_rate(alpha: float, power: float, prior: float) -> float:
-    """
-    FNDR, P(H1 | not significant), with beta = 1 - power:
+    r"""
+    FNDR, \(P(H_1 \mid \text{not significant})\), with
+    \(\beta = 1 - \text{power}\):
 
-        FNDR = beta*P(H1) / [ beta*P(H1) + (1-alpha)*P(H0) ]
+    \[
+    \mathrm{FNDR} = \frac{\beta P(H_1)}{\beta P(H_1) + (1 - \alpha) P(H_0)}
+    \]
 
     A high FNDR on a flat result means underpowered, not necessarily inert.
     """
@@ -156,15 +161,16 @@ def fpr_at_p_value(
     prior: float,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
 ) -> float:
-    """
+    r"""
     FPR at the observed p-value (Colquhoun 2017, 'p-equals' approach).
 
     The z statistic is rebuilt from the p-value, so this works for any test
     that reports one (z-test, Welch, Mann-Whitney; for the latter two it is a
     normal approximation, adequate for a risk indicator):
-      - one-sided:  z = Phi^-1(1 - p). The direction is already in a one-sided
-                    p-value, so GREATER and LESS give the same result.
-      - two-sided: |z| = Phi^-1(1 - p/2).
+
+    - one-sided: \(z = \Phi^{-1}(1 - p)\). The direction is already in a
+      one-sided p-value, so GREATER and LESS give the same result.
+    - two-sided: \(|z| = \Phi^{-1}(1 - p/2)\).
 
     Pass the raw per-comparison p-value with the per-comparison alpha (e.g.
     Šidák-adjusted alpha), not a multiplicity-adjusted p-value.
@@ -187,7 +193,7 @@ def assess_risk(
     power: float = 0.80,
     prior: float = DEFAULT_PRIOR,
 ) -> DecisionRiskResult:
-    """
+    r"""
     All decision-risk numbers for one comparison in a single call.
 
     Args:
@@ -196,7 +202,7 @@ def assess_risk(
         alpha:       Per-comparison alpha used for the significance decision
                      (Šidák-adjusted for A/B/n).
         power:       Planned power at the pre-specified MDE, never observed power.
-        prior:       P(H1). Use resolve_prior for presets. Defaults to skeptical.
+        prior:       \(P(H_1)\). Use resolve_prior for presets. Defaults to skeptical.
 
     The result is significant when p_value < alpha, as in FOE's engines.
     fpr and fndr are always filled; fpr_at_p only for significant results.

@@ -8,14 +8,16 @@ from foe.pretest import sample_size as _sample_size
 
 
 class PretestEngine:
-    """
+    r"""
     Calculates Sample Size, Minimum Detectable Effect (MDE), power, and duration
     for A/B/n tests on binomial (conversion) or continuous (revenue, items) KPIs.
     Stateless and optimized for Cloud environments; returns JSON-safe dicts.
 
     All planning math is expressed in terms of a per-unit (mean, variance):
-      * Binomial    -> mean = p,  variance = p * (1 - p)
-      * Continuous  -> mean = mu, variance = sigma**2
+
+    * Binomial: mean \(= p\), variance \(= p(1 - p)\)
+    * Continuous: mean \(= \mu\), variance \(= \sigma^2\)
+
     so the binomial and continuous paths share one set of formulas. The
     binomial public methods retain their original signatures and outputs.
     """

@@ -1,6 +1,6 @@
 """Sequential testing models."""
 
-from datetime import date
+import datetime
 from typing import Optional
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
@@ -10,7 +10,7 @@ class SequentialDataPoint(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    date: date
+    date: datetime.date
     variant_name: str
     visitors: int = Field(..., ge=0)
     conversions: int = Field(..., ge=0)

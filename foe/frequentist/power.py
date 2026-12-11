@@ -53,27 +53,28 @@ def calculate_analytical_power(
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
     reduction_factor: float = 1.0,
 ) -> float:
-    """
+    r"""
     Closed-form power of run_synthesis's test to detect a pre-specified
     relative effect `mde_relative` (same convention as the pretest module,
     e.g. 0.05 = 5% relative lift).
 
-    Uses the same φ-scaled unpooled SE as run_synthesis, evaluated at the
-    rates under H1 (baseline vs baseline·(1 ± mde)). Two-sided power
-    includes both rejection tails.
+    Uses the same \(\varphi\)-scaled unpooled SE as run_synthesis, evaluated
+    at the rates under \(H_1\) (\(p_0\) vs \(p_0 (1 \pm \text{MDE})\)).
+    Two-sided power includes both rejection tails.
 
     Args:
         baseline_rate:    Control conversion rate. A planned rate, or the
                           observed control rate (the control is not subject
                           to the winner's curse).
-        n_ctrl, n_chal:   Sample sizes per arm.
+        n_ctrl:           Control sample size.
+        n_chal:           Challenger sample size.
         mde_relative:     Effect size the test should detect, fixed in
                           advance. Never the observed lift.
         alpha:            The per-comparison alpha actually used for the
                           decision: Šidák-adjusted for A/B/n, as in
                           run_synthesis (see apply_sidak).
         alternative:      Test direction.
-        reduction_factor: φ, as on ExperimentInput.
+        reduction_factor: \(\varphi\), as on ExperimentInput.
     """
     if n_ctrl <= 0 or n_chal <= 0:
         return 0.0
@@ -105,12 +106,14 @@ def run_vectorized_bootstrap_power(
     use_pooled_se: bool = False,
     random_state: Optional[int] = None,
 ) -> float:
-    """
+    r"""
     Simulation-based power to detect a pre-specified relative effect, as a
     cross-check on calculate_analytical_power at small samples where the
     normal approximation is loose. Simulates conversion COUNTS from
-    Binomial(n_ctrl, baseline_rate) and Binomial(n_chal, baseline·(1 ± mde))
-    and reports the share of simulated tests that reject at `alpha`.
+    \(\mathrm{Binomial}(n_{\text{ctrl}}, p_0)\) and
+    \(\mathrm{Binomial}(n_{\text{chal}}, p_0 (1 \pm \text{MDE}))\), with
+    \(p_0\) the baseline_rate, and reports the share of simulated tests that
+    reject at `alpha`.
 
     Arguments as in calculate_analytical_power. `alpha` should be the
     Šidák-adjusted per-comparison alpha for A/B/n tests.

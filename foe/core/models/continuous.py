@@ -31,7 +31,7 @@ class ContinuousApproach(str, Enum):
 
 
 class VarianceScaling(str, Enum):
-    """
+    r"""
     How the treatment group's variance is assumed to relate to the control's
     when planning a continuous-metric test (sample size / power).
 
@@ -40,7 +40,7 @@ class VarianceScaling(str, Enum):
         two-sample default).
     CV_CONSTANT
         The lift scales the mean and holds the coefficient of variation fixed,
-        so the treatment variance grows as sigma**2 * (1 + r)**2. For a positive
+        so the treatment variance grows as \(\sigma^2 (1 + r)^2\). For a positive
         lift this is the more conservative choice (more sample / less power).
     """
 

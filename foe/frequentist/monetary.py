@@ -61,7 +61,7 @@ def estimate_monetary_impact_per_variant(
     se_aov_ctrl: float = 0.0,
     se_aov_chal: float = 0.0,
 ) -> Dict[str, Any]:
-    """
+    r"""
     Like estimate_monetary_impact, but allows Control and Challenger to
     carry different Average Order Values -- e.g. a pricing or
     merchandising test where AOV itself may differ by variant, not just
@@ -69,16 +69,26 @@ def estimate_monetary_impact_per_variant(
 
     estimate_monetary_impact scales a single rate-difference CI by one
     shared AOV; that is only valid when AOV is identical across variants,
-    since revenue(d) = d * aov is not equal to
-    p_chal * aov_chal - p_ctrl * aov_ctrl when aov_chal != aov_ctrl. This
+    since \(\text{revenue}(d) = d \cdot \mathrm{AOV}\) is not equal to
+    \(p_{\text{chal}} \mathrm{AOV}_{\text{chal}}
+    - p_{\text{ctrl}} \mathrm{AOV}_{\text{ctrl}}\) when
+    \(\mathrm{AOV}_{\text{chal}} \ne \mathrm{AOV}_{\text{ctrl}}\). This
     method instead builds the value-weighted difference directly:
 
-        X = p_chal * aov_chal - p_ctrl * aov_ctrl
+    \[
+    X = p_{\text{chal}} \mathrm{AOV}_{\text{chal}}
+        - p_{\text{ctrl}} \mathrm{AOV}_{\text{ctrl}}
+    \]
 
     By default (se_aov_ctrl = se_aov_chal = 0.0) AOV is treated as a fixed
     known constant, and only conversion-rate uncertainty is propagated:
 
-        SE(X) = sqrt(aov_chal^2 * se_chal^2 + aov_ctrl^2 * se_ctrl^2)
+    \[
+    \mathrm{SE}(X) = \sqrt{
+        \mathrm{AOV}_{\text{chal}}^2 \mathrm{SE}_{\text{chal}}^2
+        + \mathrm{AOV}_{\text{ctrl}}^2 \mathrm{SE}_{\text{ctrl}}^2
+    }
+    \]
 
     This understates uncertainty whenever AOV itself is an ESTIMATE (e.g.
     the mean of a finite sample of order values) rather than a truly known
@@ -88,13 +98,21 @@ def estimate_monetary_impact_per_variant(
     sample_std_of_order_value / sqrt(n_orders)) propagates that estimation
     uncertainty too, via the standard delta-method variance of a product
     of two independent random variables (dropping the second-order
-    Var(p)*Var(aov) cross term):
+    \(\operatorname{Var}(p)\operatorname{Var}(\mathrm{AOV})\) cross term):
 
-        Var(p*aov) ~= aov^2 * Var(p) + p^2 * Var(aov)
-        SE(X) = sqrt(
-            aov_chal^2*se_chal^2 + p_chal^2*se_aov_chal^2
-            + aov_ctrl^2*se_ctrl^2 + p_ctrl^2*se_aov_ctrl^2
-        )
+    \[
+    \begin{aligned}
+    \operatorname{Var}(p \cdot \mathrm{AOV})
+        &\approx \mathrm{AOV}^2 \operatorname{Var}(p)
+        + p^2 \operatorname{Var}(\mathrm{AOV}) \\
+    \mathrm{SE}(X) &= \sqrt{
+        \mathrm{AOV}_{\text{chal}}^2 \mathrm{SE}_{\text{chal}}^2
+        + p_{\text{chal}}^2 \mathrm{SE}_{\mathrm{AOV},\text{chal}}^2
+        + \mathrm{AOV}_{\text{ctrl}}^2 \mathrm{SE}_{\text{ctrl}}^2
+        + p_{\text{ctrl}}^2 \mathrm{SE}_{\mathrm{AOV},\text{ctrl}}^2
+    }
+    \end{aligned}
+    \]
 
     assuming p_ctrl and p_chal are independent, and AOV and conversion
     status are independent within a variant. The CI for X reuses
@@ -102,7 +120,8 @@ def estimate_monetary_impact_per_variant(
     produces a +/-inf bound rather than being silently clipped.
 
     Reduces to estimate_monetary_impact's result when aov_ctrl == aov_chal
-    and se_aov_ctrl == se_aov_chal == 0.0 (X = aov * diff, SE(X) = aov * se_diff).
+    and se_aov_ctrl == se_aov_chal == 0.0
+    (\(X = \mathrm{AOV} \cdot d\), \(\mathrm{SE}(X) = \mathrm{AOV} \cdot \mathrm{SE}_d\)).
     """
     diff_value = (p_chal * aov_chal) - (p_ctrl * aov_ctrl)
     var_chal = (aov_chal ** 2) * (se_chal ** 2) + (p_chal ** 2) * (se_aov_chal ** 2)

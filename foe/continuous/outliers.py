@@ -13,17 +13,17 @@ def detect_outliers_ols(
     threshold: float = 3.0,
     group_col: str = "experience_variant_label",
 ) -> list[bool]:
-    """
+    r"""
     Flags rows whose internally studentized residual from
     ``kpi ~ C(group_col)`` exceeds ``threshold`` in absolute value.
     Returns a boolean list (JSON serializable) instead of the model.
 
     Only the residual is used. In this one-way group design a row's
-    leverage is exactly 1 / n_g (its variant's size), so leverage and
+    leverage is exactly \(1 / n_g\) (its variant's size), so leverage and
     DFFITS measure group size rather than how unusual the value is:
     at uneven splits they flag most or all of a small variant. The
     studentized residual already accounts for group size through
-    sqrt(1 - h).
+    \(\sqrt{1 - h}\).
 
     Point of interest (fixed in the native rewrite, dependency-reduction
     step 2): the returned list always has one entry per row of ``df``,
@@ -117,12 +117,12 @@ def winsorize_series(
     param: float = 3.0,
     exclude_zeros: bool = False,
 ) -> tuple[list[float], float, float]:
-    """
+    r"""
     Caps outliers without removing data points. Returns
     (capped values, lower cap, upper cap).
 
     Methods:
-      * "Standard Deviation": mean +/- param * sd.
+      * "Standard Deviation": \(\text{mean} \pm \text{param} \cdot \text{sd}\).
       * "Percentile": param is the percent trimmed from *each* tail
         (param=1 -> 1st and 99th percentiles).
       * "Central Percentile": param is the central percent *kept*

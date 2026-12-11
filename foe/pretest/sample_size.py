@@ -72,11 +72,12 @@ def calculate_fixed_sample_size_continuous(
     variance_scaling: VarianceScaling = VarianceScaling.EQUAL,
     unit: AnalysisUnit = AnalysisUnit.PER_TRANSACTION,
 ) -> Dict[str, Any]:
-    """Required sample size per variant for a continuous KPI.
+    r"""Required sample size per variant for a continuous KPI.
 
     Under CV-constant scaling the treatment variance grows as
-    ``variance * (1 + mde_relative)**2``; under equal variance both groups
-    share `variance`. Sized for ``FrequentistEngine.run_synthesis``'s
+    \(\sigma^2 (1 + m)^2\), with \(\sigma^2\) = `variance` and
+    \(m\) = `mde_relative`; under equal variance both groups share
+    `variance`. Sized for ``FrequentistEngine.run_synthesis``'s
     unpooled z-test, so the critical value uses the same summed variance
     ``variance + var_treat`` as the power term. This method is the exact
     inverse of ``calculate_power_continuous`` for the same inputs.

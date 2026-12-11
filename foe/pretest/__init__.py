@@ -9,7 +9,14 @@ TrafficForecastingEngine is loaded on first access, so importing
 PretestEngine does not import Prophet.
 """
 
+from typing import TYPE_CHECKING
+
 from foe.pretest.engine import PretestEngine
+
+# Static-only import: lets type checkers and the docs generator see the
+# lazily loaded name without importing Prophet at runtime.
+if TYPE_CHECKING:
+    from foe.pretest.forecasting import TrafficForecastingEngine
 
 __all__ = [
     "PretestEngine",

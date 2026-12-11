@@ -98,13 +98,15 @@ class TrafficForecastingEngine:
                        'kpi_total' (continuous sum-of-metric).
 
         Returns:
-            dict with:
-              'forecast'   : list of records, each {ds, pred_count, count_lower,
-                             count_upper, pred_value, value_lower, value_upper}.
-              'count_col'  : the forecasted count column name.
-              'value_col'  : the forecasted value column name.
-              'unit'       : the analysis unit used.
-              'conclusion' : UI summary string.
+            dict: JSON-safe result with these keys:
+
+                - `forecast`: list of records, each `{ds, pred_count,
+                  count_lower, count_upper, pred_value, value_lower,
+                  value_upper}`.
+                - `count_col`: the forecasted count column name.
+                - `value_col`: the forecasted value column name.
+                - `unit`: the analysis unit used.
+                - `conclusion`: UI summary string.
         """
         cols = list(df.columns)
         resolved_count, resolved_value, is_rate = cls._resolve_columns(

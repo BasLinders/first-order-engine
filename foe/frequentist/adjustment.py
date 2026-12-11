@@ -15,9 +15,14 @@ from foe.frequentist.inference import apply_sidak, run_ztest
 def apply_cuped(
     df: pd.DataFrame, target_kpi: str, pre_period_kpi: str
 ) -> pd.DataFrame:
-    """
+    r"""
     Standard CUPED adjustment.
-    Formula: Y_cuped = Y - theta * (X_pre - mean(X_pre))
+
+    \[
+    Y_{\text{cuped}} = Y - \theta \left(X_{\text{pre}} - \bar{X}_{\text{pre}}\right),
+    \qquad
+    \theta = \frac{\operatorname{Cov}(Y, X_{\text{pre}})}{\operatorname{Var}(X_{\text{pre}})}
+    \]
 
     Requires user-level data with a pre-experiment covariate column.
     The adjusted column is written back as '{target_kpi}_cuped'.
@@ -156,19 +161,28 @@ def calculate_aggregate_variance_factor(
     date_col: Optional[str] = None,
     phi_upper: float = 5.0,
 ) -> Dict[str, Any]:
-    """
-    Estimates a variance scaling factor (φ) from aggregate historical daily
-    data, without user-level observations.
+    r"""
+    Estimates a variance scaling factor (\(\varphi\)) from aggregate historical
+    daily data, without user-level observations.
 
     Compares the observed day-to-day variance of the conversion rate against
     what pure binomial sampling would predict for the same traffic volumes.
-    The ratio φ = observed / expected scales standard errors in run_synthesis
-    via ExperimentInput.reduction_factor (φ scales variance, so SE ∝ √φ).
+    The ratio
 
-        φ < 1  -> rate more stable than binomial theory predicts; reported,
-                  but the applied factor is floored at 1.0 (SE unchanged).
-        φ ≈ 1  -> rate behaves as binomial; no meaningful adjustment.
-        φ > 1  -> overdispersion (campaign bursts, seasonality); SE inflates.
+    \[
+    \varphi = \frac{\text{observed variance}}{\text{expected variance}}
+    \]
+
+    scales standard errors in run_synthesis via
+    ExperimentInput.reduction_factor (\(\varphi\) scales variance, so
+    \(\mathrm{SE} \propto \sqrt{\varphi}\)).
+
+    - \(\varphi < 1\): rate more stable than binomial theory predicts;
+      reported, but the applied factor is floored at 1.0 (SE unchanged).
+    - \(\varphi \approx 1\): rate behaves as binomial; no meaningful
+      adjustment.
+    - \(\varphi > 1\): overdispersion (campaign bursts, seasonality); SE
+      inflates.
 
     The floor makes φ a one-way safety net. Binomial variance is the floor
     for independent visitors, so a daily rate that looks steadier than that
@@ -185,10 +199,10 @@ def calculate_aggregate_variance_factor(
     1. Degrees-of-freedom correction. The centring baseline is estimated from
        the same rows whose residuals we measure, biasing the observed variance
        DOWNWARD (the anti-conservative direction). With visitor weights the
-       expectation under a binomial null is exactly (n - k)/n times the
-       expected binomial variance, for n periods and k fitted baselines, so
-       we scale by n/(n - k) and φ → 1 under a true binomial null even on
-       short windows. This uses the raw period count, not Kish's effective
+       expectation under a binomial null is exactly \((n - k)/n\) times the
+       expected binomial variance, for \(n\) periods and \(k\) fitted
+       baselines, so we scale by \(n/(n - k)\) and \(\varphi \to 1\) under a
+       true binomial null even on short windows. This uses the raw period count, not Kish's effective
        sample size: Kish's n_eff over-corrects when daily traffic is uneven
        (campaign spikes), inflating φ (about 1.5 with one 40x spike day).
        n_effective is still reported as a traffic-concentration diagnostic.

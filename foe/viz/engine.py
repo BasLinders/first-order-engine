@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from foe.stats.distributions import norm, beta
 from typing import List, Dict, Tuple, Any
-from foe.core.models import AlternativeHypothesis
+from foe.core.models import AlternativeHypothesis, SingleTargetForecast
 
 
 class VizEngine:
@@ -283,7 +283,7 @@ class VizEngine:
 
     @staticmethod
     def get_forecasting_chart_data(
-        history: pd.DataFrame, result, target: str
+        history: pd.DataFrame, result: SingleTargetForecast, target: str
     ) -> Dict[str, Any]:
         """
         Formats a SingleTargetForecast (foe.core.models, from

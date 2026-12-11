@@ -1,0 +1,94 @@
+site_name: First Order Engine
+site_description: A UI-agnostic library for A/B testing and statistical inference
+repo_url: https://github.com/BasLinders/first-order-engine
+repo_name: first-order-engine
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - API reference:
+      - Overview: reference/index.md
+      - foe.core.models: reference/core-models.md
+      - foe.frequentist: reference/frequentist.md
+      - foe.bayesian: reference/bayesian.md
+      - foe.sequential: reference/sequential.md
+      - foe.pretest: reference/pretest.md
+      - foe.continuous: reference/continuous.md
+      - foe.interaction: reference/interaction.md
+      - foe.srm: reference/srm.md
+      - foe.behavioral: reference/behavioral.md
+      - foe.forecasting: reference/forecasting.md
+      - foe.viz: reference/viz.md
+      - foe.data: reference/data.md
+  - Design notes:
+      - Dependency reduction: dev/dependency-reduction.md
+      - Module split: dev/module-split.md
+      - Methods gap analysis: dev/methods-gap-analysis.md
+  - Changelog: changelog.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            # The package __all__ is the public API (pinned by
+            # tests/test_public_api.py); document exactly that.
+            members_order: source
+            filters: public
+            show_submodules: false
+            show_root_heading: true
+            show_root_full_path: true
+            show_source: true
+            show_signature_annotations: true
+            separate_signature: true
+            signature_crossrefs: true
+            docstring_style: google
+            docstring_section_style: table
+            merge_init_into_class: true
+            show_if_no_docstring: true
+            heading_level: 2
+            extensions:
+              - tools/griffe_facades.py
+              - griffe_pydantic:
+                  schema: false
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js

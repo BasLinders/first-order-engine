@@ -20,11 +20,11 @@ def calculate_power_binomial(
     target_power: float = 0.80,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
 ) -> Dict[str, Any]:
-    """Probability of detecting a relative `expected_lift` for a binomial KPI.
+    r"""Probability of detecting a relative `expected_lift` for a binomial KPI.
 
     Targets ``FrequentistEngine.run_synthesis``'s unpooled Wald z-test:
-    the rejection threshold is ``z_alpha * sqrt((p1*q1 + p2*q2) / n)``, so
-    the critical value uses the H1 summed variance, not ``2*p1*q1``.
+    the rejection threshold is \(z_\alpha \sqrt{(p_1 q_1 + p_2 q_2) / n}\),
+    so the critical value uses the H1 summed variance, not \(2 p_1 q_1\).
     """
     if baseline_cr <= 0 or expected_lift <= 0 or n_per_variant <= 0:
         return {"power": 0.0, "conclusion": "Invalid inputs."}

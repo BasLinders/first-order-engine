@@ -3,3 +3,6 @@ foe.egg*
 .DS_Store
 *.egg-info
 .coverage
+# Docs build output and Zensical's build cache
+site/
+.cache/

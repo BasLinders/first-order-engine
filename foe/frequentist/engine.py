@@ -21,17 +21,19 @@ from foe.frequentist import power as _power
 
 
 def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
-    """
+    r"""
     High-level entry point: takes a validated ExperimentInput and returns a
     FrequentistResult per challenger vs control.
 
-    If a reduction_factor (φ) is set on ExperimentInput — from
+    If a reduction_factor \(\varphi\) is set on ExperimentInput — from
     calculate_aggregate_variance_factor, apply_cuped, or elsewhere — it scales
     the variance before the square root:
 
-        SE = sqrt(phi * p*(1-p) / n)
+    \[
+    \mathrm{SE} = \sqrt{\frac{\varphi \, p(1 - p)}{n}}
+    \]
 
-    so SE is multiplied by sqrt(phi), not phi directly.
+    so SE is multiplied by \(\sqrt{\varphi}\), not \(\varphi\) directly.
 
     Edge cases:
       * Control rate 0: uplift is None (relative lift undefined); the
