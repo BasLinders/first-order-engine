@@ -85,7 +85,8 @@ class TrafficForecastingEngine:
 
         Args:
             df:        Daily history with a 'ds' date column plus the count and
-                       value columns (see below). At least 14 rows recommended.
+                       value columns (see below). At least 14 rows required;
+                       fewer returns an empty forecast.
             periods:   Days to forecast (default 42 = 6 weeks).
             interval:  Prophet prediction-interval width (default 0.95).
             unit:      AnalysisUnit. Selects the default count column:
@@ -107,6 +108,9 @@ class TrafficForecastingEngine:
                 - `value_col`: the forecasted value column name.
                 - `unit`: the analysis unit used.
                 - `conclusion`: UI summary string.
+
+                On invalid or too-short input only `forecast` (empty) and
+                `conclusion` are returned.
         """
         cols = list(df.columns)
         resolved_count, resolved_value, is_rate = cls._resolve_columns(

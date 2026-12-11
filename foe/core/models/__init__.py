@@ -1,5 +1,5 @@
 """
-foe.core.models: Pydantic models for every engine's inputs and outputs.
+foe.core.models: Pydantic models for the engines' inputs and outputs.
 
 Import from this package (``from foe.core.models import ExperimentInput``);
 the submodules are an implementation detail.

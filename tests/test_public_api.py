@@ -1,10 +1,10 @@
 """
 Public API contract.
 
-FOE's package-level imports are its public API: consumers (notably hexkit)
-import from ``foe.<package>``, never from the modules inside it. This test
-pins that surface so a restructure that drops or renames a public name
-fails here, not in a consumer after it bumps its FOE pin.
+FOE's package-level imports are its public API: consumers (notably the consumer
+app in docs/dev/module-split.md) import from ``foe.<package>``, never from the
+modules inside it. This test pins that surface so a restructure that drops or
+renames a public name fails here, not in a consumer after it bumps its FOE pin.
 
 When a public name is added, add it to ``__all__`` and to the list below.
 Removing one is a breaking change.
@@ -15,7 +15,7 @@ import importlib
 import pytest
 
 # Package -> names that must be importable from it. Includes everything
-# hexkit uses; see docs/dev/module-split.md "Hexkit's FOE surface".
+# the consumer app uses; see docs/dev/module-split.md "The consumer's FOE surface".
 PUBLIC_API = {
     "foe.core.models": [
         "AlternativeHypothesis",
@@ -91,8 +91,9 @@ PUBLIC_API = {
     "foe.data": ["DataEngine"],
 }
 
-# (package, class) -> methods that must exist on it. Hexkit calls these on
-# the class or an instance; see docs/dev/module-split.md "Hexkit's FOE surface".
+# (package, class) -> methods that must exist on it. The consumer app calls
+# these on the class or an instance; see docs/dev/module-split.md "The consumer's FOE
+# surface".
 ENGINE_METHODS = {
     ("foe.continuous", "ContinuousMetricEngine"): [
         "detect_outliers",

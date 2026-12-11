@@ -1,9 +1,9 @@
 """
 foe.frequentist.risk: FPR, FNDR and FPR at the observed p-value.
 
-Expected values for alpha = 0.05, power = 0.80 come from hexkit's former
-page-local implementation (hexkit PR #115); hexkit's Experiment Analysis page
-must show identical numbers after switching to FOE.
+Expected values for alpha = 0.05, power = 0.80 come from a consumer app's
+former page-local implementation, which must show identical numbers after
+switching to FOE.
 """
 
 import math

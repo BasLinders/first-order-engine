@@ -2,9 +2,46 @@
 
 ## Unreleased
 
+### Fixed
+
+- **`VizEngine.get_interaction_forest_plot`** works again. It still expected a statsmodels
+  model (`params`, `conf_int()`), which no engine has returned since statsmodels was
+  removed. It now takes the per-term list from `InteractionEngine.run_interaction_analysis`
+  plus an `alpha` (default 0.05), draws Wald intervals (coefficient ± z · std_err), and
+  skips the intercept and terms the data can't estimate. Each point also carries the
+  readable `label` next to `raw_label`.
+- **`VizEngine.get_sequential_chart_data`** no longer raises `KeyError` on one-sample
+  trajectories, which have no `max_visitors` column (`max_visitors` is then `None`). Each
+  trajectory record now includes `visitors`, as the code always meant to.
+- **`build_binomial` / `build_continuous`** (and so `DataEngine.extract_binomial` /
+  `extract_continuous`) apply `filter_type` / `filter_value`. They silently ignored the
+  user filter; only the shared-scan builders applied it.
+- **Continuous `LIKE` matching**: `build_continuous` and
+  `build_continuous_from_shared_scan` now wrap variant strings in `%…%` like every other
+  builder. Without the wildcards, `MatchStrategy.LIKE` behaved as an exact match.
+- **`SRMEngine.diagnose_segments`** counts a variant with no visitors in a segment as 0
+  and tests the segment. It used to skip such segments, so the most extreme mismatch went
+  unreported. `expected_ratio` is documented as being in sorted variant-label order, and a
+  `ValueError` is raised when it doesn't have one weight per variant (previously every
+  segment was skipped and the report came back empty).
+- **`BayesianEngine.run_monetary_projection`** raises `ValueError` when `biz_case.aovs`
+  has no AOV for a variant label, instead of projecting that arm with an AOV of 0.
+- **`SequentialEngine.estimate_remaining_time`** returns 0 visitors and 0 days once the
+  LLR has reached the upper bound, instead of negative values.
+- **`SequentialEngine.generate_sequential_conclusion`** declares a winner only for a
+  positive `observed_diff`, matching the trajectory `status`. (A difference of exactly 0
+  can't cross the upper bound, so results don't change in practice.)
+
+### Documentation
+
+- Every docstring was checked against the code it documents and corrected where it had
+  drifted, including the continuous decision tree (Games-Howell after Welch's ANOVA on
+  non-normal data; Dunn only on the rank-test fallback) and the `run_synthesis` standard
+  error formula.
+
 ### Added: two-part breakdown for zero-inflated per-visitor KPIs
 
-Per-visitor revenue is mostly zeros: about 95% on the Verfwinkel PDP export. No single
+Per-visitor revenue is mostly zeros: about 95% on an example product-page (PDP) export. No single
 continuous distribution fits that shape. On the heuristic route, the rank test that was
 reported as the distribution test then mainly compares conversion. The mean per visitor
 factors exactly into conversion rate × mean spend per buyer, so the engine now tests each
@@ -34,11 +71,11 @@ config field, default `0.5`), the result carries a new `two_part` field (`TwoPar
 - Count KPIs routed to Negative Binomial are not affected, because that model handles the
   zeros itself.
 
-On the Verfwinkel PDP export (A/B, n ≈ 74k per variant), the result is unchanged: not
+On that PDP export (A/B, n ≈ 74k per variant), the result is unchanged: not
 significant per visitor (p = 0.82). Conversion gives p = 0.12 and spend per buyer gives
 p ≈ 0.41.
 
-**Hexkit:** show `two_part` (conversion and spend-per-buyer rows) on per-visitor revenue
+**Consumers:** show `two_part` (conversion and spend-per-buyer rows) on per-visitor revenue
 results. On the heuristic route, expect `distribution_p_value` to be `None` for these KPIs.
 
 ### Removed: statsmodels and patsy dependencies
@@ -66,7 +103,7 @@ Results callers may notice:
 Validation: `r_validation/07_interaction_glm.ipynb` compares against R's
 `glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)`; all 93 checks pass.
 
-**Hexkit:** If Hexkit uses statsmodels or patsy, they should be added to its own `requirements.txt`. Any page that shows interaction coefficients
+**Consumers:** an app that uses statsmodels or patsy itself should add them to its own requirements. Any page that shows interaction coefficients
 should handle `nan` for terms that can't be estimated.
 
 ### Changed: decision-tree route uses a test of means on non-normal data
@@ -105,7 +142,7 @@ visitor p = 0.89, per transaction p = 0.22; before, Mann-Whitney gave 0.06 and 0
 Validation: notebook 04 re-implements the new decision tree in R (`oneway.test`, with
 `wilcox.test` / `kruskal.test` as the distribution test). It now has 317 checks, all passing.
 
-**Hexkit:** for most revenue KPIs, `test_name` changes from Mann-Whitney U to Welch's ANOVA.
+**Consumers:** for most revenue KPIs, `test_name` changes from Mann-Whitney U to Welch's ANOVA.
 Show `distribution_p_value` alongside, as on the Gamma route, and update any page text that
 describes the non-normal branch as non-parametric.
 
@@ -176,6 +213,6 @@ distribution-test post-hoc, still callable directly).
 Validation: `r_validation/04_continuous_metrics.ipynb` checks the test of means, its post-hoc and
 the goodness-of-fit p-values against R (`glm`, `ks.test`). It now has 303 checks, all passing.
 
-**Hexkit:** bump the pinned FOE commit, then show `distribution_p_value` next to `p_value` on
+**Consumers:** bump the pinned FOE commit, then show `distribution_p_value` next to `p_value` on
 the user-level analysis and automation pages. Any text that describes the Gamma route as a
 likelihood-ratio test needs updating too.

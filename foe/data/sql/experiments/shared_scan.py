@@ -161,7 +161,7 @@ def _shared_scan_user_filter(filter_type: Optional[UserFilterType], filter_value
     fresh table scan -- shared_scan already carries every event row (incl.
     event_name) in the date range, so an EVENT filter is free; a
     CONTAINS/REGEX filter needs shared_scan's optional ep_page_location column
-    (see experiment_shared_scan_flags). Returns "" when disabled, and the
+    (see experiment_shared_scan_param_keys). Returns "" when disabled, and the
     CTE body WITHOUT a trailing comma or trailing newline -- callers splice
     it into their own CTE chain and add a comma only if something follows it.
 
@@ -417,8 +417,11 @@ def build_continuous_from_shared_scan(p: ContinuousExtractionParams) -> str:
 
     case_lines = []
     for v in exp.variants:
-        op = "LIKE" if p.match_strategy == MatchStrategy.LIKE else "="
-        case_lines.append(f"      WHEN exp_variant_string {op} '{_esc(v.string)}' THEN '{_esc(v.label)}'")
+        if p.match_strategy == MatchStrategy.LIKE:
+            cond = f"exp_variant_string LIKE '%{_esc(v.string)}%'"
+        else:
+            cond = f"exp_variant_string = '{_esc(v.string)}'"
+        case_lines.append(f"      WHEN {cond} THEN '{_esc(v.label)}'")
     case_block = "\n".join(case_lines)
 
     join_type = "INNER JOIN" if p.query_mode == ContinuousQueryMode.REVENUE_ONLY else "LEFT JOIN"

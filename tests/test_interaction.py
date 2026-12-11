@@ -1,11 +1,11 @@
 """
-InteractionEngine.run_interaction_analysis: Hexkit's output contract and the
+InteractionEngine.run_interaction_analysis: the output contract consumers rely on and the
 native binomial GLM (foe.stats.glm) behind it.
 
 The pinned rows are the output of the statsmodels + patsy implementation this
 replaced (statsmodels 0.14.6, patsy 1.0.2), which agree with R's
 glm(cbind(conversions, visitors - conversions) ~ t1 * t2 ..., binomial) at
-glm.control(epsilon = 1e-15) to 2e-11 relative (R 4.6.1). Hexkit reads these
+glm.control(epsilon = 1e-15) to 2e-11 relative (R 4.6.1). Consumers read these
 rows, so keys, raw_term strings, term labels, row order and conclusions must
 not change.
 

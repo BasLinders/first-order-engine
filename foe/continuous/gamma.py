@@ -101,7 +101,8 @@ def run_gamma_posthoc(
 ) -> list[PairwiseComparisonResult]:
     """Pairwise LRTs of each treatment against the control, Bonferroni-adjusted.
 
-    Uses the same unit-appropriate model as the global test, so the pairwise
+    Uses the same unit-appropriate model as the Gamma route's distribution
+    test (the LRT on whole fitted distributions), so the pairwise
     degrees of freedom equal the per-group parameter count (2 for a Gamma,
     3 for the two-part hurdle).
     """

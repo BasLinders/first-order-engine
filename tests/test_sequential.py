@@ -70,3 +70,19 @@ def test_conclusion_uses_direction(diff, prefix):
     assert text.startswith(prefix)
     if diff is None or diff < 0:
         assert "confidently rolled out" not in text
+
+
+def test_remaining_time_is_zero_once_significant():
+    out = SequentialEngine.estimate_remaining_time(
+        current_llr=5.0, upper_bound=3.0, total_visitors=10_000, days_elapsed=10
+    )
+    assert out == {"est_visitors_needed": 0, "est_days_needed": 0.0}
+
+
+def test_conclusion_needs_positive_difference_for_a_winner():
+    # Matches _assign_status: a winner needs observed_diff > 0.
+    text = SequentialEngine.generate_sequential_conclusion(
+        "B", current_llr=5.0, upper_bound=3.0, lower_bound=-3.0,
+        days_elapsed=7, observed_diff=0.0,
+    )
+    assert "Winner" not in text

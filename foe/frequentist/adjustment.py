@@ -55,8 +55,8 @@ def run_lin_adjustment(
     Inference follows run_synthesis: z-based p-value for `alternative`,
     Šidák-adjusted alpha for 3+ variants, and a matching (1 - alpha)
     interval from compute_interval_difference (one-sided -> one bound
-    unbounded). HC3 inference in statsmodels is normal-based, so the
-    two-sided p-value equals model.pvalues.
+    unbounded). HC3 inference is normal-based (z, not t), so the
+    two-sided p-value matches statsmodels' HC3 p-value.
 
     Args:
         df:              User-level DataFrame.
@@ -193,8 +193,7 @@ def calculate_aggregate_variance_factor(
     difference, so an inflating φ already errs on the wide side.
 
     Both variances are visitor-weighted so low-traffic days don't distort the
-    estimate. Two refinements over a naive ratio (parity with the corrected
-    UI estimator):
+    estimate. Two refinements over a naive ratio:
 
     1. Degrees-of-freedom correction. The centring baseline is estimated from
        the same rows whose residuals we measure, biasing the observed variance
@@ -202,9 +201,10 @@ def calculate_aggregate_variance_factor(
        expectation under a binomial null is exactly \((n - k)/n\) times the
        expected binomial variance, for \(n\) periods and \(k\) fitted
        baselines, so we scale by \(n/(n - k)\) and \(\varphi \to 1\) under a
-       true binomial null even on short windows. This uses the raw period count, not Kish's effective
-       sample size: Kish's n_eff over-corrects when daily traffic is uneven
-       (campaign spikes), inflating φ (about 1.5 with one 40x spike day).
+       true binomial null even on short windows. This uses the raw period
+       count, not Kish's effective sample size: Kish's n_eff over-corrects
+       when daily traffic is uneven (campaign spikes), inflating φ (about
+       1.5 with one 40x spike day).
        n_effective is still reported as a traffic-concentration diagnostic.
 
     2. Optional day-of-week control. If `date_col` is supplied, the centring

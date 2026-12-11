@@ -7,6 +7,7 @@ from typing import Optional, Tuple
 from foe.core.models import (
     ExperimentDefinition,
     MatchStrategy,
+    UserFilterType,
 )
 from ..ga4 import (
     escape_literal,
@@ -17,6 +18,41 @@ from ..ga4 import (
 
 _esc = escape_literal
 _esc_re = escape_raw_string_literal
+
+
+def _user_filter_cte(
+    filter_type: Optional[UserFilterType], filter_value: str, table: str, suffix: str
+) -> str:
+    """
+    The `filtered_users` CTE (no trailing comma) for builders that scan the
+    raw events table, or "" when no filter is set. CONTAINS/REGEX keep users
+    with a matching page_view page_location; EVENT keeps users who fired the
+    named event at least once in the date range.
+    """
+    if not (filter_type and filter_value):
+        return ""
+    if filter_type == UserFilterType.EVENT:
+        return f"""filtered_users AS (
+  SELECT DISTINCT user_pseudo_id
+  FROM {table}
+  WHERE {suffix}
+    AND event_name = '{_esc(filter_value)}'
+)"""
+    if filter_type == UserFilterType.REGEX:
+        page_condition = (
+            "AND REGEXP_CONTAINS(params.value.string_value, "
+            f"r'{_esc_re(filter_value)}')"
+        )
+    else:
+        page_condition = f"AND params.value.string_value LIKE '%{_esc(filter_value)}%'"
+    return f"""filtered_users AS (
+  SELECT DISTINCT user_pseudo_id
+  FROM {table}, UNNEST(event_params) AS params
+  WHERE {suffix}
+    AND event_name = 'page_view'
+    AND params.key = 'page_location'
+    {page_condition}
+)"""
 
 
 def _exposure_segment(

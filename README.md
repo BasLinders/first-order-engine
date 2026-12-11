@@ -248,7 +248,7 @@ Two methods:
 - `screen_pairwise_interactions`: the screen large experimentation platforms run over overlapping tests. For every pair of tests it computes the closed-form interaction from the pair's table (summed over the other tests), with a joint Wald test per pair and Benjamini-Hochberg FDR control across all terms. It has no limit on the number of tests. With two tests it gives the same result as the factorial model.
 
 ### 5. Automated Decision Trees
-Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — dynamically switching between **ANOVA**, **Welch's**, and **Non-Parametric** (Mann-Whitney / Kruskal-Wallis) models.
+Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — **ANOVA** with Tukey HSD for normal data with equal variances, and otherwise **Welch's ANOVA** with Games-Howell, which still tests means on non-normal data. A rank test (Mann-Whitney / Kruskal-Wallis) is reported alongside as a distribution test, and takes over, with Dunn's post-hoc, only when there are too few rows to test normality or Welch's ANOVA can't be computed. Discrete count KPIs are routed to **Negative Binomial** regression, and zero-inflated per-visitor KPIs get a two-part breakdown (conversion and spend per buyer).
 
 ### 6. Advanced Test Planning
 Integrated duration calculators ensure every experiment is sized correctly for the expected MDE (Minimum Detectable Effect), with analytical and bootstrap-based power estimates.

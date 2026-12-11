@@ -79,9 +79,10 @@ def fit_gamma_means(labels, groups, unit: AnalysisUnit) -> GammaMeansFit:
     ``groups`` holds one array of KPI values per label; per visitor they
     include the zeros of non-converting visitors.
 
-    Raises ValueError when a mean is not estimable: a group without positive
-    values (log of a zero mean), no residual degrees of freedom, or zero
-    dispersion (every group's positive values are constant).
+    Raises ValueError on negative values, or when a mean is not estimable:
+    a group without positive values (log of a zero mean), no residual
+    degrees of freedom, or zero dispersion (every group's positive values
+    are constant).
     """
     labels = [str(lbl) for lbl in labels]
     arrs = [np.asarray(g, dtype=float) for g in groups]

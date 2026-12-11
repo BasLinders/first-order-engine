@@ -3,8 +3,8 @@ foe/data/engine.py
 
 DataEngine: a wrapper around BigQuery connectivity, execution, and GA4
 extraction recipes. This is the one deliberate I/O exception in foe (see
-README and the "Data extraction" section of foe/core/models.py) -- gated
-behind the `foe[bigquery]` extra so importing foe itself never requires
+README and foe/core/models/extraction.py) -- gated behind the
+`foe[bigquery]` extra so importing foe itself never requires
 google-cloud-bigquery.
 
 What DataEngine owns:
@@ -181,8 +181,8 @@ class DataEngine:
         """
         Builds the Google OAuth consent URL. Returns (auth_url, verifier).
         `verifier` is embedded in auth_url's `state` param by default (see
-        module note above) so a caller with no session storage can ignore
-        the returned value entirely -- exchange_code() will find it there.
+        the OAuth comment above this method) so a caller with no session
+        storage can ignore the returned value -- exchange_code() finds it.
         A caller that wants the verifier off the browser round-trip should
         store the returned value itself and pass it to
         exchange_code(..., verifier=...) instead.
@@ -225,8 +225,8 @@ class DataEngine:
         client_secret/redirect_uri must be the same values passed to
         build_auth_url -- they are read from the caller's own config, not
         from `state` (state carries only the PKCE verifier and extra_state;
-        see the module note above for why the secret never travels through
-        the browser).
+        see the OAuth note above build_auth_url in the source for why the
+        secret never travels through the browser).
 
         `verifier`, if given, overrides whatever `state` carries -- pass
         the value returned by build_auth_url here, from your own
@@ -360,8 +360,8 @@ class DataEngine:
         return self._client.query(sql).result().to_dataframe()
 
     def preview(self, sql: str, limit: int = 25) -> pd.DataFrame:
-        """Strips a trailing semicolon, appends LIMIT if not already present,
-        runs the query. Only valid for pure SELECT queries (not DDL/DML scripts)."""
+        """Strips a trailing semicolon, appends LIMIT unless the last line has
+        one, runs the query. Pure SELECT queries only (no DDL/DML scripts)."""
         clean = sql.rstrip().rstrip(";")
         last_line = clean.upper().rsplit("\n", 1)[-1]
         if "LIMIT" not in last_line:
@@ -509,7 +509,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
     ) -> Dict[str, pd.DataFrame]:
         """
         Extracts binomial and/or continuous experiment data. When both are
-        given, they must share date_range and param_key -- the underlying
+        given, they must share connection, date_range, param_key, revenue_source
+        and revenue_param -- the underlying
         events_* scan is materialized once (via a BigQuery session) and both
         outputs are read from it, billing the scan a single time instead of
         twice.
@@ -576,8 +577,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         """
         Cheap sample of build_event_log()'s output columns, for a caller to check data is
         actually present before committing to a full extract_event_log() run -- meant to run
-        eagerly in a UI, unlike the explicit extraction call, so the row count and scanned
-        window are both capped hard rather than left caller-unbounded (see
+        eagerly in a UI, unlike the explicit extraction call, so the row count is
+        hard-capped and the scanned window narrowed to sample_days (see
         build_event_log_preview for why: LIMIT alone doesn't shrink what a wildcard-table scan
         bills, and BigQuery doesn't support TABLESAMPLE on wildcard tables).
         """
@@ -652,8 +653,8 @@ def _client_config(client_id: str, client_secret: str, redirect_uri: str) -> dic
 
 
 def _sample_recent_window(start_date: date, end_date: date, days: int) -> Tuple[date, date]:
-    """Clamps to the last `days` day(s) ending at end_date, staying within
-    [start_date, end_date]. The full range is left untouched for the actual
-    extraction query -- only auto-detect probes use this narrower window."""
+    """Clamps to [end_date - days, end_date] (inclusive: days + 1 daily tables)
+    within [start_date, end_date]. Only auto-detect probes use this narrower
+    window; the actual extraction query keeps the full range."""
     start_dt = max(end_date - timedelta(days=days), start_date)
     return start_dt, end_date

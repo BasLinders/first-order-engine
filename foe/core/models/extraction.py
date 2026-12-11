@@ -4,7 +4,7 @@ KPIs, and per-analysis experiment extraction params.
 
 foe.data is a deliberate, opt-in exception to this package's "no I/O"
 design (see README): it is gated behind the `foe[bigquery]` extra and
-isolated from every stats engine above. The models below describe *what*
+isolated from every stats engine. The models below describe *what*
 to extract and *how to shape it*; like ContinuousMetricConfig and
 ForecastingEngineConfig, they never carry row-level data themselves --
 that stays a pandas.DataFrame, produced by DataEngine and handed to the
@@ -29,7 +29,11 @@ class BQConnectionConfig(BaseModel):
     )
     location: Optional[str] = Field(
         default=None,
-        description="BigQuery job location (e.g. 'EU', 'US'). Auto-detected from the dataset when omitted.",
+        description=(
+            "BigQuery location (e.g. 'EU', 'US'). Not currently read by "
+            "DataEngine: BigQuery infers each job's location from the dataset "
+            "it reads, whatever this is set to."
+        ),
     )
 
 
@@ -331,7 +335,8 @@ class BinomialExtractionParams(BaseModel):
     # surprise a caller who reasonably assumed a list meant "one or more".
     experiments: List[ExperimentDefinition] = Field(..., min_length=1, max_length=1)
     post_exposure_filter: bool = True
-    # KPI toggles -- zero-cost group (no extra table scan)
+    # KPI toggles -- zero-cost group on the shared scan (build_binomial's
+    # raw-table path scans again for transactions, add-to-cart and devices)
     kpi_transactions: bool = True
     kpi_add_to_cart: bool = True
     kpi_aov: bool = True
@@ -495,12 +500,13 @@ class InteractionExtractionParams(BaseModel):
     @model_validator(mode="after")
     def check_each_experiment_has_a_and_b_variants(self) -> "InteractionExtractionParams":
         # build_interaction's classification CASE WHEN looks up each
-        # experiment's 'A'/'B'-labeled variant strings specifically (falling
-        # back to '' when a label is missing) and its final WHERE clause
-        # excludes any user whose classification came out ''. A typo'd or
-        # differently-labeled variant (e.g. 'Control'/'Treatment' instead
-        # of 'A'/'B') wouldn't error -- every user in that experiment would
-        # silently classify as '' and be dropped from the result entirely.
+        # experiment's 'A'/'B'-labeled variant strings specifically, and an
+        # experiment with neither label contributes '' to every user's
+        # combined label. A typo'd or differently-labeled variant (e.g.
+        # 'Control'/'Treatment' instead of 'A'/'B') wouldn't error -- that
+        # experiment would silently drop out of every combination, and if no
+        # experiment had the labels, every user would classify as '' and be
+        # excluded by the final WHERE clause.
         for exp in self.experiments:
             labels = {v.label for v in exp.variants}
             if not {"A", "B"}.issubset(labels):

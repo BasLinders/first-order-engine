@@ -140,10 +140,10 @@ def run_business_case(
     (the same shape run_comparison_suite's summary_stats already produces).
 
     ``significance_by_variant`` ({label: bool}) should come from a test of
-    *means* -- on the Gamma route, the result's ``is_significant`` (2 groups)
-    or its post-hoc ``is_significant`` per variant, never
-    ``distribution_is_significant``, which is also true when only the shape
-    of the distribution differs.
+    *means* -- the result's ``is_significant`` (2 groups) or its post-hoc
+    ``is_significant`` per variant, never ``distribution_is_significant``
+    (the Gamma LRT, or the rank test on the heuristic route), which is also
+    true when only the shape of the distribution differs.
     """
     ctrl = group_stats[control_label]
     visitor_counts = visitor_counts or {}

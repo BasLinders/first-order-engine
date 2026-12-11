@@ -2,7 +2,7 @@
 Full-factorial treatment-coded design matrix for InteractionEngine.
 
 Reproduces the columns patsy builds for `~ C(t1) * C(t2) * ...`, which is
-Hexkit's output contract:
+the engine's output contract:
 - Reference level of each test: its alphabetically first variant.
 - Terms ordered by degree (intercept, main effects, two-way, ...). Within a
   degree, in the order the formula expands: by the bitmask of the tests in

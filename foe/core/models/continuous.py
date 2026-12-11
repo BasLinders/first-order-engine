@@ -128,9 +128,11 @@ class PairwiseComparisonResult(BaseModel):
       is populated, positive z means a higher treatment mean) or LRT
       (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).
     * All-pairs after the heuristic global test: Tukey HSD (after standard
-      ANOVA), Games-Howell (after Welch's ANOVA), Dunn (after Kruskal-Wallis,
-      Bonferroni-adjusted). group_a is the later label in sort order, group_b
-      the earlier one (R's ``TukeyHSD`` "B-A" convention).
+      ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal
+      data), Dunn (after Kruskal-Wallis, the fallback when normality could
+      not be tested or Welch failed; Bonferroni-adjusted). group_a is the
+      later label in sort order, group_b the earlier one (R's ``TukeyHSD``
+      "B-A" convention).
 
     ``mean_diff`` is always mean(group_a) - mean(group_b), populated for
     Tukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /
@@ -291,9 +293,11 @@ class ContinuousMetricResult(BaseModel):
     #   means); the distribution test is the rank test (Mann-Whitney U for 2
     #   groups, Kruskal-Wallis for 3+), which asks whether values in one group
     #   tend to be larger -- not whether its mean is higher. Its effect size
-    #   (rank_biserial / eta_squared_h) is in distribution_effect_size.
+    #   (rank_biserial / eta_squared_h) is in distribution_effect_size. Not
+    #   reported when the rank test is the main test (fewer than 20 rows, or
+    #   Welch not computable) or the data are zero-inflated (see two_part).
     distribution_test_name: Optional[str] = None
-    distribution_test_statistic: Optional[float] = None  # LR
+    distribution_test_statistic: Optional[float] = None  # LR, or H / U
     distribution_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
     distribution_is_significant: Optional[bool] = None
     distribution_effect_size: Optional[float] = None

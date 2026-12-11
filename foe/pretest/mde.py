@@ -122,10 +122,10 @@ def calculate_mde_table_rpv(
     the MDE look more optimistic than it is.
 
     `weekly_visitors` is total weekly traffic across all variants.
-    `conversion_rate`, `txn_mean` and `txn_variance` describe the
-    per-transaction (buyer-only) distribution - e.g. from a raw sample of
-    order values/counts, or from a Gamma/Negative-Binomial fit over that
-    sample. This method converts them to per-visitor moments via
+    `txn_mean` and `txn_variance` describe the per-transaction (buyer-only)
+    distribution - e.g. from a raw sample of order values/counts, or from a
+    Gamma/Negative-Binomial fit over that sample - and `conversion_rate` is
+    the share of visitors who transact. This method converts them to per-visitor moments via
     ``compound_per_visitor_moments`` before delegating to
     ``calculate_mde_table_continuous``.
     """
@@ -169,8 +169,9 @@ def calculate_mde_from_forecast(
 ) -> Dict[str, Any]:
     r"""Seasonal 6-week MDE from forecast records (see TrafficForecastingEngine).
 
-    Each record must carry ``pred_count`` (forecasted unit count) and
-    ``pred_value`` (forecasted sum-of-metric), sorted by date. The per-unit
+    Each record must carry ``ds``, ``pred_count`` (forecasted unit count) and
+    ``pred_value`` (forecasted sum-of-metric); records are sorted by ``ds``
+    here. The per-unit
     mean for each cumulative week is ``sum(pred_value) / sum(pred_count)``.
 
     Pass ``kpi_cv`` for a continuous KPI (variance
