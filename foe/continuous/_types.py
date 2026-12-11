@@ -20,9 +20,9 @@ class NegBinFitResult:
     r"""
     Third element returned by ContinuousMetricEngine.fit_negbin.
 
-    params keeps the layout of the statsmodels results object it replaces
-    (Hexkit reads params[0]): the exog coefficients, then alpha last. For an
-    intercept-only fit params[0] is \(\log(\text{mean})\). A group with only
+    params keeps the layout of the statsmodels results object it replaces:
+    the exog coefficients, then alpha last. For an intercept-only fit
+    params[0] is \(\log(\text{mean})\). A group with only
     zero counts has log-mean \(-\infty\), so its coefficients are not finite.
     """
     params: np.ndarray

@@ -104,7 +104,10 @@ class InteractionEngine:
     def prepare_aggregated_format(
         input_df: pd.DataFrame, test_cols: List[str]
     ) -> pd.DataFrame:
-        """Prepares a cleaned, aggregated dataframe for model fitting."""
+        """
+        Prepares a copy of the input for model fitting: test columns cast to
+        str and a non_conversions column added. Rows are not aggregated.
+        """
         df = input_df.copy()
         for col in test_cols:
             df[col] = df[col].astype(str)
@@ -119,19 +122,18 @@ class InteractionEngine:
         combinations, summed over rows, and returns one row per model term.
         Each test's reference level is its alphabetically first variant.
 
-        Returns
-        -------
-        results : list[dict]
-            One entry per model term, in patsy's column order, with
-            JSON-serializable fields: term, raw_term (patsy format, e.g.
-            C(t1)[T.B]:C(t2)[T.B]), is_interaction, coefficient, std_err,
-            z_score, p_value, is_significant, conclusion. A term the data
-            cannot estimate (its variant combinations are missing) has nan
-            coefficient, std_err, z_score and p_value.
-        fit_warnings : list[str]
-            Human-readable messages: perfect separation (a variant
-            combination with a 0% or 100% conversion rate), terms that are
-            not estimable, and non-convergence.
+        Returns:
+            results (list[dict]): One entry per model term, in patsy's column
+                order, with JSON-serializable fields: term, raw_term (patsy
+                format, e.g. C(t1)[T.B]:C(t2)[T.B]), is_interaction,
+                coefficient, std_err, z_score, p_value, is_significant,
+                conclusion. A term the data cannot estimate (its variant
+                combinations are missing) has nan coefficient, std_err,
+                z_score and p_value.
+            fit_warnings (list[str]): Human-readable messages: perfect
+                separation (a variant combination with a 0% or 100%
+                conversion rate), terms that are not estimable, and
+                non-convergence (reported only when there is no separation).
         """
         self._validate_inputs(df, test_cols)
         processed_df = self.prepare_aggregated_format(df, test_cols)
@@ -229,9 +231,10 @@ class InteractionEngine:
         \(\log \mathrm{OR}(a \mid B = b) - \log \mathrm{OR}(a \mid B = \mathrm{ref})\).
         With two tests this equals the
         interaction term of run_interaction_analysis exactly (coefficient,
-        standard error, z and p). With three or more tests, each pairwise
-        effect is averaged over the other tests' variants, and three-way
-        and higher interactions are not estimated.
+        standard error, z and p), unless a continuity correction was applied.
+        With three or more tests, each pairwise effect is estimated on the
+        data pooled over the other tests' variants, and three-way and higher
+        interactions are not estimated.
 
         Reference levels follow run_interaction_analysis: the alphabetically
         first variant of each test.
@@ -241,25 +244,25 @@ class InteractionEngine:
         discovery rate is controlled at `alpha` however many tests are
         screened. `is_significant` and `conclusion` use `q_value`.
 
-        Returns
-        -------
-        results : list[dict]
-            One entry per interaction term, in pair order (test_cols order)
-            and, within a pair, patsy's column order. Each entry has the
-            keys of run_interaction_analysis (term, raw_term, coefficient,
-            std_err, z_score, p_value, is_significant, conclusion; raw_term
-            in patsy format, so `":" in raw_term` holds), plus:
-            - q_value: Benjamini-Hochberg adjusted p-value.
-            - is_interaction: always True.
-            - test_pair: [A, B].
-            - pair_chi2, pair_df, pair_p_value: joint Wald test that all
-              \(A \times B\) interaction terms are zero (one per pair,
-              repeated on each of its rows). Equals the term's \(z^2\) for
-              two-arm tests.
-        warnings : list[str]
-            Pairs that were skipped (a variant combination with no
-            visitors, or a test with a single variant) and pairs where a 0%
-            or 100% conversion cell required a continuity correction.
+        Returns:
+            results (list[dict]): One entry per interaction term, in pair
+                order (test_cols order) and, within a pair, patsy's column
+                order. Each entry has the keys of run_interaction_analysis
+                (term, raw_term, coefficient, std_err, z_score, p_value,
+                is_significant, conclusion; raw_term in patsy format, so
+                `":" in raw_term` holds), plus:
+
+                - q_value: Benjamini-Hochberg adjusted p-value.
+                - is_interaction: always True.
+                - test_pair: [A, B].
+                - pair_chi2, pair_df, pair_p_value: joint Wald test that all
+                  \(A \times B\) interaction terms are zero (one per pair,
+                  repeated on each of its rows). Equals the term's \(z^2\)
+                  for two-arm tests.
+            warnings (list[str]): Pairs that were skipped (a variant
+                combination with no visitors, or a test with a single
+                variant) and pairs where a 0% or 100% conversion cell
+                required a continuity correction.
         """
         if len(test_cols) < 2:
             raise ValueError("A pairwise screen needs at least two test columns.")

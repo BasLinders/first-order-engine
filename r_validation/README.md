@@ -5,15 +5,14 @@ implementations. Each notebook calls a FOE engine, computes the same quantity in
 `rpy2`'s `%%R` cells, and compares the two in a pass/fail table. The last cell raises if any
 comparison fails, so each notebook also works as a test.
 
-Scope so far: the engines that [Hexkit](https://github.com/BasLinders/hexkit), the Streamlit
-toolkit built on FOE, uses in production. The "Used in Hexkit" column shows where each one
-appears there. Other engines are listed under [Not covered yet](#not-covered-yet).
+Scope so far: the engines that a Streamlit toolkit built on FOE uses in production. The
+"Used for" column shows where each one appears there. Other engines are listed under [Not covered yet](#not-covered-yet).
 
 ## Notebooks
 
-| Notebook | FOE engine | Used in Hexkit | R reference | Checks |
+| Notebook | FOE engine | Used for | R reference | Checks |
 |---|---|---|---|---|
-| [01_frequentist_ztest](01_frequentist_ztest.ipynb) | `FrequentistEngine.run_synthesis`, `compute_interval_difference`, `apply_sidak`, `estimate_monetary_impact_per_variant`, `run_lin_adjustment` | experiment analysis, small-sample z-test fallback, automation (`run_lin_adjustment` is not used in Hexkit) | identity-link binomial `glm` (Wald SE = unpooled SE, `dispersion = φ`), `DescTools::BinomDiffCI`, `msm::deltamethod`, `lm` + `sandwich::vcovHC(type = "HC3")` | 384 |
+| [01_frequentist_ztest](01_frequentist_ztest.ipynb) | `FrequentistEngine.run_synthesis`, `compute_interval_difference`, `apply_sidak`, `estimate_monetary_impact_per_variant`, `run_lin_adjustment` | experiment analysis, small-sample z-test fallback, automation (`run_lin_adjustment` is not used there) | identity-link binomial `glm` (Wald SE = unpooled SE, `dispersion = φ`), `DescTools::BinomDiffCI`, `msm::deltamethod`, `lm` + `sandwich::vcovHC(type = "HC3")` | 384 |
 | [02_boschloo_exact](02_boschloo_exact.ipynb) | `BoschlooEngine` | small sample analysis | `exact2x2::boschloo`, `DescTools::BinomDiffCI(method = "score")` | 60 |
 | [03_bayesian_beta_binomial](03_bayesian_beta_binomial.ipynb) | `BayesianEngine.run_probability_analysis`, `run_monetary_projection`, `get_lift_prior` | sequential (revenue overlay), experiment analysis, automation | exact numerical integration of the Beta posteriors with the lift-prior weight (product prior for 3 arms); per-arm-AOV revenue difference at equal traffic, with mean-AOV uncertainty in closed form (Margrabe) | 47 |
 | [04_continuous_metrics](04_continuous_metrics.ipynb) | `ContinuousMetricEngine.run_comparison_suite` (heuristic incl. statistics and effect sizes, NB, Gamma, hurdle), native `welch_anova` / `tukey_hsd` / `games_howell` / `dunn_test`, `fit_gamma`, `fit_negbin`, `winsorize_series`, `detect_outliers`, `run_business_case` | automation, user-level analysis, pre-test | `fBasics::dagoTest`, `car::leveneTest`, `anova`, `oneway.test`, `kruskal.test`, `rstatix::kruskal_effsize`, `wilcox.test` (main test below 20 rows, distribution test otherwise), `TukeyHSD`, `rstatix::games_howell_test`, `dunn.test`, `MASS::glm.nb`, `MASS::theta.ml` (exact NB2 profile, incl. an all-zero variant), Poisson GLM LRT (underdispersed counts), `MASS::fitdistr`, exact Gamma MLE, `glm(family = Gamma(link = "log"))` + log-link binomial `glm` (Gamma test of means), `ks.test`, `rstandard`, `msm::deltamethod` | 317 |

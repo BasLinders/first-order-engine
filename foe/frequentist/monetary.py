@@ -152,12 +152,15 @@ def generate_monetary_conclusion(
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
 ) -> str:
     """
-    UI-agnostic narrative summary of estimate_monetary_impact's output.
+    UI-agnostic narrative summary of estimate_monetary_impact's (or
+    estimate_monetary_impact_per_variant's) output.
 
-    `alternative` must match whatever was passed to estimate_monetary_impact
-    (and therefore to compute_interval_difference) when this monetary_result
-    was generated. See compute_interval_difference's docstring for the
-    underlying convention:
+    `alternative` must match the one that produced the CI behind this
+    monetary_result: the alternative of the ci_diff passed to
+    estimate_monetary_impact, or the one passed to
+    estimate_monetary_impact_per_variant (and so to
+    compute_interval_difference). See compute_interval_difference's
+    docstring for the underlying convention:
 
         GREATER   -> lower bound only: (diff - z*se, +inf)
         LESS      -> upper bound only: (-inf, diff + z*se)

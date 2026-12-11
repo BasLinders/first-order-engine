@@ -26,11 +26,15 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
     FrequentistResult per challenger vs control.
 
     If a reduction_factor \(\varphi\) is set on ExperimentInput — from
-    calculate_aggregate_variance_factor, apply_cuped, or elsewhere — it scales
-    the variance before the square root:
+    calculate_aggregate_variance_factor, a CUPED variance ratio, or
+    elsewhere — it scales the variance of the (unpooled) difference before
+    the square root:
 
     \[
-    \mathrm{SE} = \sqrt{\frac{\varphi \, p(1 - p)}{n}}
+    \mathrm{SE} = \sqrt{\varphi \left(
+        \frac{p_{\text{ctrl}}(1 - p_{\text{ctrl}})}{n_{\text{ctrl}}}
+        + \frac{p_{\text{chal}}(1 - p_{\text{chal}})}{n_{\text{chal}}}
+    \right)}
     \]
 
     so SE is multiplied by \(\sqrt{\varphi}\), not \(\varphi\) directly.

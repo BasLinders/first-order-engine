@@ -27,7 +27,7 @@ class TimeSeriesMetric(str, Enum):
     CONVERSIONS = "conversions"
     REVENUE = "revenue"
     TRANSACTIONS = "transactions"
-    EVENT_COUNT = "event_count"  # count of a caller-named custom event
+    EVENT_COUNT = "event_count"  # distinct users who fired a caller-named event
 
 
 class TimeSeriesExtractionParams(BaseModel):

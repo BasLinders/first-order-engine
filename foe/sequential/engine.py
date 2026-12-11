@@ -124,8 +124,8 @@ class SequentialEngine:
         Estimates statistical power at each data point using a fixed-horizon
         normal approximation.
 
-        For one-sample tests (n_ctrl=None), variance is computed from the fixed
-        baseline p0. For multi-sample tests, variance of the difference accounts
+        For one-sample tests (n_ctrl=None), variance is computed from the H1
+        proportion p0 + mde. For multi-sample tests, variance of the difference accounts
         for both group sizes using the H1 proportions, which is more accurate than
         the pooled-null approximation.
 
@@ -207,9 +207,13 @@ class SequentialEngine:
         days_elapsed: int
     ) -> Dict[str, Union[float, int]]:
         """
-        Predicts the required sample size and days to reach significance
-        based on linear LLR velocity.
+        Predicts the additional visitors and days needed to reach significance
+        based on linear LLR velocity: 0 once the upper bound is reached, inf
+        when the LLR is not growing.
         """
+        if current_llr >= upper_bound:
+            # Already significant: nothing left to collect.
+            return {"est_visitors_needed": 0, "est_days_needed": 0.0}
         if current_llr <= 0 or days_elapsed <= 0:
             return {"est_visitors_needed": np.inf, "est_days_needed": np.inf}
 
@@ -246,7 +250,8 @@ class SequentialEngine:
         the upper boundary means the variant differs from control in either
         direction. `observed_diff` (variant minus control, e.g. the row's
         `observed_diff` column) sets the direction. Without it, the conclusion
-        reports significance but does not claim a winner.
+        reports significance but does not claim a winner. As in the trajectory
+        status, a winner needs a positive difference.
         """
         if current_llr >= upper_bound:
             if observed_diff is None:
@@ -255,7 +260,7 @@ class SequentialEngine:
                     f"significance boundary after {days_elapsed} days. Check the direction "
                     "of the observed difference before acting on it."
                 )
-            if observed_diff < 0:
+            if not observed_diff > 0:
                 return (
                     f"Significant Loss: '{variant_name}' has crossed the upper significance "
                     f"boundary after {days_elapsed} days, and it is performing worse than "
@@ -349,6 +354,7 @@ class SequentialEngine:
                            | 'continue' | 'cap_reached'
             power        — Estimated power (fixed-horizon approximation, optimistic)
             est_beta     — Estimated false negative risk (1 - power)
+            max_visitors — The visitor cap, NaN when None (Multi-Sample only)
         """
         if df.empty:
             return pd.DataFrame()

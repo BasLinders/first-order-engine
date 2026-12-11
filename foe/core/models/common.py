@@ -45,7 +45,7 @@ class BusinessCaseInput(BaseModel):
 
 
 class ExperimentInput(BaseModel):
-    """The raw data and settings for the Axiom Synthesis Engine."""
+    """The raw data and settings of an A/B/n conversion test."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -61,8 +61,10 @@ class ExperimentInput(BaseModel):
         default=1.0,
         description=(
             "Variance scaling factor φ. Values below 1.0 shrink standard errors "
-            "(stable process); above 1.0 inflate them (overdispersion). Produced by "
-            "apply_cuped, run_lin_adjustment, or calculate_aggregate_variance_factor."
+            "(stable process); above 1.0 inflate them (overdispersion). Take it "
+            "from calculate_aggregate_variance_factor's reduction_factor (never "
+            "below 1.0) or from a CUPED variance ratio; apply_cuped and "
+            "run_lin_adjustment do not return one."
         ),
     )
     labels: Optional[List[str]] = Field(

@@ -238,8 +238,8 @@ class ContinuousMetricEngine:
                             (a test of means; Mann-Whitney U for 2 groups /
                             Kruskal-Wallis for 3+ is reported alongside as
                             the distribution test and never names a winner)
-                          - fewer than 20 rows, or Welch not computable
-                                                     -> Mann-Whitney U /
+                          - fallback only: fewer than 20 rows, or Welch
+                            not computable           -> Mann-Whitney U /
                                                         Kruskal-Wallis -> Dunn
       * Gamma family -> Wald test of equal means in a Gamma GLM (log link,
                         one shared Pearson dispersion), with Wald z post-hocs
@@ -259,9 +259,9 @@ class ContinuousMetricEngine:
     zero, either route also reports a two-part breakdown (``two_part``):
     Pearson's chi-squared test of conversion and a test of mean spend per
     buyer (Welch on the heuristic route, Gamma GLM Wald on the Gamma route).
-    The heuristic route then does not report the rank test, which on
-    mostly-zero data mainly compares conversion. Count KPIs routed to
-    Negative Binomial are left as they are.
+    The heuristic route then does not report the rank test as the
+    distribution test, since on mostly-zero data it mainly compares
+    conversion. Count KPIs routed to Negative Binomial are left as they are.
 
     Welch's ANOVA and the Tukey / Games-Howell / Dunn post-hocs are
     implemented natively on numpy + foe.stats distributions (no pingouin /

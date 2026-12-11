@@ -63,8 +63,8 @@ def test_negbin_lrt_matches_r(case):
     assert disp_alpha == pytest.approx(alpha, rel=1e-8, abs=0)
 
 
-def test_fit_negbin_intercept_only_matches_r_and_keeps_hexkit_contract():
-    # Hexkit's pre-test page reads (log_lik, alpha, res) and exp(res.params[0]).
+def test_fit_negbin_intercept_only_matches_r_and_keeps_consumer_contract():
+    # A consumer's pre-test page reads (log_lik, alpha, res) and exp(res.params[0]).
     y = CASES["intercept only"]["y"].to_numpy()
     log_lik, alpha, res = ContinuousMetricEngine.fit_negbin(y)
     assert alpha == pytest.approx(0.32369785135054796, rel=1e-8)

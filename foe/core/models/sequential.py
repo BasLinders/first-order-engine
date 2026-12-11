@@ -40,7 +40,7 @@ class SequentialConfig(BaseModel):
     tau: float = Field(
         default=0.01,
         gt=0.0,
-        description="Expected difference or threshold",
+        description="mSPRT mixing variance, tau = MDE**2 (absolute MDE)",
     )
     num_variants: int = Field(default=1, ge=1)
     max_visitors: int = Field(default=10000, gt=0)

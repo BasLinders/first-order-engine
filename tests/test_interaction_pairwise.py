@@ -113,8 +113,8 @@ class TestMatchesFactorialModelForTwoTests:
                 assert s[key] == pytest.approx(f[key], rel=1e-9, abs=1e-12)
 
 
-class TestHexkitContract:
-    """Hexkit renders these rows with the same code as run_interaction_analysis."""
+class TestConsumerContract:
+    """Consumers render these rows with the same code as run_interaction_analysis."""
 
     def test_rows_have_factorial_keys_and_are_interactions(self, engine):
         factorial, _ = engine.run_interaction_analysis(three_test_df(), ["t1", "t2", "t3"])

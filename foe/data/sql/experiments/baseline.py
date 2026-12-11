@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Tuple
 
 from foe.core.models import (
-    UserFilterType,
     BaselineExtractionParams,
     BaselineOutputShape,
     BaselineOutputType,
@@ -17,7 +16,7 @@ from ..ga4 import (
     suffix_filter,
     table_ref,
 )
-from ._helpers import _esc, _esc_re
+from ._helpers import _esc, _user_filter_cte
 
 
 def _baseline_user_filter(p: BaselineExtractionParams, table: str, suffix: str) -> Tuple[str, str]:
@@ -28,30 +27,10 @@ def _baseline_user_filter(p: BaselineExtractionParams, table: str, suffix: str) 
     during the date range -- more robust than a URL match whenever the URL
     itself can't differentiate page types.
     """
-    if not (p.filter_type and p.filter_value):
+    cte = _user_filter_cte(p.filter_type, p.filter_value, table, suffix)
+    if not cte:
         return "", ""
-    if p.filter_type == UserFilterType.EVENT:
-        cte = f"""
-filtered_users AS (
-  SELECT DISTINCT user_pseudo_id
-  FROM {table}
-  WHERE {suffix}
-    AND event_name = '{_esc(p.filter_value)}'
-),"""
-    else:
-        if p.filter_type == UserFilterType.REGEX:
-            page_condition = f"AND REGEXP_CONTAINS(params.value.string_value, r'{_esc_re(p.filter_value)}')"
-        else:
-            page_condition = f"AND params.value.string_value LIKE '%{_esc(p.filter_value)}%'"
-        cte = f"""
-filtered_users AS (
-  SELECT DISTINCT user_pseudo_id
-  FROM {table}, UNNEST(event_params) AS params
-  WHERE {suffix}
-    AND event_name = 'page_view'
-    AND params.key = 'page_location'
-    {page_condition}
-),"""
+    cte = f"\n{cte},"
     join = "INNER JOIN filtered_users ON main.user_pseudo_id = filtered_users.user_pseudo_id"
     return cte, join
 

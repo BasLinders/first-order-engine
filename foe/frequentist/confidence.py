@@ -24,7 +24,8 @@ def compute_interval_difference(
         se_diff:     Standard error of the difference (unpooled,
                      \(\varphi\)-adjusted).
         alpha:       Significance level (e.g. 0.05 for a 95% CI). Must match
-                     the alpha used in run_synthesis (1 - confidence_level).
+                     the alpha used in run_synthesis (1 - confidence_level,
+                     Šidák-adjusted for A/B/n).
         alternative: Direction of the hypothesis test. Controls whether the
                      interval is one- or two-sided.
                      GREATER: lower bound only,
@@ -147,7 +148,8 @@ def compute_non_inferiority(
         margin:  Non-inferiority margin as a proportion between 0 and 1
                  (e.g. 0.01 for a 1% margin). Raises ValueError otherwise.
         alpha:   Significance level (e.g. 0.05 for 95% confidence). Must
-                 match the alpha used in run_synthesis (1 - confidence_level).
+                 match the alpha used in run_synthesis (1 - confidence_level,
+                 Šidák-adjusted for A/B/n).
     """
     if not (0 < margin < 1):
         raise ValueError(

@@ -71,8 +71,25 @@ class SRMEngine:
     ) -> List[Dict[str, Any]]:
         """
         Runs SRM checks across multiple dimensions to find the root cause.
-        Returns a JSON-serializable list of dictionaries sorted by severity (p-value).
+        Returns a JSON-serializable list of dictionaries sorted by p-value,
+        lowest (worst) first.
+
+        expected_ratio is in sorted variant-label order, one weight per
+        variant in df[variant_col]. A variant with no visitors in a segment
+        counts as 0 there, so a segment missing a variant entirely is tested
+        (and flagged) rather than skipped.
+
+        Raises:
+            ValueError: If expected_ratio does not have one weight per variant.
         """
+        variants = sorted(df[variant_col].dropna().unique())
+        if len(variants) != len(expected_ratio):
+            raise ValueError(
+                f"expected_ratio has {len(expected_ratio)} weights but "
+                f"{variant_col} has {len(variants)} variants ({variants}). Give "
+                "one weight per variant, in sorted label order."
+            )
+
         report = []
         for dim in dimensions:
             if dim not in df.columns:
@@ -80,13 +97,15 @@ class SRMEngine:
 
             segments = df[dim].dropna().unique()
             for seg in segments:
-                # Count visitors per variant in this specific segment
+                # Visitors per variant in this segment, in sorted label order
                 counts = (
-                    df[df[dim] == seg][variant_col].value_counts().sort_index().tolist()
+                    df[df[dim] == seg][variant_col]
+                    .value_counts()
+                    .reindex(variants, fill_value=0)
+                    .tolist()
                 )
 
-                # Only test if we have data for all expected variants
-                if len(counts) == len(expected_ratio) and sum(counts) > 0:
+                if sum(counts) > 0:
                     res = self.calculate_chi_squared(
                         counts, expected_ratio, alpha=alpha
                     )

@@ -22,7 +22,8 @@ def validate_experiment_data(visitors: List[int], conversions: List[int]) -> Non
 
     Raises:
         ValueError: On the first failing check, with the variant index
-                    and offending values included in the message.
+                    (for per-variant checks) and offending values included
+                    in the message.
     """
     if len(visitors) < 2:
         raise ValueError(
@@ -72,8 +73,8 @@ def validate_continuous_data(
 
     Checks performed (in order):
         1. The grouping column and the KPI column are present.
-        2. At least two variants are present (control + one challenger).
-        3. The KPI column has at least one non-null value.
+        2. The KPI column has at least one numeric (non-null) value.
+        3. At least two variants have such a value (control + one challenger).
         4. For the Gamma family, the KPI has no negative values (the Gamma /
            two-part model is defined on x >= 0).
         5. Each variant retains enough usable rows for the requested unit:

@@ -12,7 +12,7 @@ from ..ga4 import (
     suffix_filter,
     table_ref,
 )
-from ._helpers import _esc, _exposure_segment
+from ._helpers import _esc, _exposure_segment, _user_filter_cte
 
 
 def build_continuous(p: ContinuousExtractionParams, limit: int = 0) -> str:
@@ -30,13 +30,25 @@ def build_continuous(p: ContinuousExtractionParams, limit: int = 0) -> str:
 
     case_lines = []
     for v in exp.variants:
-        op = "LIKE" if p.match_strategy == MatchStrategy.LIKE else "="
-        case_lines.append(f"      WHEN exp_variant_string {op} '{_esc(v.string)}' THEN '{_esc(v.label)}'")
+        if p.match_strategy == MatchStrategy.LIKE:
+            cond = f"exp_variant_string LIKE '%{_esc(v.string)}%'"
+        else:
+            cond = f"exp_variant_string = '{_esc(v.string)}'"
+        case_lines.append(f"      WHEN {cond} THEN '{_esc(v.label)}'")
     case_block = "\n".join(case_lines)
 
     join_type = "INNER JOIN" if p.query_mode == ContinuousQueryMode.REVENUE_ONLY else "LEFT JOIN"
 
     limit_clause = f"\nLIMIT {limit}" if limit else ""
+
+    # Same user filter as build_continuous_from_shared_scan, on the raw table.
+    filter_cte = _user_filter_cte(p.filter_type, p.filter_value, table, suffix)
+    filter_cte_block = f",\n\n{filter_cte}" if filter_cte else ""
+    filter_join = (
+        "\nINNER JOIN filtered_users fu ON vd.user_pseudo_id = fu.user_pseudo_id"
+        if filter_cte
+        else ""
+    )
 
     # Mirrors build_binomial's post_exposure_filter handling: purchases from
     # *before* a user's first recorded experiment exposure are excluded when on.
@@ -149,7 +161,7 @@ device_data AS (
   GROUP BY user_pseudo_id
 ),
 
-{ecommerce_cte}
+{ecommerce_cte}{filter_cte_block}
 
 SELECT
   vd.user_pseudo_id        AS variant_user_pseudo_id,
@@ -159,7 +171,7 @@ SELECT
   ed.transaction_id
 FROM variant_data vd
 {join_type} ecommerce_data ed ON vd.user_pseudo_id = ed.user_pseudo_id
-LEFT JOIN device_data       dd ON vd.user_pseudo_id = dd.device_user_pseudo_id
+LEFT JOIN device_data       dd ON vd.user_pseudo_id = dd.device_user_pseudo_id{filter_join}
 WHERE ('{p.device_filter.value}' = 'all' OR dd.primary_device = '{p.device_filter.value}')
 ORDER BY ed.purchase_revenue DESC{limit_clause};
 """

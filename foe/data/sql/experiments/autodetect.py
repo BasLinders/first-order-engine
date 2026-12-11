@@ -42,8 +42,9 @@ def build_autodetect_event_names_query(
     Distinct event_name values in the date range, most frequent first --
     used to let a caller pick an event to filter users on, rather than
     guessing a name blind. event_name is a flat top-level column (not a
-    nested event_params entry), so this is a cheap scan regardless of range
-    length -- unlike autodetect_variants, no need to sample just a short window.
+    nested event_params entry), so this reads far less per day than the
+    variants probe's event_params scan; DataEngine.autodetect_event_names
+    still narrows the range to a short recent window before calling it.
     """
     table = table_ref(project, dataset)
     suffix = suffix_filter(start_date, end_date)

@@ -9,7 +9,8 @@ class BehavioralEngine:
     """
     Engine for analyzing visitor-level behavioral metrics.
     Handles skew, outliers, and Welch's t-test inference.
-    Strictly returns JSON-serializable primitives for Cloud APIs.
+    Returns JSON-serializable primitives for Cloud APIs, except
+    apply_transformations, which returns a DataFrame.
     """
 
     @staticmethod
@@ -92,7 +93,8 @@ class BehavioralEngine:
         df: pd.DataFrame, kpi: str, method: str, params: Dict[str, Any]
     ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
         """
-        Handles Winsorization, Log Transforms, or Removal of outliers.
+        Handles Winsorization ('Winsorizing') or a log transform
+        ('Log Transform'); any other method returns the data unchanged.
         """
         df_processed = df.copy()
         meta = {"method": method, "kpi": kpi}

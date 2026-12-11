@@ -1,6 +1,6 @@
 """Tiny comparison helper shared by the R validation notebooks.
 
-Each notebook collects (hexkit value, R value) pairs in a `Checks` object and
+Each notebook collects (FOE value, R value) pairs in a `Checks` object and
 prints a pass/fail table at the end. `report()` raises if anything failed, so
 running a notebook top-to-bottom (e.g. `jupyter nbconvert --execute`) doubles
 as a test.
@@ -15,28 +15,28 @@ class Checks:
     def __init__(self):
         self.rows = []
 
-    def add(self, name, hexkit, r, atol=1e-8, rtol=0.0):
-        """Pass if |hexkit - r| <= atol + rtol * |r|. Infinities must match exactly."""
-        hexkit, r = float(hexkit), float(r)
-        if math.isinf(hexkit) or math.isinf(r):
-            ok = hexkit == r
+    def add(self, name, foe, r, atol=1e-8, rtol=0.0):
+        """Pass if |foe - r| <= atol + rtol * |r|. Infinities must match exactly."""
+        foe, r = float(foe), float(r)
+        if math.isinf(foe) or math.isinf(r):
+            ok = foe == r
             diff = 0.0 if ok else math.inf
         else:
-            diff = abs(hexkit - r)
+            diff = abs(foe - r)
             ok = diff <= atol + rtol * abs(r)
         self.rows.append(
-            {"check": name, "hexkit": hexkit, "R": r, "abs_diff": diff,
+            {"check": name, "FOE": foe, "R": r, "abs_diff": diff,
              "tolerance": f"atol={atol:g}, rtol={rtol:g}", "pass": ok}
         )
         return ok
 
-    def add_equal(self, name, hexkit, r):
+    def add_equal(self, name, foe, r):
         """Pass if the two values are exactly equal (labels, decisions, counts)."""
         self.rows.append(
-            {"check": name, "hexkit": hexkit, "R": r, "abs_diff": None,
-             "tolerance": "exact", "pass": hexkit == r}
+            {"check": name, "FOE": foe, "R": r, "abs_diff": None,
+             "tolerance": "exact", "pass": foe == r}
         )
-        return hexkit == r
+        return foe == r
 
     def table(self):
         return pd.DataFrame(self.rows)
@@ -54,7 +54,7 @@ class Checks:
             if not numeric.empty:
                 numeric["abs_diff"] = numeric["abs_diff"].astype(float)
                 print("\nLargest differences:")
-                print(numeric.nlargest(5, "abs_diff")[["check", "hexkit", "R", "abs_diff", "tolerance"]]
+                print(numeric.nlargest(5, "abs_diff")[["check", "FOE", "R", "abs_diff", "tolerance"]]
                       .to_string(index=False))
         if n_fail:
             raise AssertionError(f"{n_fail} check(s) did not match R")

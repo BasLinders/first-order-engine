@@ -771,3 +771,18 @@ def test_aov_uncertainty_shrinks_with_more_orders():
                      aov_cv=1.5, n_simulations=200_000)[0]
     assert 0.58 < few["prob_revenue_better"] < 0.68
     assert many["prob_revenue_better"] > 0.95
+
+
+def test_monetary_projection_rejects_label_without_aov(engine, uninformative_priors):
+    # A missing AOV used to default silently to 0, projecting that arm as
+    # earning nothing.
+    beta_prior, lift_prior = uninformative_priors
+    with pytest.raises(ValueError, match="no AOV for \\['Challenger'\\]"):
+        engine.run_monetary_projection(
+            visitors=[1000, 1000],
+            conversions=[100, 110],
+            biz_case=BusinessCaseInput(aovs={"Control": 50.0}, runtime_days=30),
+            variant_labels=["Control", "Challenger"],
+            beta_prior=beta_prior,
+            lift_prior=lift_prior,
+        )

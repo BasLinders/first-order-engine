@@ -286,6 +286,57 @@ def test_build_continuous_all_users_mode_left_joins_ecommerce():
     assert "LEFT JOIN ecommerce_data" in sql
 
 
+@pytest.mark.parametrize("builder,params_cls,join", [
+    (ex.build_binomial, BinomialExtractionParams,
+     "INNER JOIN filtered_users fu ON vd.variant_user_pseudo_id = fu.user_pseudo_id"),
+    (ex.build_continuous, ContinuousExtractionParams,
+     "INNER JOIN filtered_users fu ON vd.user_pseudo_id = fu.user_pseudo_id"),
+])
+@pytest.mark.parametrize("filter_type,condition", [
+    (UserFilterType.CONTAINS, "params.value.string_value LIKE '%/checkout%'"),
+    (UserFilterType.REGEX, "REGEXP_CONTAINS(params.value.string_value, r'/checkout')"),
+    (UserFilterType.EVENT, "AND event_name = '/checkout'"),
+])
+def test_raw_table_builders_apply_the_user_filter(
+    builder, params_cls, join, filter_type, condition
+):
+    # Like their *_from_shared_scan counterparts, the raw-table builders must
+    # scope to the filtered users rather than silently ignore the filter.
+    params = params_cls(
+        connection=CONN, date_range=RANGE, param_key="k",
+        match_strategy=MatchStrategy.EXACT, experiments=[make_experiment()],
+        filter_type=filter_type, filter_value="/checkout",
+    )
+    sql = builder(params)
+    assert "filtered_users AS (" in sql
+    assert condition in sql
+    assert join in sql
+
+
+@pytest.mark.parametrize("builder,params_cls", [
+    (ex.build_binomial, BinomialExtractionParams),
+    (ex.build_continuous, ContinuousExtractionParams),
+])
+def test_raw_table_builders_without_filter_have_no_filter_cte(builder, params_cls):
+    params = params_cls(
+        connection=CONN, date_range=RANGE, param_key="k",
+        match_strategy=MatchStrategy.EXACT, experiments=[make_experiment()],
+    )
+    assert "filtered_users" not in builder(params)
+
+
+def test_continuous_like_strategy_wraps_variant_strings_in_wildcards():
+    # Without % the LIKE was an exact match, unlike every other builder.
+    params = ContinuousExtractionParams(
+        connection=CONN, date_range=RANGE, param_key="k",
+        match_strategy=MatchStrategy.LIKE, experiments=[make_experiment()],
+    )
+    for sql in (ex.build_continuous(params),
+                ex.build_continuous_from_shared_scan(params)):
+        assert "exp_variant_string LIKE '%EXP1_control%'" in sql
+        assert "exp_variant_string LIKE 'EXP1_control'" not in sql
+
+
 # --------------------------------------------------------------------- #
 #  Shared scan
 # --------------------------------------------------------------------- #
@@ -567,7 +618,7 @@ def test_build_event_log_session_id_param_gives_session_level_case_id():
     assert "ep.value.int_value" in sql
     assert "AS case_id" in sql
     # user_id is still emitted separately, so a caller can build a
-    # composite (user_id + session) key downstream, the way PRoX does.
+    # composite (user_id + session) key downstream, the way process-mining tools do.
     assert "user_pseudo_id AS user_id" in sql
 
 
@@ -695,8 +746,8 @@ def test_build_event_log_include_traffic_source_false_omits_columns():
 
 
 def test_build_event_log_include_item_category_matches_prox_static_sql_expression():
-    # PRoX's own static SQL template (main.py, CSV-export users) uses this exact expression --
-    # matching it keeps both of PRoX's GA4 data paths consistent.
+    # A downstream tool's static SQL template (CSV-export users) uses this exact expression --
+    # matching it keeps both of that tool's GA4 data paths consistent.
     params = EventLogExtractionParams(connection=CONN, date_range=RANGE, include_item_category=True)
     sql = event_log_sql.build_event_log(params)
     assert "(SELECT item_category FROM UNNEST(items) LIMIT 1) AS category" in sql

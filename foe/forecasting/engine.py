@@ -165,8 +165,8 @@ class ForecastingEngine:
     ) -> None:
         """
         Confirms a regressor has known values across the entire forecast
-        horizon (either uploaded future values or an auto-fetched series
-        such as weather, both supplied via `future_regressors`). Raises
+        horizon (e.g. uploaded future values or a weather series fetched by
+        the caller, both supplied via `future_regressors`). Raises
         rather than truncating the horizon or fitting silently without
         them -- Prophet cannot predict through a NaN regressor anyway, so
         this turns an opaque failure into an actionable one.
@@ -416,8 +416,8 @@ class ForecastingEngine:
                 for the forecast horizon (`ds` plus one column per name in
                 `config.regressors`), e.g. an uploaded marketing spend plan
                 or a weather forecast fetched by the caller. Required
-                whenever a regressor's historical values don't already
-                extend across the whole future horizon.
+                whenever `config.regressors` is non-empty: every regressor
+                needs a value here for every date in the forecast horizon.
 
         Returns:
             A ForecastingResult with one SingleTargetForecast per requested

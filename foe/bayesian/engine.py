@@ -42,9 +42,6 @@ LiftPriorWidth = Literal[
     "narrow", "medium", "wide", "skeptical", "moderate", "uninformative"
 ]
 
-# Default projection period used when no BusinessCaseInput is available.
-_DEFAULT_PROJECTION_DAYS: int = 30
-
 
 def get_beta_prior() -> BetaPrior:
     """
@@ -446,6 +443,10 @@ class BayesianEngine:
 
         variant_labels is required; it defaults to None only so that the
         deprecated prob_best_overall before it can be optional.
+
+        Raises:
+            ValueError: If variant_labels is missing, its length differs from
+                visitors, or biz_case.aovs has no AOV for one of the labels.
         """
         if prob_best_overall is not None:
             warnings.warn(
@@ -469,6 +470,12 @@ class BayesianEngine:
                 f"variant_labels has {len(variant_labels)} entries but visitors has "
                 f"{num_variants}. They must be the same length."
             )
+        missing = [label for label in variant_labels if label not in biz_case.aovs]
+        if missing:
+            raise ValueError(
+                f"biz_case.aovs has no AOV for {missing}. Give an AOV for every "
+                "variant label."
+            )
 
         # (num_variants, n_simulations)
         samples = self._sample_posteriors(visitors, conversions, beta_prior, n_simulations)
@@ -488,7 +495,7 @@ class BayesianEngine:
         # once per arm, so every challenger is compared to the same control.
         aov_draws = [
             self._sample_aov(
-                biz_case.aovs.get(label, 0.0),
+                biz_case.aovs[label],
                 aov_cv / np.sqrt(max(conversions[k], 1)),
                 n_simulations,
             )

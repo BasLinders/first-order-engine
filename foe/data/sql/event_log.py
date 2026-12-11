@@ -16,7 +16,7 @@ case_id_col -- session_id_param builds the correlated event_params lookup
 that case_id_col alone can't express. Session numbers reset per user and
 aren't globally unique on their own, so user_id (emitted by default -- see
 include_user_id) is meant to be combined with case_id downstream into a
-composite key, the same way PRoX does (user_id + '_' + case_id).
+composite key, the way downstream process-mining tools do (user_id + '_' + case_id).
 
 Revenue and other numeric event params: attribute_params only ever reads
 event_params' string_value, so numeric params (e.g. 'value', GA4's
@@ -206,11 +206,12 @@ ORDER BY base.case_id, base.timestamp{limit_clause};
 
 def build_event_log_preview(p: EventLogExtractionParams, sample_rows: int = 20, sample_days: int = 1) -> str:
     """
-    The same SQL build_event_log() would build for `p`'s requested columns, capped to a cheap
-    preview: narrowed to the last `sample_days` day(s) of p.date_range and LIMITed to
-    `sample_rows`, both hard-capped regardless of caller input -- this is meant to run
-    automatically/eagerly in a UI (DataEngine.preview_columns), not on an explicit "Extract
-    Data" click.
+    The same SQL build_event_log() would build for `p`'s requested columns,
+    capped to a cheap preview: narrowed to [end_date - sample_days, end_date]
+    within p.date_range and LIMITed to `sample_rows`, which is clamped to
+    1..50 regardless of caller input -- this is meant to run
+    automatically/eagerly in a UI (DataEngine.preview_columns), not on an
+    explicit "Extract Data" click.
 
     Narrowing the date window, not just the row count, is the actual cost lever here: BigQuery
     bills a wildcard-table scan (`events_*`) by bytes read across every matched

@@ -151,7 +151,10 @@ class ForecastPoint(BaseModel):
 
 
 class ForecastCVMetrics(BaseModel):
-    """Aggregate cross-validation metrics (Prophet's performance_metrics, averaged across cutoffs)."""
+    """
+    Aggregate cross-validation metrics (Prophet's performance_metrics,
+    averaged over the horizon rows).
+    """
 
     model_config = ConfigDict(frozen=True)
 

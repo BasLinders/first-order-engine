@@ -8,13 +8,12 @@ composes queries from these building blocks plus its own domain logic.
 Trust boundary: nothing here is a parameterized query. GA4's `events_*`
 wildcard table name and its `_TABLE_SUFFIX` pseudo-column can't be bound
 as query parameters in the standard BigQuery client libraries, so this
-module follows the same string-composition approach as the tool it was
-ported from (hexkit's utility/sql_builder.py). Two helpers narrow that
-gap: `escape_literal` guards against an unescaped quote in a
-caller-supplied string (a filter value, a variant string, an event name)
-breaking out of its SQL string literal; `validate_identifier` guards
-column/struct-field names that get spliced in unquoted, where an
-unescaped value is a direct injection surface rather than a broken query.
+module composes SQL as plain strings. Two helpers narrow that gap:
+`escape_literal` guards against an unescaped quote in a caller-supplied
+string (a filter value, a variant string, an event name) breaking out of
+its SQL string literal; `validate_identifier` guards column/struct-field
+names that get spliced in unquoted, where an unescaped value is a direct
+injection surface rather than a broken query.
 Callers are still responsible for treating extraction params as
 configuration, not raw untrusted end-user input.
 """

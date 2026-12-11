@@ -12,7 +12,7 @@ from ..ga4 import (
     suffix_filter,
     table_ref,
 )
-from ._helpers import _esc, _exposure_segment, _variant_case_block
+from ._helpers import _esc, _exposure_segment, _user_filter_cte, _variant_case_block
 
 
 def build_binomial(p: BinomialExtractionParams, limit: int = 0) -> str:
@@ -234,17 +234,26 @@ add_to_cart_data AS (
     select_block = ",\n".join(select_cols)
     limit_clause = f"\nLIMIT {limit}" if limit else ""
 
+    # Same user filter as build_binomial_from_shared_scan, on the raw table.
+    filter_cte = _user_filter_cte(p.filter_type, p.filter_value, table, suffix)
+    filter_cte_block = f"{filter_cte},\n" if filter_cte else ""
+    filter_join = (
+        "  INNER JOIN filtered_users fu ON vd.variant_user_pseudo_id = fu.user_pseudo_id\n"
+        if filter_cte
+        else ""
+    )
+
     return f"""-- Binomial experiment export
 DECLARE start_date STRING DEFAULT '{p.date_range.start_date.isoformat()}';
 DECLARE end_date   STRING DEFAULT '{p.date_range.end_date.isoformat()}';
 
 WITH
-{exposure_ctes}{ecommerce_cte}{device_cte}{optional_ctes}
+{exposure_ctes}{ecommerce_cte}{device_cte}{optional_ctes}{filter_cte_block}
 final_data AS (
   SELECT
 {final_select}
   FROM variant_data vd
-{ecommerce_join}{device_join}{optional_joins}  WHERE vd.experience_variant_label != 'Other'
+{ecommerce_join}{device_join}{optional_joins}{filter_join}  WHERE vd.experience_variant_label != 'Other'
 )
 
 SELECT

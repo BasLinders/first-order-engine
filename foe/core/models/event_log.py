@@ -43,7 +43,7 @@ class EventLogExtractionParams(BaseModel):
             "so it can't be passed via case_id_col; this builds the correlated event_params "
             "lookup instead. Session numbers reset per user and aren't globally unique alone -- "
             "pair with user_id (see include_user_id) to build a composite case key downstream, "
-            "the way PRoX does. Mutually exclusive with a non-default case_id_col."
+            "the way downstream process-mining tools do. Mutually exclusive with a non-default case_id_col."
         ),
     )
     include_user_id: bool = Field(
@@ -60,7 +60,11 @@ class EventLogExtractionParams(BaseModel):
         description="GA4 column identifying an activity. Almost always 'event_name'."
     )
     event_names: List[str] = Field(
-        default_factory=list, description="Restrict to these event names. Empty = every event in range."
+        default_factory=list,
+        description=(
+            "Restrict to these event names (matched against activity_col). "
+            "Empty = every event in range."
+        ),
     )
     attribute_params: List[str] = Field(
         default_factory=list,
@@ -110,8 +114,8 @@ class EventLogExtractionParams(BaseModel):
         default=False,
         description=(
             "Add a 'category' column: the first item's item_category from the repeated `items` "
-            "field. Matches the expression PRoX's own static SQL template uses for CSV-export "
-            "users, so both of PRoX's GA4 data paths agree on this column."
+            "field. Matches the expression a downstream tool's static SQL template uses for CSV-export "
+            "users, so both of that tool's GA4 data paths agree on this column."
         ),
     )
     include_geo: bool = Field(

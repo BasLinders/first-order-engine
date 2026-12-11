@@ -115,7 +115,8 @@ def generate_mock_forecast_data(
     """
     Generates a synthetic retail-style dataset built to exercise every
     ForecastingEngine feature at once: an upward trend, weekly seasonality
-    (weekend dip), yearly seasonality (a Nov/Dec peak), holiday spikes, and
+    (weekend dip), yearly seasonality (a summer high and winter low, plus a
+    late-November bump), holiday spikes, and
     a marketing-spend covariate with a genuine effect on conversions.
 
     Two years of history is the default: long enough that cross-validation

@@ -5,7 +5,7 @@ gamma_mle     Two-parameter Gamma (shape k, scale theta).
 nb2_oneway    Negative Binomial (NB2) with one mean per group and a shared
               dispersion alpha, i.e. the regression y ~ group with a log link.
 
-Both reduce to a single root-finding problem solved to machine precision, so
+Both reduce to one-dimensional root-finding solved to machine precision, so
 they reach the exact maximum where a general-purpose optimiser can stop short
 (statsmodels' NegativeBinomial, which FOE used before, left alpha ~1e-4
 relative off on typical data and returned optimiser noise of ~1e-5..1e-7 for
@@ -196,7 +196,7 @@ def nb2_oneway(y, groups=None) -> NB2OneWayFit:
 
     y must be non-negative integers (counts) without missing values; groups
     (labels, one per y) defaults to a single group. Raises ValueError for
-    invalid counts or mismatched lengths.
+    invalid counts, mismatched lengths or missing group labels.
     """
     y = np.asarray(y, dtype=float)
     if y.ndim != 1 or y.size == 0:

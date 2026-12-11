@@ -7,11 +7,11 @@ ForecastingEngine's date_col/conversions_col/revenue_col contract directly
 ForecastingEngine resamples to weekly/monthly itself, so pulling anything
 coarser here would throw away information for no benefit.
 
-Structurally this is _build_baseline_daily from foe.data.sql.experiments,
-generalized: any subset of {visitors, conversions, revenue, transactions,
-a caller-named custom event count}, optionally split by a segment column
-(e.g. device.category) instead of always the fixed conversion event
-'purchase'.
+Structurally this is _build_baseline_daily from
+foe.data.sql.experiments.baseline, generalized: any subset of {visitors,
+conversions, revenue, transactions, users firing a caller-named custom
+event}, plus one column per custom_kpis entry, optionally split by a
+segment column (e.g. device.category).
 device_filter/country_filter (both 'all' by default) restrict every metric
 to events from one device category / country.
 """

@@ -1,17 +1,17 @@
 # Split oversized FOE modules into packages
 
 > **Status: completed (2026-12-04), released as FOE 2.0.0.** All targets are split, every
-> `operations.py` is gone, and hexkit has migrated to the package-level imports. This
+> `operations.py` is gone, and the consumer app has migrated to the package-level imports. This
 > document is kept as a record of the decisions; do not act on it. New splits follow the
 > rule in `tests/test_module_size.py`.
 
-Context for this operation. Repo: `BasLinders/first-order-engine` (FOE). Only consumer that matters: `BasLinders/hexkit` (public; Streamlit app). Read the "Verified facts" before changing anything; re-verify them if FOE `main` has moved since 2026-12-03.
+Context for this operation. Repo: `BasLinders/first-order-engine` (FOE). Only consumer that matters: a downstream Streamlit app ("the consumer app" below). Read the "Verified facts" before changing anything; re-verify them if FOE `main` has moved since 2026-12-03.
 
 ## Goal
 
 Several files have grown too large. Split them into packages of focused modules **without changing behavior**, and in the same pass give every FOE subpackage a clean, package-level public API. Import paths change (no shims, no deprecation period); behavior does not. The test suite and `r_validation/` must pass with only import-line edits — that is the proof.
 
-Breaking import paths is acceptable because hexkit pins FOE to an exact commit SHA: nothing here reaches hexkit until its pin is bumped, and hexkit's imports are migrated in that same change (see "Hexkit migration").
+Breaking import paths is acceptable because the consumer app pins FOE to an exact commit SHA: nothing here reaches it until its pin is bumped, and its imports are migrated in that same change (see "Consumer migration").
 
 ## Targets (line counts as of 2026-12-03)
 
@@ -32,33 +32,33 @@ Each file already has `# ---- #` section headers marking these seams.
 Revised 2026-12-03: the "cleanest" option. No shims, no aliases, no deprecation release.
 
 1. **Facade class stays.** The engine class keeps every public method name; bodies move to module-level functions, e.g. `tukey_hsd = staticmethod(_posthoc.tukey_hsd)`. Most methods are already `@staticmethod` (17 in continuous, 12 in frequentist).
-2. **The package is the public API.** Every analysis subpackage's `__init__.py` re-exports its public names and declares `__all__`: `from foe.continuous import ContinuousMetricEngine, NegBinFitResult`, `from foe.frequentist import FrequentistEngine, apply_sidak`, `from foe.pretest import PretestEngine, TrafficForecastingEngine`, etc. Module files inside a package are implementation details; consumers (hexkit, README examples, `r_validation/`) import from the package only. Submodules that are deliberately public as modules stay importable as such (`from foe.frequentist import risk`, `from foe.data.sql import experiments`).
+2. **The package is the public API.** Every analysis subpackage's `__init__.py` re-exports its public names and declares `__all__`: `from foe.continuous import ContinuousMetricEngine, NegBinFitResult`, `from foe.frequentist import FrequentistEngine, apply_sidak`, `from foe.pretest import PretestEngine, TrafficForecastingEngine`, etc. Module files inside a package are implementation details; consumers (the consumer app, README examples, `r_validation/`) import from the package only. Submodules that are deliberately public as modules stay importable as such (`from foe.frequentist import risk`, `from foe.data.sql import experiments`).
 3. **No `operations.py` anywhere.** Split packages get focused modules plus `engine.py` for the class; unsplit packages rename `operations.py` → `engine.py` (matching `foe/data/engine.py`). No shim files are left behind.
 4. **`core/models` and `data/sql/experiments` keep their paths.** They become packages whose `__init__` re-exports everything, so `from foe.core.models import ...` and `from foe.data.sql import experiments` are unchanged — those paths are already the clean public API.
-5. **Private names are not API.** `PretestEngine._relative_mde` becomes public `relative_mde`, no alias. Hexkit switches to the public name.
-6. **Contract test.** Add `tests/test_public_api.py`: for each package, assert `__all__` and that every name hexkit uses (list below, at its *new* path) imports and has the expected methods. This is what prevents the next accidental break.
+5. **Private names are not API.** `PretestEngine._relative_mde` becomes public `relative_mde`, no alias. The consumer app switches to the public name.
+6. **Contract test.** Add `tests/test_public_api.py`: for each package, assert `__all__` and that every name the consumer app uses (list below, at its *new* path) imports and has the expected methods. This is what prevents the next accidental break.
 7. **One PR per target**, in this order: `core/models` → `data/sql/experiments` → `continuous` → `frequentist` → `pretest` → rename `operations.py` → `engine.py` + `__init__` exports for the unsplit packages. Inside each PR, keep the pure move as its own commit (separate from import fix-ups) so `git blame -C` keeps history.
-8. **Release as 2.0.0** (breaking import paths; FOE is at 1.1.0). Hexkit bumps its pin and migrates imports in one PR.
+8. **Release as 2.0.0** (breaking import paths; FOE is at 1.1.0). The consumer app bumps its pin and migrates imports in one PR.
 
-## Hexkit's FOE surface (verified 2026-12-03, hexkit default branch)
+## The consumer's FOE surface (verified 2026-12-03, consumer default branch)
 
-This is what hexkit uses today, at today's paths. Every name must stay available after the split, at the new paths in "Hexkit migration". Method names and behavior must not change.
+This is what the consumer app uses today, at today's paths. Every name must stay available after the split, at the new paths in "Consumer migration". Method names and behavior must not change.
 
-- **Pin:** hexkit `requirements.txt` has `foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@0032739a4c62ddc0172b5c4d0c24b8dde7b0e611. That is the most recent commit.
-- `foe.continuous.operations.ContinuousMetricEngine`: `detect_outliers`, `winsorize_series`, `fit_gamma`, `fit_negbin` (hexkit reads `NegBinFitResult.params[0]`), `is_count_kpi`, `run_comparison_suite`, `run_business_case`, `generate_monetary_conclusion`.
+- **Pin:** the consumer app's `requirements.txt` has `foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@0032739a4c62ddc0172b5c4d0c24b8dde7b0e611. That is the most recent commit.
+- `foe.continuous.operations.ContinuousMetricEngine`: `detect_outliers`, `winsorize_series`, `fit_gamma`, `fit_negbin` (the consumer reads `NegBinFitResult.params[0]`), `is_count_kpi`, `run_comparison_suite`, `run_business_case`, `generate_monetary_conclusion`.
 - `foe.frequentist.operations`: `FrequentistEngine`, `apply_sidak`; methods `run_synthesis`, `calculate_aggregate_variance_factor`, `estimate_monetary_impact_per_variant`, `generate_monetary_conclusion`.
 - `foe.frequentist.risk` imported as a module (`foe_risk`): `assess_risk`, `resolve_prior`, `fpr_at_p_value`, `false_positive_risk`, `false_negative_discovery_rate`, `PRIOR_PRESETS`, `DEFAULT_PRIOR`, `DEFAULT_SENSITIVITY_MODE`. Not being split.
-- `foe.pretest.operations.PretestEngine`: `calculate_mde_table`, `calculate_mde_table_continuous`, `calculate_fixed_sample_size`, `calculate_fixed_sample_size_continuous`, `calculate_power_binomial`, `calculate_power_continuous`, `compound_per_visitor_moments`, `get_z_alpha`, `calculate_mde_from_forecast`, and the **private `_relative_mde`**. It becomes public `relative_mde` (no alias); hexkit switches when it migrates.
+- `foe.pretest.operations.PretestEngine`: `calculate_mde_table`, `calculate_mde_table_continuous`, `calculate_fixed_sample_size`, `calculate_fixed_sample_size_continuous`, `calculate_power_binomial`, `calculate_power_continuous`, `compound_per_visitor_moments`, `get_z_alpha`, `calculate_mde_from_forecast`, and the **private `_relative_mde`**. It becomes public `relative_mde` (no alias); the consumer switches when it migrates.
 - `foe.pretest.forecasting.TrafficForecastingEngine`.
 - `foe.data.sql.experiments` imported as a module (`_foe_experiments`): `build_baseline`, `build_binomial`, `build_continuous`, `build_sequential`, `build_interaction`, `build_shared_scan_select`, `build_binomial_from_shared_scan`, `build_continuous_from_shared_scan`, `build_autodetect_variants_query`, `build_autodetect_event_names_query`, `build_autodetect_kpi_query`. The new package `__init__` must re-export all of these.
 - `foe.data.DataEngine`.
 - `foe.core.models`: AlternativeHypothesis, AnalysisUnit, VarianceScaling, BQConnectionConfig, BaselineExtractionParams, BinomialExtractionParams, BusinessCaseInput, ContinuousApproach, ContinuousExtractionParams, ContinuousMetricConfig, DateRange, ExperimentDefinition, ExperimentInput, InteractionExtractionParams, SequentialExtractionParams.
 - Not split, but used: `foe.bayesian.operations` (BayesianEngine, LiftPrior, get_lift_prior, mc_margin, prior_prob_positive_lift), `foe.sequential.operations` (SequentialEngine, TestType), `foe.srm.operations.SRMEngine`, `foe.interaction.operations.InteractionEngine`, `foe.behavioral.operations.BehavioralEngine`, `foe.frequentist.boschloo.BoschlooEngine`, `foe.frequentist.confidence.compute_non_inferiority`.
-- Hexkit does not subclass any FOE engine.
+- The consumer app does not subclass any FOE engine.
 
-To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]*" --include=*.py .` in a hexkit clone.
+To re-verify: `grep -rhoE "from foe[a-zA-Z_.]* import [^#]+|import foe[a-zA-Z_.]*" --include=*.py .` in a clone of the consumer app.
 
-## Hexkit migration (one hexkit PR, after FOE 2.0.0)
+## Consumer migration (one consumer PR, after FOE 2.0.0)
 
 Bump the pin to the 2.0.0 commit and rewrite imports:
 
@@ -81,7 +81,7 @@ Bump the pin to the 2.0.0 commit and rewrite imports:
 | `from foe.data.sql import experiments` | unchanged |
 | `from foe.data import DataEngine` | unchanged |
 
-Smoke test: install the new pin and import every hexkit page/utility module.
+Smoke test: install the new pin and import every page/utility module of the consumer app.
 
 ## Gotchas
 
@@ -106,7 +106,7 @@ Smoke test: install the new pin and import every hexkit page/utility module.
 pytest -q                       # must pass; only import lines and ALLOWED_ELSEWHERE keys may change in tests
 flake8 foe
 python -c "from foe.continuous import ContinuousMetricEngine as E; print(E.fit_negbin, E.tukey_hsd)"
-# hexkit smoke test: in a hexkit clone, install this branch and import every page module
+# consumer smoke test: in a clone of the consumer app, install this branch and import every page module
 pip install -e /path/to/first-order-engine && python -c "import ast,sys; ..."  # or run the Streamlit pages' imports
 ```
 

@@ -15,7 +15,7 @@ from foe.core.models import AlternativeHypothesis, VarianceScaling
 def holm_bonferroni_correction(
     num_variants: int, alpha: float, alternative: AlternativeHypothesis
 ) -> float:
-    """Adjusts alpha for multiple comparisons based on the worst-case step-down."""
+    """Critical z for multiple comparisons at the worst-case Holm step-down."""
     num_comparisons = num_variants - 1
     adjusted_alphas = alpha / np.arange(num_comparisons, 0, -1)
 

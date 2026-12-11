@@ -2,18 +2,18 @@
 foe/data/sql/experiments
 
 SQL builders for the experiment-extraction modes (baseline, binomial,
-continuous, sequential, interaction) plus auto-detect probes. Ported from
-hexkit's utility/sql_builder.py -- see that module's history for the
-reasoning behind each shape. The port changes three things: params are now
-Pydantic models nested under `connection`/`date_range` (foe.core.models)
-instead of flat dataclasses; string literals interpolated into SQL are
-escaped via foe.data.sql.ga4.escape_literal; and match_strategy/filter_type
-are proper Enums rather than Literal strings (both compare equal to their
-string values, so no call-site changes were otherwise needed).
+continuous, sequential, interaction) plus auto-detect probes. Params are
+Pydantic models nested under `connection`/`date_range` (foe.core.models);
+string literals interpolated into SQL are escaped via
+foe.data.sql.ga4.escape_literal; and match_strategy/filter_type are str
+Enums (MatchStrategy, UserFilterType), which compare equal to their string
+values.
 
-Every build_* function returns a complete SQL string ready to hand to
-DataEngine.run()/dry_run()/preview() -- no framework or BigQuery-client
-code lives here.
+Every build_* function returns a SQL string -- a complete query or script
+for DataEngine to run -- except the *_from_shared_scan builders, which
+return a CTE chain to wrap with build_experiment_single_output_sql or
+build_experiment_session_output_sql. No framework or BigQuery-client code
+lives here.
 
 Import from this package (``from foe.data.sql import experiments``); the
 submodules are an implementation detail.

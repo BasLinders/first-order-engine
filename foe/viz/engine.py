@@ -192,8 +192,12 @@ class VizEngine:
         # The boundaries and max_visitors are constant per test, so grab them from the first row
         upper = float(trajectory_df['upper_bound'].iloc[0])
         lower = float(trajectory_df['lower_bound'].iloc[0])
-        max_vis_val = trajectory_df['max_visitors'].iloc[0]
-        max_visitors_out = None if np.isnan(max_vis_val) else int(max_vis_val)
+        # One-sample trajectories have no visitor cap, so no max_visitors column.
+        max_visitors_out = None
+        if 'max_visitors' in trajectory_df.columns:
+            max_vis_val = trajectory_df['max_visitors'].iloc[0]
+            if not pd.isna(max_vis_val):
+                max_visitors_out = int(max_vis_val)
 
         # Ensure dates are JSON serializable
         df_safe = trajectory_df.copy()
@@ -205,10 +209,14 @@ class VizEngine:
         trajectories = []
         for variant in df_safe['variant_name'].unique():
             v_df = df_safe[df_safe['variant_name'] == variant]
+            # Multi-sample rows count the variant's visitors in visitors_var.
             visitors_col = 'visitors_var' if 'visitors_var' in v_df.columns else 'visitors'
+            cols = ['measurement_date', 'llr', 'status']
+            if visitors_col in v_df.columns:
+                cols.append(visitors_col)
             trajectories.append({
                 "variant": variant,
-                "data": v_df[['measurement_date', 'llr', 'status']].rename(
+                "data": v_df[cols].rename(
                     columns={'measurement_date': 'date', visitors_col: 'visitors'}
                 ).to_dict(orient='records')
             })
@@ -224,24 +232,41 @@ class VizEngine:
     # --- Interaction Analysis ---
 
     @staticmethod
-    def get_interaction_forest_plot(model) -> Dict[str, Any]:
-        """Formats interaction model coefficients for a Forest Plot."""
-        params = model.params[1:]
-        conf = model.conf_int()[1:]
+    def get_interaction_forest_plot(
+        results: List[Dict[str, Any]], alpha: float = 0.05
+    ) -> Dict[str, Any]:
+        """
+        Formats InteractionEngine.run_interaction_analysis results for a
+        forest plot: one point per model term with its Wald confidence
+        interval, coefficient ± z * std_err at the 1 - alpha level.
+
+        Args:
+            results: The per-term list returned by run_interaction_analysis.
+                The intercept and terms the data cannot estimate (nan
+                coefficient) are left out.
+            alpha: Significance level for the intervals; pass the alpha used
+                for the analysis so the plot agrees with its is_significant.
+        """
+        z = float(norm.ppf(1 - alpha / 2))
 
         forest_data = []
         interaction_count = 0
 
-        for name, coef, low, high in zip(
-            params.index, params.values, conf[0].values, conf[1].values
-        ):
+        for row in results:
+            coef, se = row["coefficient"], row["std_err"]
+            if row["raw_term"] == "Intercept" or not (
+                np.isfinite(coef) and np.isfinite(se)
+            ):
+                continue
+            low, high = coef - z * se, coef + z * se
             is_significant = not (low <= 0 <= high)
-            if is_significant and ":" in str(name):
+            if is_significant and row["is_interaction"]:
                 interaction_count += 1
 
             forest_data.append(
                 {
-                    "raw_label": str(name),
+                    "label": row["term"],
+                    "raw_label": row["raw_term"],
                     "mean_effect": float(coef),
                     "error_minus": float(coef - low),
                     "error_plus": float(high - coef),

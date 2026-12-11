@@ -140,7 +140,8 @@ def dunn_test(
     r"""
     Dunn's (1964) all-pairs test on mean ranks, with the tie correction,
     Bonferroni-adjusted over \(k(k-1)/2\) comparisons. The post-hoc for
-    Kruskal-Wallis; matches ``dunn.test(method = "bonferroni")`` in R.
+    Kruskal-Wallis; two-sided p-values, matching
+    ``dunn.test(method = "bonferroni", altp = TRUE)`` in R.
     """
     arrs = [np.asarray(g, dtype=float) for g in groups]
     pooled = np.concatenate(arrs)
