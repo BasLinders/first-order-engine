@@ -119,8 +119,10 @@ def two_part_breakdown(
             f"computed ({exc})."
         )
 
-    spend_stat = None if spend_stat is None or not np.isfinite(spend_stat) else float(spend_stat)
-    spend_p = None if spend_p is None or not np.isfinite(spend_p) else float(min(max(spend_p, 0.0), 1.0))
+    spend_stat = None if spend_stat is None or not np.isfinite(
+        spend_stat) else float(spend_stat)
+    spend_p = None if spend_p is None or not np.isfinite(
+        spend_p) else float(min(max(spend_p, 0.0), 1.0))
 
     result = TwoPartResult(
         zero_share=zero_share(arrs),

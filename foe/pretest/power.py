@@ -134,7 +134,8 @@ def calculate_power_rpv(
     ):
         return {"power": 0.0, "conclusion": "Invalid inputs."}
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_power_continuous(
         mean=mean,
         variance=variance,

@@ -132,7 +132,8 @@ class EventLogExtractionParams(BaseModel):
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
     )
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_case_id_source(self) -> "EventLogExtractionParams":

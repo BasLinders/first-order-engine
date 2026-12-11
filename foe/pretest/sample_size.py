@@ -156,7 +156,8 @@ def calculate_fixed_sample_size_rpv(
             ),
         }
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_fixed_sample_size_continuous(
         mean=mean,
         variance=variance,

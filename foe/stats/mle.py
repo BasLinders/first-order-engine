@@ -119,7 +119,8 @@ class _NB2Profile:
         self.max_y = int(self.yi.max()) if self.yi.size else 0
         self.exact_sums = self.max_y <= _CUMSUM_MAX_COUNT
         self.j = np.arange(self.max_y, dtype=float)
-        self.const = float(np.sum(self.w * (xlogy(self.y, self.mu) - gammaln(self.y + 1.0))))
+        self.const = float(
+            np.sum(self.w * (xlogy(self.y, self.mu) - gammaln(self.y + 1.0))))
         self.score0 = 0.5 * float(np.sum(self.w * ((self.y - self.mu) ** 2 - self.y)))
 
     def _sum_over_j(self, terms: np.ndarray) -> np.ndarray:
@@ -169,7 +170,8 @@ class _NB2Profile:
             sc = np.append(sc, self.score(grid[-1]))
         # Each + -> - sign change of the score brackets a local maximum.
         for i in np.flatnonzero((sc[:-1] > 0) & (sc[1:] <= 0)):
-            a = brentq(self.score, grid[i], grid[i + 1], xtol=1e-300, rtol=4 * _EPS, maxiter=500)
+            a = brentq(self.score, grid[i], grid[i + 1],
+                       xtol=1e-300, rtol=4 * _EPS, maxiter=500)
             ll = self.loglik(a)
             if ll > best[1]:
                 best = (float(a), ll)
@@ -202,7 +204,8 @@ def nb2_oneway(y, groups=None) -> NB2OneWayFit:
     if y.ndim != 1 or y.size == 0:
         raise ValueError("y must be a non-empty 1-D array of counts.")
     if not np.all(np.isfinite(y)) or np.any(y < 0) or np.any(y != np.round(y)):
-        raise ValueError("NB2 needs non-negative integer counts without missing values.")
+        raise ValueError(
+            "NB2 needs non-negative integer counts without missing values.")
     if groups is None:
         codes, labels = np.zeros(y.size, dtype=np.int64), [None]
     else:

@@ -27,7 +27,8 @@ class ContinuousApproach(str, Enum):
     """Which analysis path the engine should take."""
 
     HEURISTIC = "heuristic"          # normality/variance decision tree
-    GAMMA_GLM = "gamma"              # Gamma / two-part GLM: test of means (+ distribution LRT)
+    # Gamma / two-part GLM: test of means (+ distribution LRT)
+    GAMMA_GLM = "gamma"
 
 
 class VarianceScaling(str, Enum):

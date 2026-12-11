@@ -97,7 +97,8 @@ def binomial_glm(
     k = np.asarray(successes, dtype=float)
     n = np.asarray(trials, dtype=float)
     if X.ndim != 2 or k.ndim != 1 or k.shape != n.shape or X.shape[0] != k.shape[0]:
-        raise ValueError("X must be 2-D with one row per element of successes and trials.")
+        raise ValueError(
+            "X must be 2-D with one row per element of successes and trials.")
     if not (np.all(np.isfinite(X)) and np.all(np.isfinite(k)) and np.all(np.isfinite(n))):
         raise ValueError("X, successes and trials must be finite.")
     if np.any(n <= 0) or np.any(k < 0) or np.any(k > n):

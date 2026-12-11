@@ -348,6 +348,7 @@ class ContinuousMetricEngine:
     # Business case (user-level monetary projection)
     # ------------------------------------------------------------------ #
 
-    estimate_monetary_impact_per_variant = staticmethod(_monetary.estimate_monetary_impact_per_variant)
+    estimate_monetary_impact_per_variant = staticmethod(
+        _monetary.estimate_monetary_impact_per_variant)
     generate_monetary_conclusion = staticmethod(_monetary.generate_monetary_conclusion)
     run_business_case = staticmethod(_monetary.run_business_case)

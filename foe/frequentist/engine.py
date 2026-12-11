@@ -123,7 +123,8 @@ class FrequentistEngine:
     #  Conclusions
     # ------------------------------------------------------------------ #
 
-    generate_conclusion_statement = staticmethod(_conclusions.generate_conclusion_statement)
+    generate_conclusion_statement = staticmethod(
+        _conclusions.generate_conclusion_statement)
 
     # ------------------------------------------------------------------ #
     #  Variance reduction: user-level (CUPED / Lin) and aggregate (φ)
@@ -131,7 +132,8 @@ class FrequentistEngine:
 
     apply_cuped = staticmethod(_adjustment.apply_cuped)
     run_lin_adjustment = staticmethod(_adjustment.run_lin_adjustment)
-    calculate_aggregate_variance_factor = staticmethod(_adjustment.calculate_aggregate_variance_factor)
+    calculate_aggregate_variance_factor = staticmethod(
+        _adjustment.calculate_aggregate_variance_factor)
 
     # ------------------------------------------------------------------ #
     #  Inference primitives
@@ -152,8 +154,10 @@ class FrequentistEngine:
     # ------------------------------------------------------------------ #
 
     resolve_prior_probability = staticmethod(_decision_risk.resolve_prior_probability)
-    calculate_false_positive_risk = staticmethod(_decision_risk.calculate_false_positive_risk)
-    calculate_false_negative_discovery_rate = staticmethod(_decision_risk.calculate_false_negative_discovery_rate)
+    calculate_false_positive_risk = staticmethod(
+        _decision_risk.calculate_false_positive_risk)
+    calculate_false_negative_discovery_rate = staticmethod(
+        _decision_risk.calculate_false_negative_discovery_rate)
     assess_decision_risk = staticmethod(_decision_risk.assess_decision_risk)
     assess_result_risk = staticmethod(_decision_risk.assess_result_risk)
 
@@ -162,7 +166,8 @@ class FrequentistEngine:
     # ------------------------------------------------------------------ #
 
     estimate_monetary_impact = staticmethod(_monetary.estimate_monetary_impact)
-    estimate_monetary_impact_per_variant = staticmethod(_monetary.estimate_monetary_impact_per_variant)
+    estimate_monetary_impact_per_variant = staticmethod(
+        _monetary.estimate_monetary_impact_per_variant)
     generate_monetary_conclusion = staticmethod(_monetary.generate_monetary_conclusion)
 
     # ------------------------------------------------------------------ #
