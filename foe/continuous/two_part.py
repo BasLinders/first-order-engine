@@ -59,16 +59,18 @@ def zero_share(groups) -> float:
 
 
 def conversion_test(converted, totals) -> ConversionTest:
-    """
+    r"""
     Pearson chi-squared test that every group has the same conversion rate.
 
     ``converted[g]`` of ``totals[g]`` rows are positive. With the pooled rate
-    p = sum(converted) / sum(totals), the statistic is
+    \(p = \sum \text{converted} / \sum \text{totals}\), the statistic is
 
-        X^2 = sum_g (x_g - n_g p)^2 / (n_g p (1 - p)),
+    \[
+    X^2 = \sum_g \frac{(x_g - n_g p)^2}{n_g p (1 - p)},
+    \]
 
-    referred to chi^2 with G - 1 df. When no row (or every row) converted
-    the rates are trivially equal: X^2 = 0, p = 1.
+    referred to \(\chi^2\) with \(G - 1\) df. When no row (or every row)
+    converted the rates are trivially equal: \(X^2 = 0\), \(p = 1\).
     """
     x = np.asarray(converted, dtype=float)
     n = np.asarray(totals, dtype=float)

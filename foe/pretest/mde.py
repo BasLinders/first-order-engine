@@ -167,14 +167,15 @@ def calculate_mde_from_forecast(
     unit: AnalysisUnit = AnalysisUnit.PER_TRANSACTION,
     variance_scaling: VarianceScaling = VarianceScaling.EQUAL,
 ) -> Dict[str, Any]:
-    """Seasonal 6-week MDE from forecast records (see TrafficForecastingEngine).
+    r"""Seasonal 6-week MDE from forecast records (see TrafficForecastingEngine).
 
     Each record must carry ``pred_count`` (forecasted unit count) and
     ``pred_value`` (forecasted sum-of-metric), sorted by date. The per-unit
     mean for each cumulative week is ``sum(pred_value) / sum(pred_count)``.
 
-    Pass ``kpi_cv`` for a continuous KPI (variance = (cv * mean)**2); leave it
-    as None for a binomial KPI, whose MDE then uses the unpooled variance of
+    Pass ``kpi_cv`` for a continuous KPI (variance
+    \(\sigma^2 = (\mathrm{CV} \cdot \mu)^2\)); leave it as None for a
+    binomial KPI, whose MDE then uses the unpooled variance of
     ``run_synthesis`` (see ``_relative_mde_binomial``), so it is the inverse
     of ``calculate_fixed_sample_size``. `variance_scaling` applies to the
     continuous KPI only (see ``relative_mde``); a week too short for any

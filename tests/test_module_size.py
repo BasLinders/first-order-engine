@@ -2,7 +2,7 @@
 Module size guard.
 
 FOE splits a module into focused submodules once it outgrows one
-responsibility (see docs/module-split.md). The package __init__ files hide
+responsibility (see docs/dev/module-split.md). The package __init__ files hide
 the layout, so a split never changes the public API. This test makes the
 size limit visible instead of something someone has to notice.
 

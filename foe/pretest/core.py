@@ -49,22 +49,27 @@ def relative_mde(
     z_power: float,
     variance_scaling: VarianceScaling = VarianceScaling.EQUAL,
 ) -> Optional[float]:
-    """
+    r"""
     Relative MDE (%) for a two-sample test of means with control variance
     `variance`; the exact inverse of ``calculate_fixed_sample_size_continuous``.
 
-    EQUAL: both groups share `variance`, so
-        MDE = (z_alpha + z_power) * sqrt(2 * variance / n) / mean.
+    EQUAL: both groups share `variance` \(\sigma^2\), so
 
-    CV_CONSTANT: the treatment variance is ``variance * (1 + m)**2`` and
-    grows with the lift m being solved for. With ``K = (z_alpha +
-    z_power)**2`` and ``r = K * variance / (mean**2 * n)``, the sample-size
-    condition ``m**2 = r * (1 + (1 + m)**2)`` has the positive root
+    \[
+    \mathrm{MDE} = \frac{(z_\alpha + z_{1-\beta})\sqrt{2\sigma^2 / n}}{\mu}
+    \]
 
-        m = (r + sqrt(2r - r**2)) / (1 - r)
+    CV_CONSTANT: the treatment variance is \(\sigma^2 (1 + m)^2\) and
+    grows with the lift \(m\) being solved for. With
+    \(K = (z_\alpha + z_{1-\beta})^2\) and \(r = K\sigma^2 / (\mu^2 n)\), the
+    sample-size condition \(m^2 = r\,(1 + (1 + m)^2)\) has the positive root
 
-    which needs r < 1 (n > K * CV**2). Below that, no finite lift reaches
-    the target power and None is returned.
+    \[
+    m = \frac{r + \sqrt{2r - r^2}}{1 - r}
+    \]
+
+    which needs \(r < 1\) (\(n > K \cdot \mathrm{CV}^2\)). Below that, no
+    finite lift reaches the target power and None is returned.
     """
     if variance_scaling == VarianceScaling.CV_CONSTANT:
         r = (z_alpha + z_power) ** 2 * variance / (mean**2 * n_per_variant)
@@ -150,15 +155,20 @@ def _power_two_sample(
 def compound_per_visitor_moments(
     txn_mean: float, txn_variance: float, conversion_rate: float
 ) -> tuple[float, float]:
-    """
+    r"""
     Per-visitor mean and variance of a revenue-style metric, built from the
-    per-transaction (buyer) distribution and the conversion rate p:
+    per-transaction (buyer) distribution and the conversion rate \(p\):
 
-        mean   = p * m
-        var    = p * v + m**2 * p * (1 - p)
+    \[
+    \begin{aligned}
+    \text{mean} &= p\,m \\
+    \text{var} &= p\,v + m^2 p(1 - p)
+    \end{aligned}
+    \]
 
-    Lets a per-transaction sample (mean m, variance v) plus a conversion
-    rate describe the per-visitor metric, with n then counted in visitors.
+    Lets a per-transaction sample (mean \(m\), variance \(v\)) plus a
+    conversion rate describe the per-visitor metric, with \(n\) then counted
+    in visitors.
     """
     p = conversion_rate
     mean_r = p * txn_mean

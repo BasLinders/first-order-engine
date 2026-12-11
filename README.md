@@ -152,6 +152,7 @@ first-order-engine/
 
 ---
 
+<!-- --8<-- [start:getting-started] -->
 ## Quick Start
 
 ```python
@@ -223,6 +224,8 @@ decides how the auth URL is served and how the resulting `Credentials` are
 persisted between requests; DataEngine only knows about Google's OAuth/BigQuery
 APIs. See `foe/data/engine.py` and `foe/core/models/extraction.py`,
 `event_log.py` and `timeseries.py` for the full surface.
+
+<!-- --8<-- [end:getting-started] -->
 
 ---
 

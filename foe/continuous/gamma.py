@@ -21,17 +21,20 @@ def neg_log_likelihood(params, data):
 
 
 def fit_gamma(data) -> tuple[float, float, float]:
-    """
-    Fits a two-parameter Gamma (shape k, scale theta) by exact MLE.
+    r"""
+    Fits a two-parameter Gamma (shape \(k\), scale \(\theta\)) by exact MLE.
     Returns (k, theta, log_likelihood).
 
-    The MLE of theta given k is mean(x) / k. Substituting it into the
-    score equation for k leaves the one-dimensional profile equation
+    The MLE of \(\theta\) given \(k\) is \(\bar{x} / k\). Substituting it into
+    the score equation for \(k\) leaves the one-dimensional profile equation
 
-        log k - digamma(k) = log(mean(x)) - mean(log(x)) =: s,
+    \[
+    \log k - \operatorname{digamma}(k) = \log \bar{x} - \overline{\log x} =: s,
+    \]
 
-    whose left side falls strictly from +inf to 0, so it has exactly one
-    root for any s > 0 (s > 0 holds whenever the data are not all equal).
+    whose left side falls strictly from \(+\infty\) to 0, so it has exactly
+    one root for any \(s > 0\) (\(s > 0\) holds whenever the data are not all
+    equal).
     It is solved with Brent's method to machine precision, starting from
     Minka's (2002) closed-form approximation. A general-purpose 2-D
     optimiser stops short of the maximum on a sizeable share of samples,

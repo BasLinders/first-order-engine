@@ -216,16 +216,18 @@ class InteractionEngine:
     def screen_pairwise_interactions(
         self, df: pd.DataFrame, test_cols: List[str], alpha: float = 0.05
     ) -> Tuple[List[Dict[str, Any]], List[str]]:
-        """
+        r"""
         Screens every pair of concurrent tests for an interaction, the way
         large experimentation platforms monitor overlapping experiments.
         Unlike run_interaction_analysis, this has no limit on the number of
         tests.
 
         For each pair (A, B), the data is summed over all other tests and
-        the A x B interaction of a saturated logistic model is computed in
-        closed form: for variants a and b against the reference levels,
-        log OR(a | B=b) - log OR(a | B=ref). With two tests this equals the
+        the \(A \times B\) interaction of a saturated logistic model is
+        computed in closed form: for variants \(a\) and \(b\) against the
+        reference levels,
+        \(\log \mathrm{OR}(a \mid B = b) - \log \mathrm{OR}(a \mid B = \mathrm{ref})\).
+        With two tests this equals the
         interaction term of run_interaction_analysis exactly (coefficient,
         standard error, z and p). With three or more tests, each pairwise
         effect is averaged over the other tests' variants, and three-way
@@ -251,8 +253,9 @@ class InteractionEngine:
             - is_interaction: always True.
             - test_pair: [A, B].
             - pair_chi2, pair_df, pair_p_value: joint Wald test that all
-              A x B interaction terms are zero (one per pair, repeated on
-              each of its rows). Equals the term's z^2 for two-arm tests.
+              \(A \times B\) interaction terms are zero (one per pair,
+              repeated on each of its rows). Equals the term's \(z^2\) for
+              two-arm tests.
         warnings : list[str]
             Pairs that were skipped (a variant combination with no
             visitors, or a test with a single variant) and pairs where a 0%

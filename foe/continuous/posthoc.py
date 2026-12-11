@@ -137,9 +137,9 @@ def games_howell(
 def dunn_test(
     labels: list, groups: list, alpha: float = 0.05
 ) -> list[PairwiseComparisonResult]:
-    """
+    r"""
     Dunn's (1964) all-pairs test on mean ranks, with the tie correction,
-    Bonferroni-adjusted over k(k-1)/2 comparisons. The post-hoc for
+    Bonferroni-adjusted over \(k(k-1)/2\) comparisons. The post-hoc for
     Kruskal-Wallis; matches ``dunn.test(method = "bonferroni")`` in R.
     """
     arrs = [np.asarray(g, dtype=float) for g in groups]

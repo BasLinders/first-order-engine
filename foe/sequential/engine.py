@@ -22,13 +22,14 @@ class SequentialEngine:
 
     @staticmethod
     def derive_tau_from_mde(mde: float) -> float:
-        """
+        r"""
         Derives the mSPRT mixing parameter tau from the minimum detectable effect.
 
-        The calibration τ = MDE² aligns the mixing distribution with the expected
-        effect size and is the single biggest lever on statistical power. A tau
-        that is too large relative to the true effect silently degrades power;
-        a tau derived from the actual MDE keeps the test optimally sensitive.
+        The calibration \(\tau = \mathrm{MDE}^2\) aligns the mixing distribution
+        with the expected effect size and is the single biggest lever on
+        statistical power. A tau that is too large relative to the true effect
+        silently degrades power; a tau derived from the actual MDE keeps the
+        test optimally sensitive.
 
         Args:
             mde: Minimum detectable effect as an absolute difference in conversion
@@ -119,7 +120,7 @@ class SequentialEngine:
         alpha: float,
         n_ctrl: Optional[np.ndarray] = None
     ) -> np.ndarray:
-        """
+        r"""
         Estimates statistical power at each data point using a fixed-horizon
         normal approximation.
 
@@ -137,7 +138,7 @@ class SequentialEngine:
             p0:      Baseline conversion rate — scalar for one-sample, or a
                      per-row array (observed control CR) for multi-sample.
             mde:     Minimum detectable effect (absolute). Derived from tau via
-                     sqrt(tau) when called from process_test_trajectory.
+                     \(\sqrt{\tau}\) when called from process_test_trajectory.
             alpha:   Significance level (one-sided).
             n_ctrl:  Cumulative control visitors — required for multi-sample.
 
@@ -236,11 +237,12 @@ class SequentialEngine:
         days_elapsed: int,
         observed_diff: Optional[float] = None,
     ) -> str:
-        """
+        r"""
         Evaluates the current LLR against the stopping boundaries and generates
         a definitive, UI-agnostic status string.
 
-        The mSPRT statistic is two-sided (it depends on diff**2), so crossing
+        The mSPRT statistic is two-sided (it depends on \(\Delta^2\), the squared
+        difference), so crossing
         the upper boundary means the variant differs from control in either
         direction. `observed_diff` (variant minus control, e.g. the row's
         `observed_diff` column) sets the direction. Without it, the conclusion

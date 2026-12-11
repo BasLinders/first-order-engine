@@ -1,0 +1,3 @@
+# Frequentist
+
+::: foe.frequentist

@@ -58,23 +58,24 @@ def get_lift_prior(
     expected_lift_pct: float,
     skepticism: LiftPriorWidth,
 ) -> LiftPrior:
-    """
-    Builds a normal prior on log-lift, centred at log(1 + expected_lift_pct/100),
-    with a width that controls how strongly lifts far from that centre are
-    penalised.
+    r"""
+    Builds a normal prior on log-lift, centred at
+    \(\log(1 + \text{expected\_lift\_pct}/100)\), with a width that controls
+    how strongly lifts far from that centre are penalised.
 
     Args:
         expected_lift_pct: Expected relative lift as a percentage (e.g. 5.0
                            for +5%). Use 0.0 for no directional expectation.
                            Must be greater than -100.
         skepticism:        Prior width on the log-lift scale: 'narrow'
-                           (sigma 0.10), 'medium' (0.25) or 'wide' (1.00).
+                           (\(\sigma\) 0.10), 'medium' (0.25) or 'wide' (1.00).
                            The original names 'skeptical', 'moderate' and
                            'uninformative' are accepted as aliases.
 
     Only a prior centred at 0 is skeptical. A narrow prior around a non-zero
     expected lift is a confident belief in that direction (+20% / narrow
-    alone gives P(lift > 0) ~ 0.97); see prior_prob_positive_lift.
+    alone gives \(P(\text{lift} > 0) \approx 0.97\)); see
+    prior_prob_positive_lift.
     """
     width = _LIFT_PRIOR_WIDTH_ALIASES.get(skepticism, skepticism)
     if width not in _LIFT_PRIOR_STD:
@@ -110,12 +111,16 @@ def prior_prob_positive_lift(lift_prior: Optional[LiftPrior]) -> float:
 
 
 def mc_margin(p: float, ess: float, z: float = 1.96) -> float:
-    """
+    r"""
     Monte Carlo margin of error for a probability estimated from importance-
-    weighted draws: z * sqrt(p * (1 - p) / ess).
+    weighted draws:
+
+    \[
+    z \sqrt{\frac{p(1 - p)}{\mathrm{ess}}}
+    \]
 
     Pass a result's probability (e.g. prob_beat_control) and its
-    effective_sample_size. With the default z = 1.96 this is the half-width
+    effective_sample_size. With the default \(z = 1.96\) this is the half-width
     of an approximate 95% interval for the Monte Carlo error alone; it says
     nothing about uncertainty from the data, which the probability itself
     already expresses.
@@ -399,7 +404,7 @@ class BayesianEngine:
         aov_cv: float = 0.5,
         n_simulations: int = 50_000,
     ) -> List[Dict[str, Any]]:
-        """
+        r"""
         Translates conversion rate posteriors into monetary risk and uplift
         projections. AOV is modelled as a log-normal variable to add realistic
         spread without biasing point estimates. Lift prior weights are applied
@@ -411,18 +416,25 @@ class BayesianEngine:
         arm is "better".
 
         Each draw's daily revenue difference is
-        (cr_variant * aov_variant - cr_control * aov_control) * traffic, so an
-        AOV difference counts even at equal conversion rates.
+
+        \[
+        (\mathrm{cr}_{\text{variant}} \, \mathrm{aov}_{\text{variant}}
+        - \mathrm{cr}_{\text{control}} \, \mathrm{aov}_{\text{control}})
+        \times \text{traffic},
+        \]
+
+        so an AOV difference counts even at equal conversion rates.
 
         aov_variant and aov_control are draws of each arm's *mean* AOV: log-
-        normal with mean biz_case.aovs[label] and sd aov_cv * AOV / sqrt(orders),
+        normal with mean biz_case.aovs[label] and sd
+        \(\text{aov\_cv} \cdot \mathrm{AOV} / \sqrt{\text{orders}}\),
         where aov_cv is the order-to-order coefficient of variation of order
         values and orders is approximated by the arm's conversions. Pass the
         observed CV when it is known; aov_cv=0 treats the AOVs as exact.
         expected_uplift / expected_risk are the projection period times the
         weighted mean of its positive / negative part. prob_beat_control stays
         rate-based (it matches run_probability_analysis); prob_revenue_better
-        is P(revenue difference > 0).
+        is \(P(\text{revenue difference} > 0)\).
 
         beta_prior defaults to Beta(biz_case.alpha_prior, biz_case.beta_prior);
         an explicit beta_prior takes precedence.

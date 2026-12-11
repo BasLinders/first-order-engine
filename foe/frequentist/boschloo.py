@@ -78,8 +78,9 @@ class BoschlooEngine:
         chal_n: int,
         alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
     ) -> float:
-        """
-        Boschloo p-value for H0: p_chal = p_ctrl against `alternative`
+        r"""
+        Boschloo p-value for \(H_0: p_{\text{chal}} = p_{\text{ctrl}}\) against
+        `alternative`
         (GREATER = challenger converts better than control).
         """
         table = [

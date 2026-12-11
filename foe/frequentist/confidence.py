@@ -10,8 +10,8 @@ def compute_interval_difference(
     alpha: float = 0.05,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
 ) -> Tuple[float, float]:
-    """
-    Computes the (1 - alpha) confidence interval for the difference between
+    r"""
+    Computes the \((1 - \alpha)\) confidence interval for the difference between
     Variant and Control conversion rates.
 
     The interval is directional: one-sided tests return a bound at +/-inf on
@@ -19,15 +19,20 @@ def compute_interval_difference(
     Two-sided tests return a symmetric interval around the observed difference.
 
     Args:
-        diff_cr:     Absolute difference in conversion rates (p_chal - p_ctrl).
-        se_diff:     Standard error of the difference (unpooled, φ-adjusted).
+        diff_cr:     Absolute difference in conversion rates
+                     (\(p_{\text{chal}} - p_{\text{ctrl}}\)).
+        se_diff:     Standard error of the difference (unpooled,
+                     \(\varphi\)-adjusted).
         alpha:       Significance level (e.g. 0.05 for a 95% CI). Must match
                      the alpha used in run_synthesis (1 - confidence_level).
         alternative: Direction of the hypothesis test. Controls whether the
                      interval is one- or two-sided.
-                     GREATER   -> lower bound only: (diff - z*se, +inf)
-                     LESS      -> upper bound only: (-inf, diff + z*se)
-                     TWO_SIDED -> symmetric:        (diff - z*se, diff + z*se)
+                     GREATER: lower bound only,
+                     \((d - z\,\mathrm{SE},\ +\infty)\).
+                     LESS: upper bound only,
+                     \((-\infty,\ d + z\,\mathrm{SE})\).
+                     TWO_SIDED: symmetric,
+                     \((d - z\,\mathrm{SE},\ d + z\,\mathrm{SE})\).
 
     A non-positive SE carries no usable uncertainty information (e.g. both
     arms at 0% or 100%), so the interval is returned fully unbounded rather
@@ -59,12 +64,13 @@ def compute_newcombe_interval(
     alpha: float = 0.05,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
 ) -> Tuple[float, float]:
-    """
-    Newcombe hybrid score interval for p_chal - p_ctrl, computed from counts.
-    Well defined with zero counts and bounded to [-1, 1], unlike the Wald
-    interval. Does not apply a reduction_factor (φ).
+    r"""
+    Newcombe hybrid score interval for \(p_{\text{chal}} - p_{\text{ctrl}}\),
+    computed from counts. Well defined with zero counts and bounded to
+    \([-1, 1]\), unlike the Wald interval. Does not apply a reduction_factor
+    (\(\varphi\)).
 
-    One-sided alternatives return a single bound at level 1 - alpha with the
+    One-sided alternatives return a single bound at level \(1 - \alpha\) with the
     other side unbounded, matching compute_interval_difference.
     """
     level_alpha = alpha if alternative == AlternativeHypothesis.TWO_SIDED else 2 * alpha
@@ -115,13 +121,20 @@ def compute_non_inferiority(
     margin: float,
     alpha: float = 0.05,
 ) -> Dict[str, Any]:
-    """
+    r"""
     Calculates Non-Inferiority (NI). Determines whether a challenger is
     not significantly worse than the control by more than a predefined margin.
 
     Hypothesis:
-        H0: (p_chal - p_ctrl) <= -margin  (challenger is inferior)
-        H1: (p_chal - p_ctrl) >  -margin  (challenger is non-inferior)
+
+    \[
+    \begin{aligned}
+    H_0&: p_{\text{chal}} - p_{\text{ctrl}} \le -\text{margin}
+        &&\text{(challenger is inferior)} \\
+    H_1&: p_{\text{chal}} - p_{\text{ctrl}} > -\text{margin}
+        &&\text{(challenger is non-inferior)}
+    \end{aligned}
+    \]
 
     Rejecting H0 (p_value <= alpha) means we have sufficient evidence that
     the challenger is within the acceptable performance margin.
@@ -129,8 +142,8 @@ def compute_non_inferiority(
     Args:
         p_ctrl:  Baseline conversion rate.
         p_chal:  Challenger conversion rate.
-        se_diff: Standard error of the difference (unpooled, φ-adjusted).
-                 Must match the SE used in run_synthesis.
+        se_diff: Standard error of the difference (unpooled,
+                 \(\varphi\)-adjusted). Must match the SE used in run_synthesis.
         margin:  Non-inferiority margin as a proportion between 0 and 1
                  (e.g. 0.01 for a 1% margin). Raises ValueError otherwise.
         alpha:   Significance level (e.g. 0.05 for 95% confidence). Must
