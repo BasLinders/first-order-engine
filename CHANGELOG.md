@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Added: confidence intervals for relative lift
+
+Relative lift was reported as a point estimate only. A common workaround, dividing the
+absolute interval `ci_diff` by the control rate, ignores the uncertainty in the control rate:
+at 95% nominal it covers the true lift about 91% of the time at +30% and 83% at +100%, whatever
+the sample size.
+
+- **`ci_relative`** and **`ci_relative_method`** on `FrequentistResult` and `BoschlooResult`,
+  and in each `run_lin_adjustment` result. Same alpha and direction as `ci_diff`.
+  - `run_synthesis` and `run_lin_adjustment` use Fieller's interval (Fieller 1954), which
+    excludes 0 exactly when the result is significant. Lin's adjustment includes the
+    covariance of the adjusted arm means.
+  - `BoschlooEngine` and `run_synthesis`'s 0%/100% fallback use MOVER on the log scale with
+    Wilson limits (Zou & Donner 2008), the relative counterpart of Newcombe's interval.
+  - None when the relative lift is undefined (control rate 0) or the challenger has no
+    conversions; (-inf, inf) when the control rate is too imprecise to bound a ratio.
+    `warning` is unchanged: it still reports only the fallback method.
+- **`compute_relative_interval`** and **`compute_mover_relative_interval`** in
+  `foe.frequentist`.
+- **`VizEngine.get_frequentist_forest_plot`** takes `alpha` for its caption (it always said
+  95%), accepts None for a missing interval, and documents that intervals must be on the
+  relative scale: pass `ci_relative`.
+- Validated against R (`r_validation/08_relative_lift_intervals.ipynb`, 55 checks) and gated
+  by a coverage test. Derivation: `docs/dev/derivations/relative-lift-intervals.md`.
+- The change is additive: existing fields keep their values, and the forest plot's caption
+  is unchanged at the default `alpha`.
+- **Known limitation** (unchanged, now more visible): JSON has no infinity, so infinite
+  interval bounds serialize as `null` and that JSON does not validate back into the model.
+  This already applied to one-sided `ci_diff`; it now also applies to an unbounded
+  `ci_relative`. The encoding is settled with the result schemas (roadmap A3).
+
 ### Fixed
 
 - **`VizEngine.get_interaction_forest_plot`** works again. It still expected a statsmodels

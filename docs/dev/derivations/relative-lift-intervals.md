@@ -1,8 +1,9 @@
 # Relative-lift confidence intervals (roadmap item C1.5)
 
-Status: **awaiting maintainer sign-off at tier 2** (roadmap rule 3). The Fieller interval (§3.1)
-and the MOVER interval (§3.3) meet the source rule; the log-ratio interval (§3.2) is deferred until
-it has a second open source. §7 records what has been checked and what is still open.
+Status: **implemented.** The Fieller interval (§3.1, tier 2) and the MOVER interval (§3.3, tier 1)
+were signed off by the maintainer on 2026-12-12 and are implemented as described in §5 and validated
+as in §6. The log-ratio interval (§3.2) is deferred until it has a second open source. §7 records
+what has been checked and what is still open.
 
 ## 1. Audit: how FOE reports relative lift today
 
@@ -175,28 +176,42 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 
 - New fields `ci_relative: Optional[Tuple[float, float]]` and `ci_relative_method: Optional[str]`
   on `FrequentistResult` and `BoschlooResult`, and the same keys in `run_lin_adjustment`'s output.
-- `confidence.py` gets `compute_relative_interval(...)` (Fieller; log-delta once §3.2 is in
-  scope) for reuse by the
-  continuous engine and the future facades.
+- `foe/stats/ratio.py` holds the numerics (`fieller_interval`, `mover_log_ratio_interval`);
+  `foe.frequentist` exports `compute_relative_interval` (Fieller, with a covariance term) and
+  `compute_mover_relative_interval` for reuse by the continuous engine and the future facades.
+- `run_synthesis` uses Fieller with the φ-scaled arm variances, and MOVER in its existing 0%/100%
+  fallback. `BoschlooEngine` uses MOVER. `run_lin_adjustment` uses Fieller with the HC3
+  covariance of the adjusted arm means.
+- A missing or unbounded relative interval is not reported in `warning`, which keeps its
+  meaning (a fallback method was used); the None or (-inf, inf) value is the signal, and
+  roadmap item A1 adds risk flags for both cases. The change is purely additive.
+- JSON: infinite bounds serialize as null and do not round-trip, as for one-sided `ci_diff`
+  before this change. The encoding is decided with roadmap item A3.
 - `VizEngine.get_frequentist_forest_plot` documents that `conf_intervals` must be on the same scale
-  as `uplifts`, and the README example uses `ci_relative`. The caption stops hard-coding "95%".
+  as `uplifts` (pass `ci_relative`), accepts None for a missing interval, and takes `alpha` for the
+  caption instead of hard-coding "95%".
 - Additive only: no existing field changes meaning, so this is a minor release.
 
 ## 6. Validation plan
 
 - **R oracle, Fieller (binomial and means):** invert the Wald test of $H_0\!: \mu_1 - R\mu_0 = 0$
   numerically in R (`uniroot` over $R$). This is a test inversion, independent of FOE's closed-form
-  quadratic. Ratio of means also against `mratios::ttestratio` (large-df limit, so the t and normal
-  quantiles agree).
+  quadratic. Done in `r_validation/08_relative_lift_intervals.ipynb`, including Lin's adjustment
+  with the fit and HC3 covariance computed in R.
 - **R oracle, log-delta** (when §3.2 is in scope): `DescTools::BinomRatioCI(method = "katz.log")`.
-- **R oracle, MOVER:** `DescTools::BinomRatioCI` with the Wilson-based method, if available there,
-  else `ratesci`. To be confirmed when writing the notebook.
-- **Hand-computed cases:** two worked examples in the tests, including one with $A \le 0$.
+- **R oracle, MOVER:** Wilson limits from R's score test (`prop.test(correct = FALSE)`) combined
+  on the log scale, plus the worked example published with the method (Zou & Donner 2008, §3.1:
+  6/22 vs 112/841, ratio 0.97 to 3.71), which FOE reproduces. Done in notebook 08.
+- **Result:** 55 checks, all within $3 \times 10^{-14}$ of R.
+- **Hand-computed cases:** a quadratic worked by hand, the closed form $(R - 1 + g)/(1 - g) \pm
+  \ldots$ as a separate algebraic route, the published MOVER example, and an unbounded case
+  ($A \le 0$), in `tests/test_relative_intervals.py`.
 - **Property tests:** the relative interval excludes 0 exactly when `is_significant` (Fieller,
   independent arms); swapping the arms maps $[L, U]$ to $[1/(1+U) - 1,\ 1/(1+L) - 1]$.
-- **Calibration:** the coverage grid of §1, extended to one-sided bounds, $\varphi \ne 1$, low
-  counts (about 10 conversions per arm) and log-normal revenue (§7).
-  Tolerance: Monte Carlo error at 200,000 replications (about ±0.1 percentage point).
+- **Calibration:** `tests/test_calibration_relative_lift.py`, fixed seed, 20,000 replications per
+  binomial cell (4,000 for log-normal revenue), tolerance four Monte Carlo standard errors.
+  Covers lifts of 0% to +100%, n from 1,000 to 50,000, low counts (about 10 conversions per arm,
+  where the gate is no undercoverage) and log-normal revenue. Joins the C1.3 suite when it exists.
 
 ## 7. Checked against the literature
 

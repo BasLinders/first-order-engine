@@ -1,7 +1,11 @@
 from foe.stats.distributions import norm
 from foe.stats.proportions import newcombe_diff_interval
-from typing import Tuple, Dict, Any
+from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
+from typing import Tuple, Dict, Any, Optional
 from foe.core.models import AlternativeHypothesis
+
+RELATIVE_CI_FIELLER = "fieller"
+RELATIVE_CI_MOVER = "mover_wilson_log"
 
 
 def compute_interval_difference(
@@ -82,6 +86,95 @@ def compute_newcombe_interval(
     if alternative == AlternativeHypothesis.LESS:
         return (float("-inf"), high)
     return (low, high)
+
+
+def _one_sided(
+    low: float, high: float, alternative: AlternativeHypothesis
+) -> Tuple[float, float]:
+    if alternative == AlternativeHypothesis.GREATER:
+        return (low, float("inf"))
+    if alternative == AlternativeHypothesis.LESS:
+        return (float("-inf"), high)
+    return (low, high)
+
+
+def compute_relative_interval(
+    mean_chal: float,
+    mean_ctrl: float,
+    var_chal: float,
+    var_ctrl: float,
+    cov: float = 0.0,
+    alpha: float = 0.05,
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+) -> Optional[Tuple[float, float]]:
+    r"""
+    Fieller confidence interval for the relative lift
+    \(\mu_{\text{chal}} / \mu_{\text{ctrl}} - 1\) (Fieller 1954; derivation in
+    docs/dev/derivations/relative-lift-intervals.md).
+
+    Args:
+        mean_chal:  Estimated challenger mean (a conversion rate, per-visitor
+                    mean, or covariate-adjusted mean).
+        mean_ctrl:  Estimated control mean, on the same scale.
+        var_chal:   Variance of mean_chal (already scaled by \(\varphi\) when a
+                    reduction_factor applies).
+        var_ctrl:   Variance of mean_ctrl, scaled the same way.
+        cov:        Covariance of the two estimates; 0 for independent arms,
+                    nonzero for regression-adjusted means.
+        alpha:      Significance level, the same (Šidák-adjusted) alpha the
+                    test uses.
+        alternative: GREATER returns (lower, inf), LESS (-inf, upper), each at
+                    level \(1 - \alpha\); TWO_SIDED a two-sided interval.
+
+    With independent arms the interval excludes 0 exactly when the unpooled
+    z-test on the difference rejects at the same alpha, so it never
+    contradicts `is_significant`.
+
+    Returns:
+        None when the relative lift is undefined (control mean 0) or the set
+        degenerates to a single point (challenger mean 0 with zero variance,
+        e.g. no conversions). (-inf, inf) when the control mean is not
+        significantly different from 0, where Fieller's set is unbounded.
+    """
+    if mean_ctrl == 0:
+        return None
+    if mean_chal == 0 and var_chal == 0:
+        return None
+    two_sided = alternative == AlternativeHypothesis.TWO_SIDED
+    z = float(norm.ppf(1 - alpha / 2)) if two_sided else float(norm.ppf(1 - alpha))
+    ratio = fieller_interval(mean_chal, mean_ctrl, var_chal, var_ctrl, cov, z)
+    if not ratio.bounded:
+        return (float("-inf"), float("inf"))
+    return _one_sided(ratio.low - 1.0, ratio.high - 1.0, alternative)
+
+
+def compute_mover_relative_interval(
+    ctrl_conv: int,
+    ctrl_n: int,
+    chal_conv: int,
+    chal_n: int,
+    alpha: float = 0.05,
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+) -> Optional[Tuple[float, float]]:
+    r"""
+    Relative-lift interval \(p_{\text{chal}} / p_{\text{ctrl}} - 1\) from counts:
+    MOVER on the log scale with each arm's Wilson limits (Zou & Donner 2008,
+    section 3.1). Suited to small samples, and the relative counterpart of
+    compute_newcombe_interval. Does not apply a reduction_factor
+    (\(\varphi\)).
+
+    One-sided alternatives return a single bound at level \(1 - \alpha\) with
+    the other side unbounded, matching compute_newcombe_interval.
+
+    Returns None when either arm has no conversions, where the construction
+    is undefined.
+    """
+    two_sided = alternative == AlternativeHypothesis.TWO_SIDED
+    level_alpha = alpha if two_sided else 2 * alpha
+    ratio = mover_log_ratio_interval(chal_conv, chal_n, ctrl_conv, ctrl_n, level_alpha)
+    if ratio is None:
+        return None
+    return _one_sided(ratio.low - 1.0, ratio.high - 1.0, alternative)
 
 
 def _generate_ni_conclusion(

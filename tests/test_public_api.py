@@ -55,7 +55,9 @@ PUBLIC_API = {
         "BoschlooEngine",
         "FrequentistEngine",
         "apply_sidak",
+        "compute_mover_relative_interval",
         "compute_non_inferiority",
+        "compute_relative_interval",
         "risk",
     ],
     "foe.frequentist.risk": [

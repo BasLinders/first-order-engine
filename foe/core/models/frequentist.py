@@ -35,6 +35,21 @@ class FrequentistResult(BaseModel):
             "(lower, inf) and LESS yields (-inf, upper)."
         ),
     )
+    ci_relative: Optional[Tuple[float, float]] = Field(
+        default=None,
+        description=(
+            "Confidence interval for the relative lift (uplift), at the same "
+            "alpha and direction as ci_diff. Fieller's interval, or MOVER with "
+            "Wilson limits when an arm is at 0% or 100%; see ci_relative_method. "
+            "None when uplift is None or the challenger has no conversions; "
+            "(-inf, inf) when the control rate is too imprecise to bound a "
+            "ratio. Use this, not ci_diff / control rate, which undercovers."
+        ),
+    )
+    ci_relative_method: Optional[str] = Field(
+        default=None,
+        description="'fieller' or 'mover_wilson_log'; None when ci_relative is None.",
+    )
     conclusion: str = Field(
         ..., description="Definitive, UI-agnostic summary of the result"
     )
@@ -83,6 +98,19 @@ class BoschlooResult(BaseModel):
             "can disagree with is_significant. One-sided tests produce an "
             "unbounded side, as in FrequentistResult."
         ),
+    )
+    ci_relative: Optional[Tuple[float, float]] = Field(
+        default=None,
+        description=(
+            "Interval for uplift: MOVER on the log scale with Wilson limits, "
+            "the relative counterpart of the Newcombe interval, at the same "
+            "alpha and direction. Like ci_diff, not an inversion of Boschloo's "
+            "test. None when either arm has no conversions."
+        ),
+    )
+    ci_relative_method: Optional[str] = Field(
+        default=None,
+        description="'mover_wilson_log'; None when ci_relative is None.",
     )
     test_method: str = "boschloo_exact"
     ci_method: str = "newcombe_hybrid_score"
