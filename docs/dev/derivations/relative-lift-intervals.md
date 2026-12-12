@@ -1,8 +1,8 @@
 # Relative-lift confidence intervals (roadmap item C1.5)
 
-Status: **awaiting maintainer review.** No implementation starts until the estimators, the
-variances and the citations below have been checked against the papers. §7 records what has been
-checked so far and what is still open.
+Status: **awaiting maintainer sign-off at tier 2** (roadmap rule 3). The Fieller interval (§3.1)
+and the MOVER interval (§3.3) meet the source rule; the log-ratio interval (§3.2) is deferred until
+it has a second open source. §7 records what has been checked and what is still open.
 
 ## 1. Audit: how FOE reports relative lift today
 
@@ -66,8 +66,9 @@ is needed.
 
 Source: Fieller, E. C. (1954). Some problems in interval estimation. *Journal of the Royal
 Statistical Society, Series B*, 16(2), 175–185. doi:10.1111/j.2517-6161.1954.tb00159.x.
-*Equation numbers to be filled in from the paper (§7).* The quadratic, its roots and the three cases
-below agree with Franz (2007), eqs. (3)–(5) (§7).
+Checked at tier 2: the original is paywalled, and the quadratic, its roots and the three cases
+below agree with two independent open sources, Franz (2007, eqs. 3–5) and Deng et al. (2018,
+eq. 2, apart from the centre term discussed in §7). Equation numbers in the original not verified.
 
 Let $\hat a = \hat\mu_1$, $\hat b = \hat\mu_0$, with variances $v_a$, $v_b$ and covariance
 $c_{ab}$ (zero for independent arms; nonzero for regression-adjusted means). The set of ratios
@@ -102,12 +103,15 @@ one-sided tests too. The log-ratio interval does not have this property: near th
 disagree with `is_significant`. In the simulation, Fieller matches the naive interval's coverage at
 lift 0, as this equivalence requires.
 
-### 3.2 Log-ratio delta interval (alternative)
+### 3.2 Log-ratio delta interval (alternative, deferred)
+
+**Deferred.** Only one open source confirms this interval so far (Zou & Donner 2008), and tier 2
+needs two. It is not part of the C1.5 implementation; it follows once a second open source is found.
 
 Source: Katz, D., Baptista, J., Azen, S. P. & Pike, M. C. (1978). Obtaining confidence intervals
 for the risk ratio in cohort studies. *Biometrics*, 34, 469–474. doi:10.2307/2530610. The
-log-ratio interval is usually cited as the paper's "Method C"; to be confirmed from the paper, along
-with the equation numbers and the issue number (§7). Zou & Donner (2008, §3.1) describe the same
+log-ratio interval is usually cited as the paper's "Method C"; not verified, and neither are the
+equation numbers or the issue number (§7). Zou & Donner (2008, §3.1) describe the same
 interval as the standard textbook procedure for a risk ratio.
 
 $$
@@ -117,7 +121,7 @@ $$
 
 For binomial arms, $v_j/\hat p_j^2 = (1 - \hat p_j)/(n_j \hat p_j)$. Always bounded and always
 above $-1$. Needs $\hat a, \hat b > 0$, so it cannot be used for means that can be zero or negative.
-Offered as `ci_relative_method="log_delta"`. In small samples its tails are unequal: in Zou &
+Would be offered as `ci_relative_method="log_delta"`. In small samples its tails are unequal: in Zou &
 Donner's exact evaluation (2008, Table I; n from 10 to 100 per arm) it covers 96.2% on average, with
 2.3% left and 1.5% right tail errors. At FOE's sample sizes (n ≥ 1,000) the simulation in §1 shows
 balanced tails.
@@ -171,7 +175,8 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 
 - New fields `ci_relative: Optional[Tuple[float, float]]` and `ci_relative_method: Optional[str]`
   on `FrequentistResult` and `BoschlooResult`, and the same keys in `run_lin_adjustment`'s output.
-- `confidence.py` gets `compute_relative_interval(...)` (Fieller and log-delta) for reuse by the
+- `confidence.py` gets `compute_relative_interval(...)` (Fieller; log-delta once §3.2 is in
+  scope) for reuse by the
   continuous engine and the future facades.
 - `VizEngine.get_frequentist_forest_plot` documents that `conf_intervals` must be on the same scale
   as `uplifts`, and the README example uses `ci_relative`. The caption stops hard-coding "95%".
@@ -183,7 +188,7 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
   numerically in R (`uniroot` over $R$). This is a test inversion, independent of FOE's closed-form
   quadratic. Ratio of means also against `mratios::ttestratio` (large-df limit, so the t and normal
   quantiles agree).
-- **R oracle, log-delta:** `DescTools::BinomRatioCI(method = "katz.log")`.
+- **R oracle, log-delta** (when §3.2 is in scope): `DescTools::BinomRatioCI(method = "katz.log")`.
 - **R oracle, MOVER:** `DescTools::BinomRatioCI` with the Wilson-based method, if available there,
   else `ratesci`. To be confirmed when writing the notebook.
 - **Hand-computed cases:** two worked examples in the tests, including one with $A \le 0$.
@@ -233,15 +238,21 @@ no sign of undercoverage from skewness at that sample size. The normal case at n
 points under nominal for every method, as expected from using the normal quantile with 30 units per
 arm. The low-count Bernoulli row and the log-normal row join the calibration grid (§6).
 
-### Open: maintainer to do
+### Source tier per estimator
 
-The two original papers are behind a paywall and need to be bought. Until then, the note cannot be
-signed off against its primary sources.
+| Estimator | Tier | Sources checked |
+|---|---|---|
+| Fieller (§3.1) | 2 | Franz (2007); Deng et al. (2018). Original paywalled. |
+| MOVER with Wilson limits (§3.3) | 1 | Zou & Donner (2008), full text. |
+| Log-ratio delta (§3.2) | Not met | Zou & Donner (2008) only. Deferred. |
 
-- [ ] **Buy Fieller (1954)** (doi:10.1111/j.2517-6161.1954.tb00159.x; JSTOR 2984043). Check §3.1
-      against it and fill in the equation numbers.
-- [ ] **Buy Katz et al. (1978)** (doi:10.2307/2530610). Confirm that "Method C" is the log-ratio
-      interval of §3.2, and record its equation numbers and the issue number.
+### Open
+
+- [ ] Maintainer: sign off §3.1 and §3.3 at the tiers above, so implementation can start.
+- [ ] Find a second open source for the log-ratio interval (§3.2) before it is implemented.
+- [ ] Optional: if free online reading (a registered publisher or archive account, or a
+      public-library subscription) gives access to Fieller (1954) or Katz et al. (1978), check
+      §3.1 or §3.2 against it and move that part to tier 1.
 - [ ] Check Deng et al. (2018), eq. 2, against the published version, to settle whether its
       centre omits $+g$ or the HTML rendering does.
 - [ ] Choose a primary source for a ratio interval that admits a zero numerator (§3.3, option 1)
