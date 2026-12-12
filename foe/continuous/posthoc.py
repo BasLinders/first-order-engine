@@ -17,8 +17,7 @@ def welch_anova(groups: list) -> tuple[float, float, float, float]:
     """
     Welch's heteroscedastic one-way ANOVA (Welch, 1951).
 
-    Returns (F, df1, df2, p_value). Matches R's
-    ``oneway.test(var.equal = FALSE)``.
+    Returns (F, df1, df2, p_value).
     """
     arrs = [np.asarray(g, dtype=float) for g in groups]
     k = len(arrs)
@@ -65,8 +64,8 @@ def tukey_hsd(
     labels: list, groups: list, alpha: float = 0.05
 ) -> list[PairwiseComparisonResult]:
     """
-    Tukey's HSD (Tukey-Kramer for unequal n) on all pairs, using the
-    pooled within-group variance. Matches R's ``TukeyHSD(aov(...))``.
+    Tukey's HSD (Tukey-Kramer for unequal n; Kramer 1956, Biometrics 12,
+    307-310) on all pairs, using the pooled within-group variance.
     """
     arrs = [np.asarray(g, dtype=float) for g in groups]
     k = len(arrs)
@@ -140,8 +139,7 @@ def dunn_test(
     r"""
     Dunn's (1964) all-pairs test on mean ranks, with the tie correction,
     Bonferroni-adjusted over \(k(k-1)/2\) comparisons. The post-hoc for
-    Kruskal-Wallis; two-sided p-values, matching
-    ``dunn.test(method = "bonferroni", altp = TRUE)`` in R.
+    Kruskal-Wallis; two-sided p-values.
     """
     arrs = [np.asarray(g, dtype=float) for g in groups]
     pooled = np.concatenate(arrs)

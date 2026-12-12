@@ -52,7 +52,7 @@ class BehavioralEngine:
         Point of interest (fixed in the native rewrite, dependency-reduction
         step 2): on the residual path, the returned list always has one entry
         per row of ``df``, and rows with a missing KPI or variant label are
-        never flagged. The earlier statsmodels version dropped those rows
+        never flagged. The earlier formula-based version dropped those rows
         before fitting, so with any NaN present it raised a length-mismatch
         ValueError instead of returning a mask. Keep the output row-aligned
         if this is changed.

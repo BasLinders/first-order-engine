@@ -2,8 +2,8 @@
 Goodness-of-fit tests.
 
 ks_one_sample  One-sample Kolmogorov-Smirnov test against a continuous CDF,
-               with the asymptotic Kolmogorov p-value (scipy.stats.kstest's
-               method="asymp").
+               with the p-value from the asymptotic Kolmogorov
+               distribution of sqrt(n) D.
 """
 
 import math

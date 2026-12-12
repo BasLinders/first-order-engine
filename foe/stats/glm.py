@@ -1,26 +1,27 @@
 """
-Binomial GLM with logit link, fitted by iteratively reweighted least squares.
+Binomial GLM with logit link, fitted by iteratively reweighted least squares
+(IRLS; McCullagh & Nelder 1989, *Generalized Linear Models*, 2nd ed.).
 
-The fit follows R's glm.fit(family = binomial): the same starting values
-(mu = (y n + 0.5) / (n + 1)), the same clamping of the logit link at the
-extremes, and the same convergence test on the relative change in deviance,
-|dev - dev_old| / (|dev| + 0.1) < 1e-8 and at most 25 iterations, R's
-defaults. The covariance is evaluated at the final coefficients (R uses the
-weights of the last iteration), from the QR decomposition of the weighted
-design, so standard errors are those of the MLE to ~1e-11 instead of ~1e-7.
+Conventions: starting values mu = (y n + 0.5) / (n + 1); the logit link is
+clamped at the extremes (see _THRESH); convergence when the relative change in
+deviance |dev - dev_old| / (|dev| + 0.1) < 1e-8, with at most 25 iterations.
+The covariance is evaluated at the final coefficients, from the QR
+decomposition of the weighted design, so standard errors are those of the MLE
+to ~1e-11 (the weights of the last iteration would give ~1e-7).
+r_validation/07_interaction_glm.ipynb checks the fit against an independent
+implementation.
 
 Aliased columns (linearly dependent on earlier columns, e.g. an interaction
 whose variant combination has no data) are detected up front, in column
-order, like R's pivoted QR. They are left out of the fit and reported with
-nan coefficient and standard error, as R reports NA.
+order, as a pivoted QR decomposition would. They are left out of the fit and
+reported with nan coefficient and standard error.
 
 Without an MLE (perfect separation, e.g. a cell with a 0% or 100% rate in a
 saturated model), IRLS drifts towards infinite coefficients. The deviance
 still settles, so the fit stops at the convergence test or at max_iter and
-returns finite but meaningless estimates with huge standard errors, as R
-does. `boundary` then reports fitted probabilities numerically 0 or 1 (R's
-"fitted probabilities numerically 0 or 1 occurred"). Callers that know their
-model's structure should also check for separation directly.
+returns finite but meaningless estimates with huge standard errors.
+`boundary` then reports fitted probabilities numerically 0 or 1. Callers that
+know their model's structure should also check for separation directly.
 """
 
 from dataclasses import dataclass
@@ -29,12 +30,12 @@ import numpy as np
 from scipy.special import xlogy
 
 _EPS = np.finfo(float).eps
-# R's binomial()$linkinv and $mu.eta (family.c) clamp the logit link beyond
-# |eta| > 30: exp(eta) becomes eps or 1/eps, and dmu/deta becomes eps.
+# The logit link is clamped beyond |eta| > 30: exp(eta) becomes eps or 1/eps,
+# and dmu/deta becomes eps, so the IRLS weights stay finite.
 _THRESH = 30.0
-# R's glm.fit: fitted probabilities within 10 eps of 0 or 1 are on the boundary.
+# Fitted probabilities within 10 eps of 0 or 1 count as on the boundary.
 _BOUNDARY = 10 * _EPS
-# Relative residual norm below which a column counts as aliased (R's qr tol).
+# Relative residual norm below which a column counts as aliased.
 _ALIAS_TOL = 1e-7
 
 

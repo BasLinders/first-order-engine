@@ -1,15 +1,15 @@
 """
 Full-factorial treatment-coded design matrix for InteractionEngine.
 
-Reproduces the columns patsy builds for `~ C(t1) * C(t2) * ...`, which is
-the engine's output contract:
+Builds the columns of the treatment-coded formula `~ C(t1) * C(t2) * ...`,
+which are the engine's output contract:
 - Reference level of each test: its alphabetically first variant.
 - Terms ordered by degree (intercept, main effects, two-way, ...). Within a
   degree, in the order the formula expands: by the bitmask of the tests in
   the term, the first test being the lowest bit (t1:t2, t1:t3, t2:t3, t1:t4).
 - Within a term, one column per combination of non-reference variants, the
   first test's variant varying fastest.
-- Column names in patsy format: C(t1)[T.B]:C(t2)[T.B].
+- Column names in formula notation: C(t1)[T.B]:C(t2)[T.B].
 
 Each column also carries its structure (tests and variants), so labels and
 the interaction flag never have to be parsed back out of the names.

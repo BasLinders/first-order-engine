@@ -15,8 +15,8 @@ actually ask -- do the group *means* differ? -- with a Gamma GLM:
 
 With a group factor as the only predictor, the GLM's fitted mean of each group
 is its sample mean whatever phi is, so everything is closed-form. phi is the
-Pearson estimate sum(((x - mu_g) / mu_g)^2) / (N - G), as in R's
-``glm(family = Gamma(link = "log"))`` and statsmodels' GLM. Unlike the MLE
+Pearson estimate sum(((x - mu_g) / mu_g)^2) / (N - G) (McCullagh & Nelder
+1989, *Generalized Linear Models*, 2nd ed.). Unlike the MLE
 shape, it stays consistent for the variance when the Gamma shape is wrong
 (quasi-likelihood), which is exactly the case where the groups' shapes differ.
 
@@ -28,7 +28,7 @@ test is the Wald test that all log-means are equal:
     W = sum_g w_g (b_g - b_bar)^2,  w_g = 1 / Var(b_g),  b_bar = sum w b / sum w,
 
 referred to chi^2 with G - 1 degrees of freedom. For two groups W = z^2 with z
-the Wald z of the GLM's group coefficient (statsmodels' summary).
+the Wald z of the GLM's group coefficient.
 """
 
 from dataclasses import dataclass

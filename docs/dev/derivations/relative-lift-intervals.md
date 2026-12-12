@@ -195,12 +195,13 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 ## 6. Validation plan
 
 - **R oracle, Fieller (binomial and means):** invert the Wald test of $H_0\!: \mu_1 - R\mu_0 = 0$
-  numerically in R (`uniroot` over $R$). This is a test inversion, independent of FOE's closed-form
+  numerically in R (root-finding over $R$). This is a test inversion, independent of FOE's closed-form
   quadratic. Done in `r_validation/08_relative_lift_intervals.ipynb`, including Lin's adjustment
   with the fit and HC3 covariance computed in R.
-- **R oracle, log-delta** (when §3.2 is in scope): `DescTools::BinomRatioCI(method = "katz.log")`.
-- **R oracle, MOVER:** Wilson limits from R's score test (`prop.test(correct = FALSE)`) combined
-  on the log scale, plus the worked example published with the method (Zou & Donner 2008, §3.1:
+- **R oracle, log-delta** (when §3.2 is in scope): an independent implementation of the
+  log-scale interval; the planned oracle is listed in `r_validation/README.md`.
+- **R oracle, MOVER:** Wilson limits from a score test without continuity correction,
+  computed in R and combined on the log scale, plus the worked example published with the method (Zou & Donner 2008, §3.1:
   6/22 vs 112/841, ratio 0.97 to 3.71), which FOE reproduces. Done in notebook 08.
 - **Result:** 55 checks, all within $3 \times 10^{-14}$ of R.
 - **Hand-computed cases:** a quadratic worked by hand, the closed form $(R - 1 + g)/(1 - g) \pm

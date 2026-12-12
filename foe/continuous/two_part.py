@@ -14,8 +14,8 @@ on each factor:
 
     conversion       Pearson's chi-squared test of equal conversion rates
                      (G x 2 table, G - 1 df; for 2 variants it equals the
-                     pooled two-proportion z-test squared). Same as R's
-                     ``chisq.test(table, correct = FALSE)``.
+                     pooled two-proportion z-test squared). No continuity
+                     correction.
     spend per buyer  the route's own test of means on the positive values
                      only: Welch's ANOVA on the heuristic route, the Gamma
                      GLM Wald test of means on the Gamma route.

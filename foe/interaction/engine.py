@@ -123,9 +123,9 @@ class InteractionEngine:
         Each test's reference level is its alphabetically first variant.
 
         Returns:
-            results (list[dict]): One entry per model term, in patsy's column
-                order, with JSON-serializable fields: term, raw_term (patsy
-                format, e.g. C(t1)[T.B]:C(t2)[T.B]), is_interaction,
+            results (list[dict]): One entry per model term, in the design's
+                column order, with JSON-serializable fields: term, raw_term
+                (formula notation, e.g. C(t1)[T.B]:C(t2)[T.B]), is_interaction,
                 coefficient, std_err, z_score, p_value, is_significant,
                 conclusion. A term the data cannot estimate (its variant
                 combinations are missing) has nan coefficient, std_err,
@@ -246,10 +246,10 @@ class InteractionEngine:
 
         Returns:
             results (list[dict]): One entry per interaction term, in pair
-                order (test_cols order) and, within a pair, patsy's column
-                order. Each entry has the keys of run_interaction_analysis
+                order (test_cols order) and, within a pair, the design's
+                column order. Each entry has the keys of run_interaction_analysis
                 (term, raw_term, coefficient, std_err, z_score, p_value,
-                is_significant, conclusion; raw_term in patsy format, so
+                is_significant, conclusion; raw_term in formula notation, so
                 `":" in raw_term` holds), plus:
 
                 - q_value: Benjamini-Hochberg adjusted p-value.
@@ -348,7 +348,7 @@ class InteractionEngine:
         log_odds = np.log(conversions / non_conversions)
         cell_var = 1.0 / conversions + 1.0 / non_conversions
 
-        # Contrast per interaction term, in patsy's column order (the first
+        # Contrast per interaction term, in the design's column order (the first
         # test's variant varies fastest). Cells are indexed i * len(levels_b) + j.
         n_b = len(levels_b)
         terms = [(i, j) for j in range(1, n_b) for i in range(1, len(levels_a))]

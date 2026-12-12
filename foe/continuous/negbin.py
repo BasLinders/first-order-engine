@@ -105,8 +105,8 @@ def _run_negbin_lrt(work: pd.DataFrame, kpi: str, group_col: str) -> tuple[float
     which callers treat as unfittable (p = 1.0 with a warning).
 
     Point of interest (changed in the native rewrite, dependency-reduction
-    step 4, a deliberate methodology decision): with statsmodels,
-    identification was inferred from whether standard errors could be
+    step 4, a deliberate methodology decision): in the earlier
+    optimiser-based fit, identification was inferred from whether standard errors could be
     computed. An all-zero variant was meant to be unfittable, but whether
     it raised depended on the optimiser, so some such datasets reported
     p = 1 and others a p-value; and sparse, non-separated data sometimes

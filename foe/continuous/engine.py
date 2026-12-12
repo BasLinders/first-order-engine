@@ -264,8 +264,7 @@ class ContinuousMetricEngine:
     conversion. Count KPIs routed to Negative Binomial are left as they are.
 
     Welch's ANOVA and the Tukey / Games-Howell / Dunn post-hocs are
-    implemented natively on numpy + foe.stats distributions (no pingouin /
-    scikit-posthocs dependency).
+    implemented natively on numpy + foe.stats distributions.
 
     The row-level data is a ``pandas.DataFrame``; all settings arrive via a
     frozen ``ContinuousMetricConfig`` and the result is a frozen, JSON-

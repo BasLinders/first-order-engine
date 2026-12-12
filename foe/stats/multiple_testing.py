@@ -7,12 +7,12 @@ import numpy as np
 
 def benjamini_hochberg(p_values) -> np.ndarray:
     """
-    Benjamini-Hochberg adjusted p-values (q-values), matching R's
-    ``p.adjust(p, method = "BH")``.
+    Benjamini-Hochberg adjusted p-values (q-values; Benjamini & Hochberg
+    1995, JRSS B 57, 289-300).
 
     A hypothesis is rejected at false discovery rate ``alpha`` when its
     adjusted value is below ``alpha``. nan inputs stay nan and are not
-    counted among the tests, as in R.
+    counted among the tests.
     """
     p = np.asarray(p_values, dtype=float)
     out = np.full(p.shape, np.nan)

@@ -133,11 +133,11 @@ first-order-engine/
 │   ├── README.md                # Scope, tolerances, findings, setup and running instructions
 │   ├── install_r_packages.R     # Installs the R packages the notebooks use
 │   ├── validation_helpers.py    # Checks class: pass/fail table, raises on any mismatch
-│   ├── 01_frequentist_ztest.ipynb       # FrequentistEngine vs binomial glm, DescTools, msm
-│   ├── 02_boschloo_exact.ipynb          # BoschlooEngine vs exact2x2::boschloo
+│   ├── 01_frequentist_ztest.ipynb       # FrequentistEngine vs independent R implementations
+│   ├── 02_boschloo_exact.ipynb          # BoschlooEngine vs an independent exact test
 │   ├── 03_bayesian_beta_binomial.ipynb  # BayesianEngine vs exact numerical integration
-│   ├── 04_continuous_metrics.ipynb      # ContinuousMetricEngine vs MASS, car, fBasics
-│   ├── 05_pretest_planning.ipynb        # PretestEngine vs power.prop.test, TrialSize, pwr
+│   ├── 04_continuous_metrics.ipynb      # ContinuousMetricEngine vs independent R implementations
+│   ├── 05_pretest_planning.ipynb        # PretestEngine vs independent power formulas
 │   ├── 06_sequential_msprt.ipynb        # SequentialEngine vs integrated mixture LR
 │   └── 07_interaction_glm.ipynb         # InteractionEngine vs binomial glm
 │

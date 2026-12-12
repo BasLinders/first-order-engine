@@ -3,9 +3,8 @@ The one-way model y ~ group, computed from group sums.
 
 With one categorical factor, OLS fitted values are the group means and each
 row's leverage is 1 / n_g, so residuals, the ANOVA table and studentized
-residuals all have closed forms. Results match statsmodels'
-``ols("y ~ C(g)")`` (``resid``, ``anova_lm``, ``resid_studentized_internal``)
-and R's ``lm`` / ``anova`` / ``rstandard``.
+residuals all have closed forms. r_validation checks them against an
+independent implementation.
 
 Row-aligned functions take values and labels of equal length. Rows where the
 value or the label is missing are left out of the fit and get nan in the

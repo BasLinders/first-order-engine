@@ -7,9 +7,9 @@ nb2_oneway    Negative Binomial (NB2) with one mean per group and a shared
 
 Both reduce to one-dimensional root-finding solved to machine precision, so
 they reach the exact maximum where a general-purpose optimiser can stop short
-(statsmodels' NegativeBinomial, which FOE used before, left alpha ~1e-4
-relative off on typical data and returned optimiser noise of ~1e-5..1e-7 for
-alpha at the Poisson boundary).
+(the optimiser-based fit FOE used before left alpha ~1e-4 relative off on
+typical data and returned optimiser noise of ~1e-5..1e-7 for alpha at the
+Poisson boundary).
 """
 
 import math
@@ -191,8 +191,8 @@ def nb2_oneway(y, groups=None) -> NB2OneWayFit:
 
     The log-likelihood uses sum_{j<y} log(1 + alpha j) instead of the
     textbook log-gamma form, which cancels catastrophically near the
-    boundary (~1e-5 error at alpha = 1e-7, which is how statsmodels reports a
-    slightly higher log-likelihood at a non-optimal mean there).
+    boundary (~1e-5 error at alpha = 1e-7, enough for the log-gamma form to
+    report a slightly higher log-likelihood at a non-optimal mean there).
 
     y must be non-negative integers (counts) without missing values; groups
     (labels, one per y) defaults to a single group. Raises ValueError for

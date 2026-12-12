@@ -28,7 +28,7 @@ def detect_outliers_ols(
     Point of interest (fixed in the native rewrite, dependency-reduction
     step 2): the returned list always has one entry per row of ``df``,
     and rows with a missing KPI or group label are never flagged. The
-    earlier statsmodels version silently dropped those rows, so with any
+    earlier formula-based version silently dropped those rows, so with any
     NaN present the list came back shorter than ``df`` and no longer lined
     up with its rows. It also built a formula from the column names, which
     failed for names containing spaces or other non-identifier characters.
