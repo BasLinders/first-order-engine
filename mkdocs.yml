@@ -39,7 +39,9 @@ nav:
   - Design notes:
       - Dependency reduction: dev/dependency-reduction.md
       - Module split: dev/module-split.md
-      - Methods gap analysis: dev/methods-gap-analysis.md
+      - Roadmap: dev/roadmap.md
+      - Derivations:
+          - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
   - Changelog: changelog.md
 
 plugins:
