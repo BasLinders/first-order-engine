@@ -178,7 +178,8 @@ def test_synthesis_reports_fieller():
 def test_synthesis_challenger_zero_has_no_relative_interval():
     r = run_synthesis(ExperimentInput(visitors=[1000, 1000], conversions=[20, 0]))[0]
     assert r.ci_relative is None and r.ci_relative_method is None
-    assert "no conversions" in r.warning
+    # Additive change: `warning` keeps its meaning (fallback method used).
+    assert r.warning is None
 
 
 def test_synthesis_control_zero_leaves_relative_interval_undefined():
@@ -187,10 +188,17 @@ def test_synthesis_control_zero_leaves_relative_interval_undefined():
     assert r.warning is None
 
 
-def test_synthesis_unbounded_relative_interval_warns():
+def test_synthesis_unbounded_relative_interval():
     r = run_synthesis(ExperimentInput(visitors=[200, 200], conversions=[1, 4]))[0]
     assert r.ci_relative == (-math.inf, math.inf)
-    assert "unbounded" in r.warning
+    assert r.warning is None
+
+
+def test_degenerate_warning_text_is_unchanged():
+    r = run_synthesis(ExperimentInput(visitors=[50, 50], conversions=[50, 0]))[0]
+    assert r.ci_relative is None
+    assert r.warning.startswith("Both arms converted at 0% or 100%")
+    assert r.warning.endswith("better analysed with an exact test (Boschloo).")
 
 
 def test_synthesis_degenerate_arms_use_mover():
@@ -206,6 +214,26 @@ def test_result_json_round_trip():
     again = FrequentistResult.model_validate_json(r.model_dump_json())
     assert again.ci_relative == pytest.approx(r.ci_relative)
     assert json.loads(r.model_dump_json())["ci_relative_method"] == "fieller"
+
+
+@pytest.mark.parametrize(
+    "visitors,conversions,alternative,field",
+    [
+        ([200, 200], [1, 4], TWO, "ci_relative"),
+        ([10_000, 10_000], [300, 345], GREATER, "ci_diff"),
+    ],
+)
+def test_json_encodes_infinite_bounds_as_null(visitors, conversions, alternative, field):
+    # Known limitation, shared with ci_diff since before C1.5: JSON has no
+    # infinity, so infinite bounds are written as null and the JSON does not
+    # validate back into the model. The encoding is decided with roadmap
+    # item A3 (schemas); change this test when it is.
+    r = run_synthesis(
+        ExperimentInput(visitors=visitors, conversions=conversions, alternative=alternative)
+    )[0]
+    assert None in json.loads(r.model_dump_json())[field]
+    with pytest.raises(ValueError):
+        FrequentistResult.model_validate_json(r.model_dump_json())
 
 
 # --------------------------------------------------------------------- #
@@ -275,10 +303,18 @@ def test_lin_relative_interval_agrees_with_test(effect):
 # --------------------------------------------------------------------- #
 
 
+def test_forest_plot_default_caption_is_unchanged():
+    out = VizEngine.get_frequentist_forest_plot(["A"], [0.1], [(0.02, 0.2)])
+    assert out["chart_caption"] == (
+        "Effect sizes and 95% Confidence Intervals. "
+        "1 variant(s) show a statistically significant effect."
+    )
+
+
 def test_forest_plot_uses_alpha_and_handles_missing_interval():
     out = VizEngine.get_frequentist_forest_plot(
         ["A", "B"], [0.1, -0.2], [(0.02, 0.2), None], alpha=0.10
     )
-    assert "90% confidence intervals" in out["chart_caption"]
+    assert out["chart_caption"].startswith("Effect sizes and 90% Confidence Intervals.")
     assert out["chart_data"][0]["is_significant"] is True
     assert out["chart_data"][1]["error_minus"] is None

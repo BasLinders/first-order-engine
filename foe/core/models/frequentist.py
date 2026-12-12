@@ -59,9 +59,7 @@ class FrequentistResult(BaseModel):
         default=None,
         description=(
             "Set when the result relied on a fallback method, e.g. both arms at "
-            "0% or 100% conversion, where the unpooled standard error is zero, "
-            "or when ci_relative is missing or unbounded. Several messages are "
-            "joined with a space."
+            "0% or 100% conversion, where the unpooled standard error is zero."
         ),
     )
 

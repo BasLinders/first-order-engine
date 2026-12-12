@@ -154,7 +154,7 @@ class VizEngine:
         level = f"{(1 - alpha) * 100:g}%"
         return {
             "chart_data": forest_data,
-            "chart_caption": f"Relative lifts and {level} confidence intervals. {sig_count} variant(s) show a statistically significant effect."
+            "chart_caption": f"Effect sizes and {level} Confidence Intervals. {sig_count} variant(s) show a statistically significant effect."
         }
 
     # --- Bayesian Visualizations ---

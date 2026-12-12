@@ -13,7 +13,6 @@ from foe.frequentist.confidence import (
     compute_mover_relative_interval,
     compute_newcombe_interval,
     compute_relative_interval,
-    relative_interval_warning,
 )
 from foe.frequentist.inference import apply_sidak, run_ztest
 from foe.frequentist.conclusions import generate_conclusion_statement
@@ -53,7 +52,9 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
         undefined); the conclusion's direction comes from the absolute
         difference.
       * Challenger rate 0 (control > 0): ci_relative is None, since Fieller's
-        set collapses to a point at -100%, and `warning` says so.
+        set collapses to a point at -100%.
+      * Control rate too imprecise to bound a ratio: ci_relative is
+        (-inf, inf). Neither case sets `warning`.
       * Both arms at 0% or 100% (unpooled SE = 0): the test falls back to
         the pooled SE (the textbook SE under H0, still φ-scaled) and the
         interval to Newcombe's score interval (no φ), and `warning` is set.
@@ -82,7 +83,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
             + p_chal * (1 - p_chal) * phi / n_chal
         ) ** 0.5
 
-        warnings = []
+        warning = None
         if se_diff > 0:
             p_value = run_ztest(diff, se_diff, data.alternative)
             ci = compute_interval_difference(diff, se_diff, alpha, data.alternative)
@@ -108,15 +109,12 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative
             )
             rel_method = RELATIVE_CI_MOVER
-            warnings.append(
+            warning = (
                 "Both arms converted at 0% or 100%, so the unpooled standard "
                 "error is zero. The p-value uses the pooled standard error and "
                 "the interval is Newcombe's score interval. Counts this extreme "
                 "are better analysed with an exact test (Boschloo)."
             )
-        rel_warning = relative_interval_warning(ci_rel, p_ctrl)
-        if rel_warning:
-            warnings.append(rel_warning)
 
         is_sig = bool(p_value < alpha)
         conclusion = generate_conclusion_statement(
@@ -136,7 +134,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 ci_relative=ci_rel,
                 ci_relative_method=rel_method if ci_rel is not None else None,
                 conclusion=conclusion,
-                warning=" ".join(warnings) or None,
+                warning=warning,
             )
         )
 

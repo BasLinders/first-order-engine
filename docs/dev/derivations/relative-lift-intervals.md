@@ -182,8 +182,11 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 - `run_synthesis` uses Fieller with the φ-scaled arm variances, and MOVER in its existing 0%/100%
   fallback. `BoschlooEngine` uses MOVER. `run_lin_adjustment` uses Fieller with the HC3
   covariance of the adjusted arm means.
-- A missing or unbounded relative interval is reported in the result's `warning` until the
-  structured risk flags of roadmap item A1 exist.
+- A missing or unbounded relative interval is not reported in `warning`, which keeps its
+  meaning (a fallback method was used); the None or (-inf, inf) value is the signal, and
+  roadmap item A1 adds risk flags for both cases. The change is purely additive.
+- JSON: infinite bounds serialize as null and do not round-trip, as for one-sided `ci_diff`
+  before this change. The encoding is decided with roadmap item A3.
 - `VizEngine.get_frequentist_forest_plot` documents that `conf_intervals` must be on the same scale
   as `uplifts` (pass `ci_relative`), accepts None for a missing interval, and takes `alpha` for the
   caption instead of hard-coding "95%".

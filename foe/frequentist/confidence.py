@@ -177,31 +177,6 @@ def compute_mover_relative_interval(
     return _one_sided(ratio.low - 1.0, ratio.high - 1.0, alternative)
 
 
-def relative_interval_warning(
-    ci_relative: Optional[Tuple[float, float]], control_rate: float
-) -> Optional[str]:
-    """
-    Text for the result's `warning` when a relative interval could not be
-    given or is unbounded. None when the interval is usable or the relative
-    lift itself is undefined (control rate 0, already reported as uplift None).
-    """
-    if control_rate == 0:
-        return None
-    if ci_relative is None:
-        return (
-            "No interval for the relative lift: the challenger has no conversions, "
-            "so the relative lift's interval is undefined. Use the interval for "
-            "the absolute difference."
-        )
-    if ci_relative[0] == float("-inf") and ci_relative[1] == float("inf"):
-        return (
-            "The relative-lift interval is unbounded: the control rate is not "
-            "estimated precisely enough to bound a ratio. Use the interval for "
-            "the absolute difference."
-        )
-    return None
-
-
 def _generate_ni_conclusion(
     is_non_inferior: bool,
     margin: float,

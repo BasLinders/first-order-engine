@@ -99,6 +99,8 @@ commits and pushes; the PR title and body come with the change.
   `control_inferred`, `insufficient_variance`, `subgroup_interaction_detected`,
   `methods_disagree`, `prior_sensitive`.
 - The existing free-text `warning` / `warnings` map onto flags; the text stays for humans.
+- Diagnostic flags for a missing or unbounded relative-lift interval (`ci_relative` None or
+  (-inf, inf), from C1.5).
 - FOE's own strengths become flags too: a high false-positive risk at the observed p; the negative
   binomial dispersion gate.
 
@@ -116,6 +118,9 @@ commits and pushes; the PR title and body come with the change.
 - A JSON schema for every input, output, state and plan model, exported from one place (e.g.
   `foe.schemas.all_schemas()`).
 - `schema_version: "1"` on every top-level result.
+- An explicit JSON encoding for infinite and missing values: today infinite interval bounds
+  serialize as `null` and do not validate back into the model (one-sided `ci_diff`, unbounded
+  `ci_relative`).
 - `docs/stability.md`: field names and flag codes change only in a major version.
 
 ### A4. One `analyze()` facade for experiments ☐
@@ -246,7 +251,7 @@ Done in full as C4.1.
 | C1.2 | **Pre-registered analysis plan object**: metrics and roles, estimand, method, alpha, MDE, correction, looks, planned n, covariates. Hashed; each analysis checks itself against the plan and flags `metric_added_post_hoc`, `alpha_changed`, `stopped_before_plan`, `covariates_changed`. | ☐ |
 | C1.3 | **Calibration as a CI gate**: Monte Carlo false-positive rate and coverage for every estimator on a fixed grid (base rates, n, splits, tail heaviness). The build fails outside tolerance. Feeds A10. | ☐ |
 | C1.4 | **Property-based tests**: scale and shift invariance, invariance to relabelling arms, degenerate and extreme inputs (0%, 100%, n = 2, values around 1e12). | ☐ |
-| C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Missing or unbounded intervals go in `warning` until A1's risk flags exist. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
+| C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Additive: `warning` is unchanged; missing or unbounded intervals get flags with A1. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
 | C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
 
 ### C2. A/B/n inference completeness
@@ -511,6 +516,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `methods/relative-lift-intervals` | C1.5, A1, A3 | Kept the change additive: `warning` no longer mentions relative intervals, and the forest-plot caption keeps its old wording (only the % level follows `alpha`). Missing or unbounded intervals are added to A1 as flags; JSON encoding of infinite bounds is added to A3 (a test pins today's `null`). Katz log-ratio interval: still one open source. |
 | 2026-12-12 | `methods/relative-lift-intervals` | C1.5 | Implemented: `ci_relative` / `ci_relative_method` on frequentist and Boschloo results and Lin's adjustment (Fieller; MOVER with Wilson limits for Boschloo and degenerate counts). R check in notebook 08 (55 checks, base R), calibration test, forest plot takes relative intervals. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All, C1.5 | Two-tier source rule (rule 3): primary source when free, otherwise two independent open sources; nothing is bought. Reading list marks Paywalled instead of Buy; to-buy table removed. C1.5's Fieller interval meets tier 2; the log-ratio option is deferred until a second open source. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All | Reading list: primary sources per item, with access (open or buy), and a to-buy list per stage. |

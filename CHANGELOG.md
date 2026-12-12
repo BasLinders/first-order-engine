@@ -17,8 +17,8 @@ the sample size.
   - `BoschlooEngine` and `run_synthesis`'s 0%/100% fallback use MOVER on the log scale with
     Wilson limits (Zou & Donner 2008), the relative counterpart of Newcombe's interval.
   - None when the relative lift is undefined (control rate 0) or the challenger has no
-    conversions; (-inf, inf) when the control rate is too imprecise to bound a ratio. Both
-    cases are explained in `warning`.
+    conversions; (-inf, inf) when the control rate is too imprecise to bound a ratio.
+    `warning` is unchanged: it still reports only the fallback method.
 - **`compute_relative_interval`** and **`compute_mover_relative_interval`** in
   `foe.frequentist`.
 - **`VizEngine.get_frequentist_forest_plot`** takes `alpha` for its caption (it always said
@@ -26,6 +26,12 @@ the sample size.
   relative scale: pass `ci_relative`.
 - Validated against R (`r_validation/08_relative_lift_intervals.ipynb`, 55 checks) and gated
   by a coverage test. Derivation: `docs/dev/derivations/relative-lift-intervals.md`.
+- The change is additive: existing fields keep their values, and the forest plot's caption
+  is unchanged at the default `alpha`.
+- **Known limitation** (unchanged, now more visible): JSON has no infinity, so infinite
+  interval bounds serialize as `null` and that JSON does not validate back into the model.
+  This already applied to one-sided `ci_diff`; it now also applies to an unbounded
+  `ci_relative`. The encoding is settled with the result schemas (roadmap A3).
 
 ### Fixed
 
