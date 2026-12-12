@@ -1,0 +1,520 @@
+# Roadmap
+
+The plan of record for FOE's methods and result contract. **Every PR updates this document:** set
+the status of the items it touches and add a row to the [progress log](#progress-log).
+
+It replaces the methods gap analysis of November 2026. Every item from that analysis now sits in
+Parts A–C below, marked ✱.
+
+Status: ☐ open · ◐ in progress · ☑ done.
+
+## 1. Goal and context
+
+**Goal.** FOE aims to be the most trustworthy inference engine for A/B/n testing and causal
+inference, ML-based methods included. "Most trustworthy" means every number is calibrated, validated
+against an independent implementation, comes with diagnostics that gate the conclusion, and is
+honest about its uncertainty. FOE competes on integration and rigour, not on implementing every
+estimator in existence.
+
+**Context.** FOE is a pure Python library (Pydantic models, NumPy). The only I/O is the opt-in
+`foe.data` (BigQuery/GA4), which no stats engine imports. The downstream consumer pins FOE to a
+commit.
+
+Two kinds of gap motivate this plan:
+
+- **The result contract.** Results are Pydantic lists, pandas DataFrames or dicts, and the verdict
+  is prose (`conclusion: str`). An automated caller has nothing structured to act on (Part A).
+- **Missing methods**, for experiments (Part B) and for causal inference beyond the randomized
+  A/B test (Part C).
+
+**Plans this one respects.**
+
+- [Dependency reduction](dependency-reduction.md): no new core runtime dependencies; native NumPy
+  code.
+- [Module split](module-split.md): module layout; `tests/test_module_size.py` keeps passing.
+- `tests/test_dependency_boundary.py` keeps passing.
+- `r_validation/`: an independent check for everything new (rule 4).
+
+## 2. Ground rules
+
+These apply to every item.
+
+1. **Clean room.** No code, docstrings, docs, tests, fixtures or example data from any other
+   library. Implement from the primary papers. Other libraries serve only as feature lists and as
+   validation oracles.
+2. **Neutral references.** No other tools named in code, docstrings, docs or the changelog. Cite
+   the literature. Oracle packages are named only in `r_validation/`.
+3. **Derivation note first** in `docs/dev/derivations/`, reviewed by the maintainer against its
+   sources before implementation starts. Sources are checked at one of two tiers:
+   - **Tier 1: primary source.** The note is checked against the original paper. Required whenever
+     a free copy exists (arXiv, working paper, open journal, the author's page, or free reading
+     through a library or the publisher).
+   - **Tier 2: open secondary sources.** When the original is paywalled, the note is checked
+     against at least two independent open sources that state the formula (open textbooks, open
+     reviews, later papers that restate it). The original is still cited for attribution, marked
+     "checked via open sources; equation numbers not verified". If the sources disagree with each
+     other or with the oracle, the item waits for the original or is dropped.
+
+   AI-generated summaries can point to sources but never count as one. Tier 2 does not relax
+   rules 4 and 5: the oracle and calibration checks apply in full.
+4. **Independent oracle required**, plus hand-computed cases. Disagreements are investigated and
+   documented, never resolved by loosening a tolerance.
+5. **Calibration gate**: false-positive rate and coverage for every estimator (C1.3).
+6. **Small PRs**: one estimator or one contract item per PR.
+7. **No new core dependencies.** ML is pluggable; an optional `foe[ml]` extra is boundary-tested.
+   `hypothesis` is allowed for tests.
+8. **Stateless**: state across looks is a caller-held object, passed in and returned.
+9. **Two output forms**: JSON for cloud callers and NumPy arrays for Python callers, from one model.
+10. **Result contract** (Part A) on every result.
+
+**Workflow.** One branch per PR, named for the work (e.g. `contract/risk-flags`). The maintainer
+commits and pushes; the PR title and body come with the change.
+
+## 3. Architecture
+
+- **New subpackage `foe/causal/`** with `design/` (diagnostics), `estimators/`, `hte/` and
+  `sensitivity/`. Experimental extensions stay in their existing engines.
+- **Stateless, two output forms.** See rules 8 and 9.
+- **Pluggable ML.**
+  - Nuisance models (double ML, AIPW, meta-learners, CUPAC) accept any object with `fit(X, y)` and
+    `predict(X)` / `predict_proba(X)`.
+  - Native NumPy defaults: ridge, logistic, and a simple gradient-boosting option.
+  - Native causal forests live in the core.
+  - `foe[ml]` optionally wraps third-party learners. The dependency-boundary test ensures the core
+    never imports it.
+- **Cross-fitting by default** for every ML-based estimator: K seeded folds, echoed in
+  `analysis_settings`. Disabling it is explicit and adds `no_cross_fitting`.
+- **Estimand first.** The caller states the estimand (ATE, ATT, LATE, CATE, …). FOE raises or flags
+  when the design cannot identify it.
+
+## 4. Part A — Result contract
+
+### A1. Structured risk flags ☐
+
+- A `RiskFlag` str-enum and a `risk_flags: list[RiskFlag]` field, always present on every result.
+- **Gating flags:** `srm_detected`, `stratum_srm_detected`, `duplicate_units`, `cross_arm_units`,
+  `covariate_imbalance`, `covariate_leakage_suspected`, `blank_outcome_imbalance`,
+  `state_mismatch`, plus the gating flags from Part C.
+- **Diagnostic flags:** `sparse_conversions`, `heavy_tailed_revenue`, `fixed_horizon_peeking`,
+  `control_inferred`, `insufficient_variance`, `subgroup_interaction_detected`,
+  `methods_disagree`, `prior_sensitive`.
+- The existing free-text `warning` / `warnings` map onto flags; the text stays for humans.
+- FOE's own strengths become flags too: a high false-positive risk at the observed p; the negative
+  binomial dispersion gate.
+
+### A2. Machine-readable recommendation, opt-in ☐
+
+- `recommendation: None | Recommendation`, default `None`.
+- `action` ∈ {`ship_<variant>`, `continue_collecting_data`, `do_not_ship`, `stop_and_rollback`,
+  `investigate_data_quality`}.
+- `rationale`, and `evidence` with a `kind` (`p_value`, `always_valid_p_value`,
+  `repeated_p_value`, `probability_beats_control`, `relative_ci_low`, `rule`) and a `value`.
+- Any gating flag forces `investigate_data_quality`, or the matching causal gate.
+
+### A3. Schemas and versioning ☐
+
+- A JSON schema for every input, output, state and plan model, exported from one place (e.g.
+  `foe.schemas.all_schemas()`).
+- `schema_version: "1"` on every top-level result.
+- `docs/stability.md`: field names and flag codes change only in a major version.
+
+### A4. One `analyze()` facade for experiments ☐
+
+- Runs SRM, then the chosen method (fixed / sequential / group-sequential / Bayesian), then
+  guardrails and secondary metrics.
+- Returns one `AnalysisResult`: `srm`, `comparisons`, `bayesian_arms`, `guardrails`,
+  `risk_flags`, `recommendation`, `analysis_settings`, available as JSON and as NumPy arrays.
+- The sequential and group-sequential DataFrame outputs become models.
+- Phase C adds a parallel `estimate()` facade for observational designs, on the same contract.
+
+### A5. Settings echo ☐
+
+- `analysis_settings` returns alpha, correction, priors, τ, seed, folds, ROPE, margin, estimand and
+  plan hash.
+- A deterministic `input_hash` (sha256 of the canonical payload, labels excluded) and an optional
+  `look_id`.
+- `look_id` with the fixed method adds `fixed_horizon_peeking`.
+
+### A6. State across looks (sequential, group-sequential, Bayesian) ☐
+
+- A serializable state object that the caller holds, passes in and receives back updated. FOE
+  writes no files.
+- Checks: cumulative counts never decrease; settings never change.
+- τ stays pinned; a crossed threshold stays crossed (running maximum of the e-value); always-valid
+  and repeated intervals are intersected across looks.
+- Flags `stale_sequential_tau` and `bayesian_repeated_looks`.
+- A mismatch raises unless `force=True`, which adds `state_mismatch`.
+
+### A7. Dry run and A/A checks ☐
+
+- `validate_only=True`: check inputs and SRM, run no inference.
+- `aa_check()` on pre-period data: SRM, covariate balance, null preservation.
+- Optional resampling over N random reassignments to estimate the empirical false-positive rate
+  (Wilson CI, exact binomial test).
+
+### A8. Unit-level integrity on row-level input ☐
+
+- A unit-id column raises `duplicate_units`, `cross_arm_units` and `blank_unit_ids`.
+- A 2×K chi-square on blank-outcome rates across arms raises `blank_outcome_imbalance`.
+
+### A9. Agent skill ☐
+
+`skills/foe/SKILL.md` plus `references/*.md`, loaded on demand: the workflow (data-quality gates
+first), choosing a method and estimand, reading flags and evidence kinds, sharp edges. Written last
+and updated after each phase.
+
+### A10. Validation page ☐
+
+`docs/validation.md`, generated from the calibration suite (C1.3): false-positive rate and coverage
+per method, including a fixed-horizon test checked at every look.
+
+## 5. Part B — Statistical methods
+
+### B1 ✱. Ratio metrics with the delta method ☐
+
+- AOV, revenue per session, CTR; from row-level data or the five sufficient sums.
+- The same SE doubles as the cluster-robust SE.
+- Today `AnalysisUnit.PER_TRANSACTION` treats orders as independent, so its SEs are too small.
+
+### B2 ✱. Sequential and group-sequential tests for continuous and ratio metrics ☐
+
+- Today the sequential test (`foe/sequential/engine.py`) and the group-sequential design use only a
+  pooled binomial variance.
+- A normal-mixture sequential test on the mean difference (Welch variance), with optional
+  regression adjustment.
+- A Bayesian model for continuous metrics with a Normal-Inverse-Gamma prior.
+
+### B3 ✱. Metric roles and corrections ☐
+
+- Primary, secondary and guardrail metrics, with Holm, BH or e-BH across metrics.
+  `foe/stats/multiple_testing.py` already has BH; only the interaction screen uses it.
+- Guardrails as threshold or non-inferiority tests (reusing `foe/frequentist/confidence.py`).
+- Guardrail outcome `regressed` / `non_inferior` / `inconclusive`, plus `guardrail_inconclusive`.
+- Gatekeeping continues in C2.2.
+
+### B4. Region of practical equivalence ☐
+
+- Minimum meaningful lift, absolute or relative.
+- `rope_status` (`above_rope` / `inside` / `inconclusive`), used by the recommendation.
+- Not a fix for the winner's curse (C7.2).
+
+### B5 ✱. CUPED with several covariates, and CUPAC ☐
+
+- Several covariates plus an external prediction column; K-fold cross-fitting; a missing-value
+  indicator.
+- Gating flags: `covariate_imbalance` (a covariate differs across arms at p < 0.001);
+  `covariate_leakage_suspected` (a covariate equals the outcome, or R² ≥ 0.99).
+- Extends `foe/frequentist/adjustment.py`. Lands as C3.1.
+
+### B6 ✱. Stratified analysis ☐
+
+- Stratum-weighted overall effect.
+- SRM inside each stratum at p < 0.001/S (`stratum_srm_detected`).
+- Cochran's Q plus pairwise contrasts with a correction.
+- Builds on `SRMEngine.diagnose_segments`. Continues in C5.3.
+
+### B7 ✱. Novelty effects ☐
+
+- Cohorts by first-exposure week, each measured over an equal post-exposure window, keeping only
+  units whose window has closed; then B6 with the cohort as the stratum.
+- Never by differencing cumulative looks.
+- Documented limits: low power; later cohorts may be different users.
+- Optional cohort SQL builder in `foe/data/sql/experiments/`.
+
+### B8 ✱. Quantile treatment effects ☐
+
+Median, p95: one value per randomized unit, bootstrap CI, usable as a guardrail.
+
+### B9 ✱. Difference-in-differences ☐
+
+Done in full as C4.1.
+
+### B10. Planning ☐
+
+- Cluster design effect: ICC, cluster size, coefficient of variation of cluster sizes.
+- Sample size for group-sequential and Bayesian designs.
+- Duration rounded up to whole weeks.
+- Simulation-based power continues in C2.11.
+
+## 6. Part C — Inference beyond the basic A/B test
+
+### C1. Trust infrastructure (first; it applies to everything after)
+
+| ID | Item | Status |
+|---|---|---|
+| C1.1 | **One primary analysis**, named before data is seen. The other engines are reported as sensitivity checks, and `methods_disagree` is flagged when their conclusions differ. | ☐ |
+| C1.2 | **Pre-registered analysis plan object**: metrics and roles, estimand, method, alpha, MDE, correction, looks, planned n, covariates. Hashed; each analysis checks itself against the plan and flags `metric_added_post_hoc`, `alpha_changed`, `stopped_before_plan`, `covariates_changed`. | ☐ |
+| C1.3 | **Calibration as a CI gate**: Monte Carlo false-positive rate and coverage for every estimator on a fixed grid (base rates, n, splits, tail heaviness). The build fails outside tolerance. Feeds A10. | ☐ |
+| C1.4 | **Property-based tests**: scale and shift invariance, invariance to relabelling arms, degenerate and extreme inputs (0%, 100%, n = 2, values around 1e12). | ☐ |
+| C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval wherever a relative lift is reported; the log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ◐ |
+| C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
+
+### C2. A/B/n inference completeness
+
+| ID | Item | Status |
+|---|---|---|
+| C2.1 | **Dunnett's test** for many-to-one comparisons, replacing Šidák as the default across arms (Šidák is conservative because the comparisons share a control). | ☐ |
+| C2.2 | **Hierarchical testing**: fixed-sequence and gatekeeping from primary to secondary to exploratory metrics. | ☐ |
+| C2.3 | **Equivalence (TOST)** next to non-inferiority. | ☐ |
+| C2.4 | **Non-compliance (CACE/LATE)**: assignment as the instrument, Wald/2SLS with robust SE, weak-instrument diagnostics; covers "assigned but never exposed". | ☐ |
+| C2.5 | **Triggered analysis and dilution**: the effect among triggered users and the site-wide effect with correct variance; `trigger_imbalance` (gating) when triggering rates differ across arms. | ☐ |
+| C2.6 | **Lee bounds** for differential attrition and outcomes defined only for some users (e.g. AOV among buyers). | ☐ |
+| C2.7 | **Randomization tests** as an exact fallback for any statistic. | ☐ |
+| C2.8 | **Exact anytime-valid 2×2 tests** (e-values) for low-traffic sequential testing. | ☐ |
+| C2.9 | **Time-to-event outcomes**: Kaplan-Meier, log-rank, RMST difference, Cox HR with robust SE. | ☐ |
+| C2.10 | **Ordinal outcomes**: proportional odds with an assumption check (NPS, ratings). | ☐ |
+| C2.11 | **Simulation-based power** for any estimator (sequential, NB, hurdle, CACE, DiD). | ☐ |
+| C2.12 ✱ | **Interference designs**: switchback with carryover handling; cluster randomization with CR2 SEs. | ☐ |
+
+### C3. Regression adjustment and ML variance reduction
+
+| ID | Item | Status |
+|---|---|---|
+| C3.1 ✱ | **Generalised regression adjustment**: many covariates, HC2/HC3, Lin's interacted form. Supersedes single-covariate CUPED (absorbs B5). | ☐ |
+| C3.2 ✱ | **Cross-fitted ML adjustment** with a pluggable learner and the B5 leakage check. | ☐ |
+| C3.3 | **AIPW / double ML for the ATE in experiments**, reporting the variance gain over the unadjusted estimate. | ☐ |
+
+### C4. Quasi-experimental designs ✱
+
+| ID | Item | Status |
+|---|---|---|
+| C4.1 | **Modern difference-in-differences.** Two-way fixed effects only for the canonical 2×2. Staggered adoption: Callaway & Sant'Anna group-time ATT; Sun & Abraham event study; Borusyak, Jaravel & Spiess imputation. Diagnostics: Goodman-Bacon decomposition, negative weights, pre-trend tests, Rambachan & Roth sensitivity. Flags `pre_trend_violation` (gating), `negative_weights`, `few_clusters`, `influential_unit` (leave-one-out). | ☐ |
+| C4.2 | **Synthetic control family**: classic, ridge-augmented, synthetic DiD. Placebo, permutation and conformal inference. Pre-period RMSPE and donor weights; `poor_pre_fit`. | ☐ |
+| C4.3 | **Forecast-based interrupted time series**: native Bayesian structural time series (local level, seasonal, regression on control series). The Prophet engine as a sensitivity check. Placebo periods and residual checks. | ☐ |
+| C4.4 | **Regression discontinuity**, sharp and fuzzy: local polynomial, MSE-optimal bandwidth, robust bias-corrected CIs; density/manipulation test; covariate continuity checks. | ☐ |
+| C4.5 | **General IV**: 2SLS/LIML, first-stage F, Anderson-Rubin CIs; `weak_instrument`. | ☐ |
+| C4.6 | **Selection on observables**: propensity scores with overlap diagnostics; AIPW; double ML (partially linear and interactive); entropy balancing / CBPS. Gating flags `overlap_violation` (extreme propensities), `covariate_imbalance_after_weighting` (SMD > 0.1). | ☐ |
+
+### C5. Heterogeneous treatment effects and policy ✱
+
+| ID | Item | Status |
+|---|---|---|
+| C5.1 | **CATE estimators**: S, T, X, R and DR meta-learners with pluggable learners; native causal forests (honest splitting, local centering, infinitesimal-jackknife variance). | ☐ |
+| C5.2 | **Is the heterogeneity real?** Best linear predictor test (Chernozhukov et al.), GATES/CLAN, RATE/TOC (Yadlowsky et al.), with cross-fitting and honest splits. `heterogeneity_not_detected` gates every segment-level recommendation. Built before C5.1. | ☐ |
+| C5.3 | **Hierarchical Bayesian segment effects** (partial pooling) replace raw per-segment p-values in reports. | ☐ |
+| C5.4 | **Policy learning**: policy trees on doubly robust scores, with an out-of-sample policy value and CI. | ☐ |
+| C5.5 | **Conformal intervals for individual effects** (Lei & Candès), labelled as prediction intervals, never as CATE CIs. | ☐ |
+
+### C6. Sensitivity to unmeasured confounding
+
+Required for every observational estimate. Lands with the first observational estimator.
+
+| ID | Item | Status |
+|---|---|---|
+| C6.1 | Omitted-variable-bias bounds (Cinelli & Hazlett): robustness value, benchmarked against observed covariates. | ☐ |
+| C6.2 | E-values (VanderWeele & Ding). | ☐ |
+| C6.3 | Rosenbaum bounds for matched designs. | ☐ |
+| C6.4 | Placebo and negative-control outcomes; failure raises `placebo_effect_detected` (gating). | ☐ |
+| C6.5 | `fragile_to_confounding` when a confounder weaker than the strongest observed covariate would overturn significance. | ☐ |
+
+### C7. Learning across experiments
+
+| ID | Item | Status |
+|---|---|---|
+| C7.1 | Random-effects meta-analysis (REML, Hartung-Knapp). | ☐ |
+| C7.2 ✱ | Empirical-Bayes priors fitted to experiment history, and winner's-curse correction of reported lifts; monetary projections use the shrunken lifts. | ☐ |
+| C7.3 | Program-level impact: cumulative effect of shipped changes, corrected for the winner's curse, compared with a long-running holdout where one exists. | ☐ |
+| C7.4 | Surrogate index for long-term effects (Athey, Chetty, Imbens & Kang); `surrogate_assumption_untested` without a validation set. | ☐ |
+| C7.5 | Prior sensitivity for every Bayesian result (narrow/medium/wide); `prior_sensitive` when the conclusion flips. | ☐ |
+
+### Not planned
+
+Multi-armed bandits (low priority in the original analysis): useful mainly for short campaigns, and
+outside the scope of inference.
+
+## 7. Keep
+
+FOE's strengths stay and are exposed through flags and the facades: Boschloo's exact test;
+false-positive risk and FNDR; Gamma hurdle, negative binomial and two-part models; Welch ANOVA,
+Tukey, Games-Howell and Dunn; the pairwise interaction screen across concurrent tests; Prophet
+forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
+
+## 8. Order
+
+| Stage | Items | Status |
+|---|---|---|
+| 1. Setup | This roadmap, then C1.5 | ◐ |
+| 2. Contract | A1 → A3 → A5 → A4 → A2 | ☐ |
+| 3. Trust | C1.3 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
+| 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
+| 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
+| 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
+| 7. A/B breadth | C2.3, C2.6–C2.12, B6–B8, B10 | ☐ |
+| 8. Quasi-experimental | C4.1 → C4.2 → C4.3 → C6 → C4.6 → C4.4 → C4.5 | ☐ |
+| 9. Heterogeneous effects | C5.2 → C5.1 → C5.3 → C5.4 → C5.5 | ☐ |
+| 10. Learning across experiments | C7.1 → C7.2 → C7.3 → C7.5 → C7.4 | ☐ |
+| 11. Agent skill | A9, last, then updated after each stage | ☐ |
+
+## 9. Done means
+
+For every item:
+
+- A derivation note in `docs/dev/derivations/`, checked at tier 1 or tier 2 (rule 3), with the
+  tier recorded in the note. The docstring cites the primary source.
+- An independent oracle check in `r_validation/` (or a Python oracle where no R one exists), plus
+  hand-computed cases. Disagreements are investigated and documented, never resolved by loosening
+  a tolerance.
+- An entry in the calibration suite (false-positive rate and coverage).
+- A JSON schema, NumPy-array output, and gating diagnostics wired into `risk_flags`.
+- No code, text or fixtures from third-party libraries; neutral wording in code, docs and the
+  changelog.
+- The core install has no ML dependencies; the dependency-boundary and module-size tests pass.
+- ML estimators are cross-fitted unless the caller explicitly disables it, which adds a flag.
+- No segment or heterogeneity recommendation without C5.2 detecting heterogeneity; no observational
+  estimate without C6 sensitivity output.
+- This roadmap updated: item status, and a progress-log row.
+
+## 10. Reading list { #reading-list }
+
+The primary sources each item is implemented from, and the tier (rule 3) at which they are
+expected to be checked. Every derivation note cites its sources from this list or adds to it.
+
+**Access** says where a copy is expected to be:
+
+- **Open**: a free copy is expected on arXiv, a working-paper series, an open journal or the
+  author's page. Tier 1.
+- **Paywalled**: no open copy known. Tier 2, unless free reading through a library or the
+  publisher turns one up when the item starts.
+- **Book**: a paid textbook. Tier 2, unless a library copy is available.
+
+Nothing on this list is bought. Access was judged from general knowledge and is checked when the
+item starts: look for a free copy of a Paywalled source first, and check that an open copy matches
+the published version. A source turns ☑ once its derivation note has been checked against it.
+
+### C1.5 (now)
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Fieller (1954), *Some problems in interval estimation*, JRSS B 16(2) | Fieller interval | Paywalled; tier 2 via Franz (2007) and Deng et al. (2018) | ☑ |
+| Katz, Baptista, Azen & Pike (1978), *Obtaining confidence intervals for the risk ratio in cohort studies*, Biometrics 34 | Log-ratio interval | Paywalled; tier 2 needs a second open source (only Zou & Donner 2008 so far) | ☐ |
+| Zou & Donner (2008), *Construction of confidence limits about effect measures*, Stat Med 27(10) | MOVER for small counts | Open (author's page) | ☑ |
+| Franz (2007), *Ratios: a short guide to confidence limits and proper use*, arXiv:0710.2024 | Fieller cross-check | Open | ☑ |
+| Deng, Knoblich & Lu (2018), *Applying the delta method in metric analytics*, KDD | Delta method, Fieller cross-check | Open (arXiv) | ☑ |
+
+### Stage 3–4: trust and A/B core
+
+| Item | Source | Access |
+|---|---|---|
+| A6, B2 | Johari, Koomen, Pekelis & Walsh (2022), *Always valid inference*, Operations Research | Open (arXiv) |
+| A6, B2 | Howard, Ramdas, McAuliffe & Sekhon (2021), *Time-uniform, nonparametric, nonasymptotic confidence sequences*, Annals of Statistics | Open (arXiv) |
+| B1 | Deng, Knoblich & Lu (2018), see above | Open |
+| B2 | Gelman et al., *Bayesian Data Analysis*, 3rd ed. (conjugate normal models) | Open (authors' page) |
+| B3 | Holm (1979), *A simple sequentially rejective multiple test procedure*, Scand J Stat | Paywalled |
+| B3 | Benjamini & Hochberg (1995), *Controlling the false discovery rate*, JRSS B | Paywalled |
+| B3 | Wang & Ramdas (2022), *False discovery rate control with e-values*, JRSS B | Open (arXiv) |
+| B4 | Kruschke (2018), *Rejecting or accepting parameter values in Bayesian estimation*, AMPPS | Open (check) |
+| C2.1 | Dunnett (1955), *A multiple comparison procedure for comparing several treatments with a control*, JASA | Paywalled |
+| C2.2 | Bretz, Maurer, Brannath & Posch (2009), *A graphical approach to sequentially rejective multiple test procedures*, Stat Med | Paywalled |
+| C2.4 | Imbens & Angrist (1994), *Identification and estimation of local average treatment effects*, Econometrica | Paywalled |
+| C2.4 | Angrist, Imbens & Rubin (1996), *Identification of causal effects using instrumental variables*, JASA | Paywalled |
+| C2.4, C4.5 | Stock & Yogo (2005), *Testing for weak instruments in linear IV regression* | Open (working paper) |
+| C2.5 | Deng & Hu (2015), *Diluted treatment effect estimation for trigger analysis in online controlled experiments*, WSDM | Open (check) |
+
+### Stage 5: variance reduction
+
+| Item | Source | Access |
+|---|---|---|
+| B5, C3.1 | Deng, Xu, Kohavi & Walker (2013), *Improving the sensitivity of online controlled experiments by utilizing pre-experiment data*, WSDM | Open (check) |
+| C3.1 | Lin (2013), *Agnostic notes on regression adjustments to experimental data*, Annals of Applied Statistics | Open (arXiv) |
+| C3.1 | MacKinnon & White (1985), *Some heteroskedasticity-consistent covariance matrix estimators*, J Econometrics | Paywalled |
+| C3.2 | Guo et al. (2021), *Machine learning for variance reduction in online experiments*, NeurIPS | Open (arXiv) |
+| C3.3, C4.6 | Chernozhukov et al. (2018), *Double/debiased machine learning for treatment and structural parameters*, Econometrics Journal | Open (arXiv) |
+| C3.3, C4.6 | Robins, Rotnitzky & Zhao (1994), *Estimation of regression coefficients when some regressors are not always observed*, JASA | Paywalled |
+
+### Stage 6–7: looks, data quality and A/B breadth
+
+| Item | Source | Access |
+|---|---|---|
+| A7 | Wilson (1927), *Probable inference, the law of succession, and statistical inference*, JASA | Paywalled |
+| B6 | Cochran (1954), *The combination of estimates from different experiments*, Biometrics | Paywalled |
+| B10 | Eldridge, Ashby & Kerry (2006), *Sample size for cluster randomized trials: effect of coefficient of variation of cluster size*, Int J Epidemiol | Open (check) |
+| C2.3 | Schuirmann (1987), *A comparison of the two one-sided tests procedure and the power approach*, J Pharmacokinet Biopharm | Paywalled |
+| C2.6 | Lee (2009), *Training, wages, and sample selection: estimating sharp bounds on treatment effects*, Rev Econ Stud | Open (working paper) |
+| C2.8 | Grünwald, de Heide & Koolen (2024), *Safe testing*, JRSS B | Open (arXiv) |
+| C2.9 | Kaplan & Meier (1958), *Nonparametric estimation from incomplete observations*, JASA | Paywalled |
+| C2.9 | Cox (1972), *Regression models and life-tables*, JRSS B | Paywalled |
+| C2.9 | Lin & Wei (1989), *The robust inference for the Cox proportional hazards model*, JASA | Paywalled |
+| C2.9 | Royston & Parmar (2013), *Restricted mean survival time*, BMC Med Res Methodol | Open |
+| C2.10 | McCullagh (1980), *Regression models for ordinal data*, JRSS B | Paywalled |
+| C2.10 | Brant (1990), *Assessing proportionality in the proportional odds model*, Biometrics | Paywalled |
+| C2.12 | Bell & McCaffrey (2002), *Bias reduction in standard errors for linear regression with multi-stage samples*, Survey Methodology | Open |
+| C2.12 | Pustejovsky & Tipton (2018), *Small-sample methods for cluster-robust variance estimation*, JBES | Open (arXiv) |
+| C2.12 | Bojinov, Simchi-Levi & Zhao (2023), *Design and analysis of switchback experiments*, Management Science | Open (arXiv) |
+
+### Stage 8: quasi-experimental designs and sensitivity
+
+| Item | Source | Access |
+|---|---|---|
+| C4.1 | Callaway & Sant'Anna (2021), *Difference-in-differences with multiple time periods*, J Econometrics | Open (arXiv) |
+| C4.1 | Sun & Abraham (2021), *Estimating dynamic treatment effects in event studies with heterogeneous treatment effects*, J Econometrics | Open (arXiv) |
+| C4.1 | Borusyak, Jaravel & Spiess (2024), *Revisiting event-study designs*, Rev Econ Stud | Open (arXiv) |
+| C4.1 | Goodman-Bacon (2021), *Difference-in-differences with variation in treatment timing*, J Econometrics | Open (working paper) |
+| C4.1 | de Chaisemartin & D'Haultfœuille (2020), *Two-way fixed effects estimators with heterogeneous treatment effects*, AER | Open (arXiv) |
+| C4.1 | Rambachan & Roth (2023), *A more credible approach to parallel trends*, Rev Econ Stud | Open (authors' page) |
+| C4.2 | Abadie, Diamond & Hainmueller (2010), *Synthetic control methods for comparative case studies*, JASA | Open (working paper) |
+| C4.2 | Ben-Michael, Feller & Rothstein (2021), *The augmented synthetic control method*, JASA | Open (arXiv) |
+| C4.2 | Arkhangelsky et al. (2021), *Synthetic difference-in-differences*, AER | Open (arXiv) |
+| C4.2 | Chernozhukov, Wüthrich & Zhu (2021), *An exact and robust conformal inference method for counterfactual and synthetic controls*, JASA | Open (arXiv) |
+| C4.3 | Brodersen et al. (2015), *Inferring causal impact using Bayesian structural time-series models*, Annals of Applied Statistics | Open |
+| C4.3 | Durbin & Koopman, *Time Series Analysis by State Space Methods*, 2nd ed. | Book |
+| C4.4 | Calonico, Cattaneo & Titiunik (2014), *Robust nonparametric confidence intervals for regression-discontinuity designs*, Econometrica | Paywalled (check for an open copy) |
+| C4.4 | Cattaneo, Jansson & Ma (2020), *Simple local polynomial density estimators*, JASA | Open (arXiv) |
+| C4.5 | Anderson & Rubin (1949), *Estimation of the parameters of a single equation in a complete system of stochastic equations*, Ann Math Stat | Open |
+| C4.6 | Rosenbaum & Rubin (1983), *The central role of the propensity score*, Biometrika | Paywalled |
+| C4.6 | Crump, Hotz, Imbens & Mitnik (2009), *Dealing with limited overlap*, Biometrika | Open (working paper) |
+| C4.6 | Hainmueller (2012), *Entropy balancing for causal effects*, Political Analysis | Paywalled (check for an open copy) |
+| C4.6 | Imai & Ratkovic (2014), *Covariate balancing propensity score*, JRSS B | Paywalled (check for an open copy) |
+| C6.1 | Cinelli & Hazlett (2020), *Making sense of sensitivity*, JRSS B | Open (authors' page) |
+| C6.2 | VanderWeele & Ding (2017), *Sensitivity analysis in observational research: introducing the E-value*, Ann Intern Med | Paywalled (check for an open copy) |
+| C6.3 | Rosenbaum, *Observational Studies*, 2nd ed. | Book |
+| C6.4 | Lipsitch, Tchetgen Tchetgen & Cohen (2010), *Negative controls*, Epidemiology | Open (check) |
+
+### Stage 9: heterogeneous effects and policy
+
+| Item | Source | Access |
+|---|---|---|
+| C5.1 | Künzel, Sekhon, Bickel & Yu (2019), *Metalearners for estimating heterogeneous treatment effects*, PNAS | Open |
+| C5.1 | Nie & Wager (2021), *Quasi-oracle estimation of heterogeneous treatment effects*, Biometrika | Open (arXiv) |
+| C5.1 | Kennedy (2023), *Towards optimal doubly robust estimation of heterogeneous causal effects*, EJS | Open |
+| C5.1 | Wager & Athey (2018), *Estimation and inference of heterogeneous treatment effects using random forests*, JASA | Open (arXiv) |
+| C5.1 | Athey, Tibshirani & Wager (2019), *Generalized random forests*, Annals of Statistics | Open (arXiv) |
+| C5.2 | Chernozhukov, Demirer, Duflo & Fernández-Val, *Generic machine learning inference on heterogeneous treatment effects in randomized experiments* | Open (arXiv) |
+| C5.2 | Yadlowsky et al., *Evaluating treatment prioritization rules via rank-weighted average treatment effects* | Open (arXiv) |
+| C5.3 | Gelman et al., *Bayesian Data Analysis*, see above | Open |
+| C5.4 | Athey & Wager (2021), *Policy learning with observational data*, Econometrica | Open (arXiv) |
+| C5.5 | Lei & Candès (2021), *Conformal inference of counterfactuals and individual treatment effects*, JRSS B | Open (arXiv) |
+
+### Stage 10: learning across experiments
+
+| Item | Source | Access |
+|---|---|---|
+| C7.1 | DerSimonian & Laird (1986), *Meta-analysis in clinical trials*, Controlled Clinical Trials | Paywalled (check for an open copy) |
+| C7.1 | Hartung & Knapp (2001), *A refined method for the meta-analysis of controlled clinical trials with binary outcome*, Stat Med | Paywalled |
+| C7.1 | IntHout, Ioannidis & Borm (2014), *The Hartung-Knapp-Sidik-Jonkman method for random effects meta-analysis*, BMC Med Res Methodol | Open |
+| C7.2 | Efron (2011), *Tweedie's formula and selection bias*, JASA | Open (author's page) |
+| C7.2 | Andrews, Kitagawa & McCloskey (2024), *Inference on winners*, QJE | Open (arXiv) |
+| C7.4 | Athey, Chetty, Imbens & Kang, *The surrogate index* | Open (working paper) |
+
+## 11. Maintainer to-do
+
+Actions only the maintainer can take. Tick them off here; the item they unblock is in brackets.
+
+- [ ] Review the [relative-lift derivation note](derivations/relative-lift-intervals.md) and
+      sign off its Fieller interval at tier 2 (§7). [C1.5]
+- [ ] Optional, any time: check whether free online reading (a registered publisher or archive
+      account, or a public-library subscription) gives access to Fieller (1954) and Katz et al.
+      (1978). Either one read in full moves its part of C1.5 to tier 1. [C1.5]
+- [ ] At the start of each stage, look for free copies of the [reading list](#reading-list) rows
+      marked Paywalled before their derivation notes are written.
+
+## 12. Progress log { #progress-log }
+
+One row per PR, newest first.
+
+| Date | Branch | Items | What changed |
+|---|---|---|---|
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All, C1.5 | Two-tier source rule (rule 3): primary source when free, otherwise two independent open sources; nothing is bought. Reading list marks Paywalled instead of Buy; to-buy table removed. C1.5's Fieller interval meets tier 2; the log-ratio option is deferred until a second open source. |
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All | Reading list: primary sources per item, with access (open or buy), and a to-buy list per stage. |
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Deng et al. (2018) added to the literature check; its Fieller centre for independent arms differs from the quadratic's (to confirm against the published version). Low-count and log-normal simulation added; both join the calibration grid. |
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Derivation note checked against open literature (Franz 2007; Zou & Donner 2008 full text): formulas agree; the zero-count fallback reopened. Papers to buy added to the maintainer to-do. |
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | Setup, C1.5 (note) | This roadmap replaces the gap analysis; C1.5 audit and derivation note, awaiting review. |

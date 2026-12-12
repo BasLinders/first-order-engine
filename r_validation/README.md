@@ -126,6 +126,43 @@ for nb in 0*.ipynb; do jupyter nbconvert --to notebook --execute --inplace "$nb"
 
 Run from inside `r_validation/` so the notebooks can import `validation_helpers.py`.
 
+## Planned checks
+
+Oracles for the items in [the roadmap](../docs/dev/roadmap.md). Each item gets its check in the PR
+that implements it. Oracle packages are named here and nowhere else in the repository.
+
+| Item | Oracle |
+|---|---|
+| B1 ratio metrics | `msm::deltamethod` |
+| C1.5 relative-lift intervals | test inversion with `uniroot`; `mratios::ttestratio`; `DescTools::BinomRatioCI` |
+| C2.1 Dunnett | `multcomp` |
+| C2.2 hierarchical testing | `gMCP` |
+| C2.3 equivalence (TOST) | `TOSTER` |
+| C2.4 non-compliance | `AER::ivreg`, `estimatr::iv_robust` |
+| C2.5 triggered analysis | hand-written R |
+| C2.6 Lee bounds | `leebounds` or hand-written R |
+| C2.7 randomization tests | `coin` |
+| C2.8 exact anytime-valid 2×2 | `safestats` |
+| C2.9 time-to-event | `survival`, `survRM2` |
+| C2.10 ordinal outcomes | `ordinal` |
+| C2.12 cluster randomization | `clubSandwich` |
+| C3.1 regression adjustment | `estimatr::lm_lin` |
+| C3.3 AIPW / double ML | `DoubleML` |
+| C4.1 difference-in-differences | `did`, `fixest::sunab`, `didimputation`, `bacondecomp`, `HonestDiD` |
+| C4.2 synthetic control | `Synth`, `augsynth`, `synthdid` |
+| C4.3 structural time series | `CausalImpact` |
+| C4.4 regression discontinuity | `rdrobust`, `rddensity` |
+| C4.5 general IV | `ivreg`, `ivmodel` |
+| C4.6 selection on observables | `DoubleML`, `WeightIt`, `ebal` |
+| C5.1 CATE and causal forests | `grf` |
+| C5.4 policy learning | `policytree` |
+| C6.1 omitted-variable bias | `sensemakr` |
+| C6.2 E-values | `EValue` |
+| C6.3 Rosenbaum bounds | `rbounds`, `sensitivitymw` |
+| C7.1 meta-analysis | `metafor` |
+
+Oracles are run, never read as a source: no code, docs or fixtures from them enter FOE.
+
 ## Not covered yet
 
 - `foe.pretest.TrafficForecastingEngine` (Prophet traffic forecast). This could be
