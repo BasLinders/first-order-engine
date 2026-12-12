@@ -353,10 +353,22 @@ For every item:
   estimate without C6 sensitivity output.
 - This roadmap updated: item status, and a progress-log row.
 
-## 10. Progress log
+## 10. Maintainer to-do
+
+Actions only the maintainer can take. Tick them off here; the item they unblock is in brackets.
+
+- [ ] **Buy Fieller (1954)**, doi:10.1111/j.2517-6161.1954.tb00159.x (JSTOR 2984043), with work
+      funds, and check the derivation note's §3.1 against it. [C1.5]
+- [ ] **Buy Katz et al. (1978)**, doi:10.2307/2530610, with work funds, and check the derivation
+      note's §3.2 against it. [C1.5]
+- [ ] Review the [relative-lift derivation note](derivations/relative-lift-intervals.md), §7 in
+      particular. [C1.5]
+
+## 11. Progress log
 
 One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Derivation note checked against open literature (Franz 2007; Zou & Donner 2008 full text): formulas agree; the zero-count fallback reopened. Papers to buy added to the maintainer to-do. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | Setup, C1.5 (note) | This roadmap replaces the gap analysis; C1.5 audit and derivation note, awaiting review. |

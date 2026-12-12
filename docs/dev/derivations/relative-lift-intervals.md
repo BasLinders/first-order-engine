@@ -1,7 +1,8 @@
 # Relative-lift confidence intervals (roadmap item C1.5)
 
 Status: **awaiting maintainer review.** No implementation starts until the estimators, the
-variances and the citations below have been checked against the papers.
+variances and the citations below have been checked against the papers. §7 records what has been
+checked so far and what is still open.
 
 ## 1. Audit: how FOE reports relative lift today
 
@@ -63,8 +64,10 @@ is needed.
 
 ### 3.1 Fieller interval (proposed default)
 
-Source: Fieller (1954), *Some problems in interval estimation*, JRSS B 16(2), 175–185.
-*Equation numbers to be filled in at review.*
+Source: Fieller, E. C. (1954). Some problems in interval estimation. *Journal of the Royal
+Statistical Society, Series B*, 16(2), 175–185. doi:10.1111/j.2517-6161.1954.tb00159.x.
+*Equation numbers to be filled in from the paper (§7).* The quadratic, its roots and the three cases
+below agree with Franz (2007), eqs. (3)–(5) (§7).
 
 Let $\hat a = \hat\mu_1$, $\hat b = \hat\mu_0$, with variances $v_a$, $v_b$ and covariance
 $c_{ab}$ (zero for independent arms; nonzero for regression-adjusted means). The set of ratios
@@ -101,8 +104,11 @@ lift 0, as this equivalence requires.
 
 ### 3.2 Log-ratio delta interval (alternative)
 
-Source: Katz, Baptista, Azen & Pike (1978), *Obtaining confidence intervals for the risk ratio in
-cohort studies*, Biometrics 34(3), 469–474. *Equation numbers to be filled in at review.*
+Source: Katz, D., Baptista, J., Azen, S. P. & Pike, M. C. (1978). Obtaining confidence intervals
+for the risk ratio in cohort studies. *Biometrics*, 34, 469–474. doi:10.2307/2530610. The
+log-ratio interval is usually cited as the paper's "Method C"; to be confirmed from the paper, along
+with the equation numbers and the issue number (§7). Zou & Donner (2008, §3.1) describe the same
+interval as the standard textbook procedure for a risk ratio.
 
 $$
 \log \hat R \pm z\,\sqrt{\frac{v_a}{\hat a^2} + \frac{v_b}{\hat b^2} - \frac{2c_{ab}}{\hat a\hat b}},
@@ -111,29 +117,55 @@ $$
 
 For binomial arms, $v_j/\hat p_j^2 = (1 - \hat p_j)/(n_j \hat p_j)$. Always bounded and always
 above $-1$. Needs $\hat a, \hat b > 0$, so it cannot be used for means that can be zero or negative.
-Offered as `ci_relative_method="log_delta"`.
+Offered as `ci_relative_method="log_delta"`. In small samples its tails are unequal: in Zou &
+Donner's exact evaluation (2008, Table I; n from 10 to 100 per arm) it covers 96.2% on average, with
+2.3% left and 1.5% right tail errors. At FOE's sample sizes (n ≥ 1,000) the simulation in §1 shows
+balanced tails.
 
-### 3.3 Degenerate counts (zero conversions in an arm)
+### 3.3 Small and degenerate counts: MOVER with Wilson limits
 
-When an arm is at 0% or 100% conversion, `run_synthesis` already falls back to Newcombe's score
-interval for the difference. The matching relative interval is the MOVER construction for a ratio,
-built from each arm's Wilson interval: Zou & Donner (2008), *Construction of confidence limits about
-effect measures: a general approach*, Statistics in Medicine 27(10), 1693–1702.
-*Citation and equation numbers to be verified at review.* The same construction serves
-`BoschlooResult`, which uses Newcombe throughout. If review prefers to keep this item small, the
-fallback can instead be "no relative interval, flag set" until a follow-up PR.
+Source: Zou, G. Y. & Donner, A. (2008). Construction of confidence limits about effect measures: a
+general approach. *Statistics in Medicine*, 27(10), 1693–1702. doi:10.1002/sim.3095. Checked
+against the full text (§7).
+
+Given separate $(1-\alpha)$ limits $(l_i, u_i)$ for two independent estimates
+$\hat\theta_1, \hat\theta_2$, the limits for $\theta_1 - \theta_2$ are (eqs. 1 and 2):
+
+$$
+L = \hat\theta_1 - \hat\theta_2 - \sqrt{(\hat\theta_1 - l_1)^2 + (u_2 - \hat\theta_2)^2},\qquad
+U = \hat\theta_1 - \hat\theta_2 + \sqrt{(u_1 - \hat\theta_1)^2 + (\hat\theta_2 - l_2)^2}.
+$$
+
+For a risk ratio (§3.1 of the paper), take $\hat\theta_i = \ln \hat p_i$ and $(l_i, u_i)$ the log of
+each arm's Wilson limits, then exponentiate $L$ and $U$. The paper recommends the Wilson limits over
+delta-method limits on the log scale: the intervals are narrower, coverage stays close to nominal and
+the tail errors are about equal (Table I). This makes it the natural relative interval for
+`BoschlooResult`, which is aimed at small samples and uses Newcombe's interval (Wilson-based) for the
+difference.
+
+**Zero counts are not covered.** With $\hat p_1 = 0$, $\ln \hat p_1$ is $-\infty$ and the formula
+is undefined; the paper sidesteps this in its evaluation by replacing $x_i = 0$ with
+$\hat p_i = 1/(2n_i)$. That is a convention, not a derivation, so FOE does not adopt it without
+review. Options for $\hat p_1 = 0$, $\hat p_0 > 0$:
+
+1. Report the lower bound as −100% (a zero rate is in the challenger's Wilson interval) and the upper
+   bound from a ratio construction that admits a zero numerator, such as MOVER applied directly to
+   the ratio rather than on the log scale. Needs a primary source (§7).
+2. Report no relative interval and set a flag, until option 1 has a reviewed source.
+
+Recommendation: option 2 in this PR; option 1 as a follow-up once the source is reviewed.
 
 ## 4. Edge cases
 
 | Case | Behavior |
 |---|---|
 | $\hat p_0 = 0$ | `uplift` stays `None`; relative interval `None`. |
-| $\hat p_1 = 0$, $\hat p_0 > 0$ | Fieller collapses to a zero-width interval at −100%, so it is not used here: MOVER fallback (§3.3). |
+| $\hat p_1 = 0$, $\hat p_0 > 0$ | Fieller collapses to a zero-width interval at −100%, and log-scale MOVER is undefined. No relative interval, flag set (§3.3). |
 | Control mean not significantly ≠ 0 ($A \le 0$) | $(-\infty, \infty)$ plus flag. |
 | One-sided test | One finite bound, the other infinite. |
 | $\varphi \ne 1$ | All variances scaled by $\varphi$. |
 | Lin-adjusted means | Fieller with the HC3 covariance of the two fitted arm means ($c_{ab} \ne 0$ in general). |
-| Continuous per-visitor means | Same Fieller formula with $v_j = s_j^2/n_j$. Normal quantile, as in the existing continuous intervals. |
+| Continuous per-visitor means | Same Fieller formula with $v_j = s_j^2/n_j$. Normal quantile, as in the existing continuous intervals. Franz (2007) uses a t quantile; at FOE's sample sizes the difference is negligible, but the choice is stated in the docstring. |
 
 ## 5. Where it is reported
 
@@ -159,3 +191,29 @@ fallback can instead be "no relative interval, flag set" until a follow-up PR.
   independent arms); swapping the arms maps $[L, U]$ to $[1/(1+U) - 1,\ 1/(1+L) - 1]$.
 - **Calibration:** the coverage grid of §1, extended to one-sided bounds and $\varphi \ne 1$.
   Tolerance: Monte Carlo error at 200,000 replications (about ±0.1 percentage point).
+
+## 7. Checked against the literature
+
+### Done (2026-12-12)
+
+| Source | Access | What it confirms |
+|---|---|---|
+| Franz, V. H. (2007). *Ratios: a short guide to confidence limits and proper use.* arXiv:0710.2024 | Open (arXiv) | The Fieller quadratic and its roots (eq. 4) match §3.1, including the covariance term. Three cases: bounded when $\bar x^2/\hat\sigma^2_{\bar X} > t^2_q$, which is $A > 0$ here, i.e. the denominator's interval excludes 0; otherwise the complement of an interval or the whole line (eq. 5 separates the two). Also gives the untransformed delta-method interval for a ratio (eq. 7) and says it fails when the denominator is near 0. Cites Fieller as the source of the theorem without Fieller's equation numbers. Does not discuss the log-ratio interval. |
+| Zou & Donner (2008), full text | Open (author-hosted copy on the first author's university page) | MOVER limits for a difference (eqs. 1–2); the risk ratio built on the log scale from Wilson limits (§3.1); the log-scale delta interval as the standard textbook formula, with unequal tails in small samples (Table I); the 1/(2n) convention for zero counts used only in the evaluation. |
+| Bibliographic records (Crossref, JSTOR listings) | Open | Volume, issue and pages for Fieller (1954) and Zou & Donner (2008); volume and pages for Katz et al. (1978). |
+
+Two conclusions follow. The formulas in §3.1 and §3.3 agree with these sources. §3.3 has changed:
+log-scale MOVER cannot handle a zero count, so the zero case is now an open option instead of an
+assumed fallback.
+
+### Open: maintainer to do
+
+The two original papers are behind a paywall and need to be bought. Until then, the note cannot be
+signed off against its primary sources.
+
+- [ ] **Buy Fieller (1954)** (doi:10.1111/j.2517-6161.1954.tb00159.x; JSTOR 2984043). Check §3.1
+      against it and fill in the equation numbers.
+- [ ] **Buy Katz et al. (1978)** (doi:10.2307/2530610). Confirm that "Method C" is the log-ratio
+      interval of §3.2, and record its equation numbers and the issue number.
+- [ ] Choose a primary source for a ratio interval that admits a zero numerator (§3.3, option 1)
+      before that follow-up starts. Check open access first.
