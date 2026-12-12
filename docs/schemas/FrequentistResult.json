@@ -1,0 +1,290 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "Standardized output for a single variant comparison.\nThe Engine returns a List[FrequentistResult] for multi-variant tests.",
+  "properties": {
+    "ci_diff": {
+      "description": "Confidence interval bounds for the difference (lower, upper). One-sided tests produce an unbounded interval: GREATER yields (lower, inf) and LESS yields (-inf, upper).",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "title": "Ci Diff",
+      "type": "array"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Confidence interval for the relative lift (uplift), at the same alpha and direction as ci_diff. Fieller's interval, or MOVER with Wilson limits when an arm is at 0% or 100%; see ci_relative_method. None when uplift is None or the challenger has no conversions; (-inf, inf) when the control rate is too imprecise to bound a ratio. Use this, not ci_diff / control rate, which undercovers.",
+      "title": "Ci Relative"
+    },
+    "ci_relative_method": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "'fieller' or 'mover_wilson_log'; None when ci_relative is None.",
+      "title": "Ci Relative Method"
+    },
+    "conclusion": {
+      "description": "Definitive, UI-agnostic summary of the result",
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "conversion_rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Conversion Rate"
+    },
+    "is_non_inferior": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Is Non Inferior"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "lower_bound_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Lower Bound Diff"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "standard_error": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Standard Error"
+    },
+    "uplift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Relative lift vs control. None when the control conversion rate is 0, where relative lift is undefined.",
+      "title": "Uplift"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    },
+    "warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set when the result relied on a fallback method, e.g. both arms at 0% or 100% conversion, where the unpooled standard error is zero.",
+      "title": "Warning"
+    }
+  },
+  "required": [
+    "variant_label",
+    "control_label",
+    "conversion_rate",
+    "standard_error",
+    "p_value",
+    "uplift",
+    "is_significant",
+    "ci_diff",
+    "conclusion"
+  ],
+  "title": "FrequentistResult",
+  "type": "object"
+}

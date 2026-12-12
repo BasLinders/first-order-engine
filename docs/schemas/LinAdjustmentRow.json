@@ -1,0 +1,225 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "One challenger of FrequentistEngine.run_lin_adjustment.",
+  "properties": {
+    "absolute_lift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Absolute Lift"
+    },
+    "alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Alpha"
+    },
+    "ci": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Ci",
+      "type": "array"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ci Relative"
+    },
+    "ci_relative_method": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ci Relative Method"
+    },
+    "control": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "title": "Control"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "relative_lift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Relative Lift"
+    },
+    "risk_flags": {
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "std_err": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Std Err"
+    },
+    "variant": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "title": "Variant"
+    }
+  },
+  "required": [
+    "variant",
+    "control",
+    "p_value",
+    "alpha",
+    "is_significant",
+    "absolute_lift",
+    "relative_lift",
+    "ci",
+    "std_err",
+    "ci_relative",
+    "ci_relative_method",
+    "risk_flags",
+    "schema_version"
+  ],
+  "title": "LinAdjustmentRow",
+  "type": "object"
+}

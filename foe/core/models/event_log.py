@@ -1,7 +1,9 @@
 """Event log extraction (process mining) models."""
 
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import Field, ConfigDict, model_validator
+
+from foe.core.models.base import FoeModel
 
 from foe.core.models.extraction import (
     _COUNTRY_FILTER_DESCRIPTION,
@@ -14,7 +16,7 @@ from foe.core.models.extraction import (
 )
 
 
-class EventLogExtractionParams(BaseModel):
+class EventLogExtractionParams(FoeModel):
     """
     Settings for a raw GA4 event-log export shaped for process mining: one
     row per (case, activity, timestamp) -- the standard XES-style triple --

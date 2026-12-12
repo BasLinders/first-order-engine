@@ -1,0 +1,110 @@
+{
+  "description": "Monthly BigQuery free-tier usage, from INFORMATION_SCHEMA.JOBS_BY_PROJECT.",
+  "properties": {
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "free_tier_bytes": {
+      "exclusiveMinimum": 0,
+      "title": "Free Tier Bytes",
+      "type": "integer"
+    },
+    "permission_denied": {
+      "default": false,
+      "description": "True if the caller lacks bigquery.jobs.list on the project (usage could not be read).",
+      "title": "Permission Denied",
+      "type": "boolean"
+    },
+    "remaining_bytes": {
+      "minimum": 0,
+      "title": "Remaining Bytes",
+      "type": "integer"
+    },
+    "remaining_display": {
+      "title": "Remaining Display",
+      "type": "string"
+    },
+    "remaining_gb": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Remaining Gb"
+    },
+    "used_bytes": {
+      "minimum": 0,
+      "title": "Used Bytes",
+      "type": "integer"
+    },
+    "used_display": {
+      "title": "Used Display",
+      "type": "string"
+    },
+    "used_gb": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Used Gb"
+    },
+    "used_pct": {
+      "anyOf": [
+        {
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Used Pct"
+    }
+  },
+  "required": [
+    "used_bytes",
+    "used_gb",
+    "used_display",
+    "remaining_bytes",
+    "remaining_gb",
+    "remaining_display",
+    "used_pct",
+    "free_tier_bytes"
+  ],
+  "title": "UsageReport",
+  "type": "object"
+}

@@ -117,7 +117,10 @@ results are out of scope (not inference results), and the negative binomial rout
   `repeated_p_value`, `probability_beats_control`, `relative_ci_low`, `rule`) and a `value`.
 - Any gating flag forces `investigate_data_quality`, or the matching causal gate.
 
-### A3. Schemas and versioning ☐
+### A3. Schemas and versioning ☑
+
+Done: [design note](design/schemas.md) and user-facing [Stability and JSON](../stability.md). Dict
+results stay dicts with `TypedDict` schemas until A4 turns them into models.
 
 - A JSON schema for every input, output, state and plan model, exported from one place (e.g.
   `foe.schemas.all_schemas()`).
@@ -520,6 +523,8 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `contract/schemas` | A3 | Implemented with all five recommendations: `FoeModel` base with non-finite values as JSON strings, `foe.schemas` (41 schemas, `to_json` / `from_json`), committed snapshot in `docs/schemas/` with a contract-level test, `schema_version` "1", `TypedDict`s for the dict results, `docs/stability.md`. `pydantic>=2.8`. |
+| 2026-12-12 | `contract/schemas` | A3 (note) | Design note for schemas and versioning: non-finite values as JSON strings, `foe.schemas` with a committed snapshot, `TypedDict` schemas for the five dict results, one `schema_version`, `docs/stability.md`. Five decisions for the maintainer. |
 | 2026-12-12 | `contract/risk-flags` | A1 | Implemented with all five recommendations: `RiskFlag` and `GATING_FLAGS` in `foe.core.models`, `risk_flags` on five result models and five dict results, 17 codes, user-facing page `docs/risk-flags.md` (checked by a test). |
 | 2026-12-12 | `contract/risk-flags` | A1 (note) | Design note for structured risk flags: one `RiskFlag` enum with fixed severities, 17 codes with detectors today, mapping of the existing warning texts, codes reserved for later items. Five decisions for the maintainer. Also a missed tool reference in `foe/continuous/paths.py`. |
 | 2026-12-12 | `docs/neutral-references` | Rule 2 | Removed other tools as references from docstrings, comments, the changelog, the README and the design notes; cited the literature instead (Wilson 1927, Newcombe 1998, McCullagh & Nelder 1989, Kramer 1956, Benjamini & Hochberg 1995). FOE's own current and removed dependencies are still named where the text is about FOE's dependency list. Tests and `r_validation/` keep their oracle names. |

@@ -1,0 +1,40 @@
+{
+  "properties": {
+    "alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "title": "Alpha"
+    },
+    "beta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "title": "Beta"
+    }
+  },
+  "title": "BetaPrior",
+  "type": "object"
+}

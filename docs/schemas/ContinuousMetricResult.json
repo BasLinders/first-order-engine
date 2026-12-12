@@ -1,0 +1,832 @@
+{
+  "$defs": {
+    "AnalysisUnit": {
+      "description": "The unit one row of the metric represents. Determines zero handling and,\nfor the Gamma family, which likelihood model is used.\n\nPER_VISITOR\n    Rows are visitors; non-buyers count as 0 and are kept. Captures both\n    conversion-rate and spend effects. The Gamma path uses a two-part\n    (hurdle) model: Bernoulli(convert) x Gamma(spend | convert).\nPER_TRANSACTION\n    Rows are orders; zero-value rows are excluded. Measures order value\n    among buyers only. The Gamma path uses a single Gamma per variant.",
+      "enum": [
+        "per_visitor",
+        "per_transaction"
+      ],
+      "title": "AnalysisUnit",
+      "type": "string"
+    },
+    "ContinuousApproach": {
+      "description": "Which analysis path the engine should take.",
+      "enum": [
+        "heuristic",
+        "gamma"
+      ],
+      "title": "ContinuousApproach",
+      "type": "string"
+    },
+    "PairwiseComparisonResult": {
+      "description": "One pairwise post-hoc comparison, \"group_a vs group_b\".\n\nShared by every post-hoc the continuous engine runs:\n\n* vs control, Bonferroni-adjusted (group_a the treatment, group_b the\n  control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``\n  is populated, positive z means a higher treatment mean) or LRT\n  (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).\n* All-pairs after the heuristic global test: Tukey HSD (after standard\n  ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal\n  data), Dunn (after Kruskal-Wallis, the fallback when normality could\n  not be tested or Welch failed; Bonferroni-adjusted). group_a is the\n  later label in sort order, group_b the earlier one (the \"B-A\"\n  convention).\n\n``mean_diff`` is always mean(group_a) - mean(group_b), populated for\nTukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /\n``ci_high`` are the family-wise interval on it, for Tukey and\nGames-Howell only.\n\n``p_value`` is the unadjusted pairwise p-value where the method has one\n(LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range\ndistribution itself and have no separate unadjusted p-value, so for those\n``p_value == p_adj``.",
+      "properties": {
+        "adjustment": {
+          "title": "Adjustment",
+          "type": "string"
+        },
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ci Low"
+        },
+        "comparison": {
+          "title": "Comparison",
+          "type": "string"
+        },
+        "group_a": {
+          "title": "Group A",
+          "type": "string"
+        },
+        "group_b": {
+          "title": "Group B",
+          "type": "string"
+        },
+        "is_significant": {
+          "title": "Is Significant",
+          "type": "boolean"
+        },
+        "mean_diff": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Diff"
+        },
+        "p_adj": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "P Adj"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "P Value"
+        },
+        "statistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Statistic"
+        },
+        "statistic_name": {
+          "title": "Statistic Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison",
+        "group_a",
+        "group_b",
+        "statistic",
+        "statistic_name",
+        "p_value",
+        "p_adj",
+        "adjustment",
+        "is_significant"
+      ],
+      "title": "PairwiseComparisonResult",
+      "type": "object"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    },
+    "TwoPartResult": {
+      "description": "Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor\n= conversion rate x mean spend per buyer, with a test on each part.\n\nThe conversion test is Pearson's chi-squared test of equal conversion\nrates (variants - 1 df). The spend test is a test of means on the\npositive values only: Welch's ANOVA (\"F\") on the heuristic route, the\nGamma GLM Wald test of means (\"Wald\") on the Gamma route. Its fields are\nNone when it could not be computed (e.g. a variant with fewer than two\nbuyers). Neither part names a winner on its own.",
+      "properties": {
+        "conversion_is_significant": {
+          "title": "Conversion Is Significant",
+          "type": "boolean"
+        },
+        "conversion_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Conversion P Value"
+        },
+        "conversion_rates": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Conversion Rates",
+          "type": "object"
+        },
+        "conversion_statistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Conversion Statistic"
+        },
+        "conversion_test_name": {
+          "title": "Conversion Test Name",
+          "type": "string"
+        },
+        "spend_is_significant": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spend Is Significant"
+        },
+        "spend_means": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Spend Means",
+          "type": "object"
+        },
+        "spend_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spend P Value"
+        },
+        "spend_statistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spend Statistic"
+        },
+        "spend_test_name": {
+          "title": "Spend Test Name",
+          "type": "string"
+        },
+        "spend_test_statistic_name": {
+          "title": "Spend Test Statistic Name",
+          "type": "string"
+        },
+        "zero_share": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Zero Share"
+        }
+      },
+      "required": [
+        "zero_share",
+        "conversion_test_name",
+        "conversion_statistic",
+        "conversion_p_value",
+        "conversion_is_significant",
+        "conversion_rates",
+        "spend_test_name",
+        "spend_test_statistic_name"
+      ],
+      "title": "TwoPartResult",
+      "type": "object"
+    }
+  },
+  "description": "Standardized, JSON-serializable output for a continuous-metric comparison.\nReplaces the previous loose result dict.",
+  "properties": {
+    "approach_used": {
+      "$ref": "#/$defs/ContinuousApproach"
+    },
+    "conclusion": {
+      "default": "",
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "dispersion_alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dispersion Alpha"
+    },
+    "distribution_effect_size": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Effect Size"
+    },
+    "distribution_effect_size_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Effect Size Name"
+    },
+    "distribution_is_significant": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Is Significant"
+    },
+    "distribution_p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution P Value"
+    },
+    "distribution_test_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Test Name"
+    },
+    "distribution_test_statistic": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Distribution Test Statistic"
+    },
+    "effect_size": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effect Size"
+    },
+    "effect_size_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effect Size Name"
+    },
+    "gof_p_values": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Gof P Values"
+    },
+    "is_homogeneous": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Is Homogeneous"
+    },
+    "is_normal": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Is Normal"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "kpi": {
+      "title": "Kpi",
+      "type": "string"
+    },
+    "levene_p": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Levene P"
+    },
+    "levene_stat": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Levene Stat"
+    },
+    "normality_p": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Normality P"
+    },
+    "normality_stat": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Normality Stat"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "posthoc_results": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/PairwiseComparisonResult"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Posthoc Results"
+    },
+    "posthoc_test_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Posthoc Test Name"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "summary_stats": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Summary Stats",
+      "type": "array"
+    },
+    "test_name": {
+      "title": "Test Name",
+      "type": "string"
+    },
+    "test_statistic": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Test Statistic"
+    },
+    "test_statistic_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Test Statistic Name"
+    },
+    "two_part": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TwoPartResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "unit": {
+      "$ref": "#/$defs/AnalysisUnit"
+    },
+    "variance_mean_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Variance Mean Ratio"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "kpi",
+    "approach_used",
+    "unit",
+    "test_name",
+    "p_value",
+    "is_significant"
+  ],
+  "title": "ContinuousMetricResult",
+  "type": "object"
+}

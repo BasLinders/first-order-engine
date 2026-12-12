@@ -1,0 +1,208 @@
+{
+  "$defs": {
+    "BQConnectionConfig": {
+      "description": "Identifies which BigQuery project/dataset a DataEngine reads from.",
+      "properties": {
+        "dataset": {
+          "description": "GA4 export dataset, e.g. 'analytics_123456789'.",
+          "minLength": 1,
+          "title": "Dataset",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "BigQuery location (e.g. 'EU', 'US'). Not currently read by DataEngine: BigQuery infers each job's location from the dataset it reads, whatever this is set to.",
+          "title": "Location"
+        },
+        "project": {
+          "minLength": 1,
+          "title": "Project",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "dataset"
+      ],
+      "title": "BQConnectionConfig",
+      "type": "object"
+    },
+    "DateRange": {
+      "description": "An inclusive start/end date pair for a GA4 events_* extraction.",
+      "properties": {
+        "end_date": {
+          "format": "date",
+          "title": "End Date",
+          "type": "string"
+        },
+        "start_date": {
+          "format": "date",
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "DeviceFilter": {
+      "description": "Restricts an extraction to one GA4 device.category. ALL (the default)\napplies no filter. Event-level builders (baseline, time series, event\nlog) keep only events from that device; experiment builders keep only\nusers whose first experiment exposure happened on it (continuous keeps\nits long-standing primary-device rule -- see ContinuousExtractionParams).",
+      "enum": [
+        "all",
+        "desktop",
+        "mobile"
+      ],
+      "title": "DeviceFilter",
+      "type": "string"
+    },
+    "UserFilterType": {
+      "description": "Scopes an extraction to a subset of users. CONTAINS/REGEX match a\npage_view's page_location; EVENT matches users who fired a named event\nat least once during the date range -- more robust than a URL match\nwhenever the URL itself can't differentiate page types.",
+      "enum": [
+        "contains",
+        "regex",
+        "event"
+      ],
+      "title": "UserFilterType",
+      "type": "string"
+    }
+  },
+  "description": "Settings for a raw GA4 event-log export shaped for process mining: one\nrow per (case, activity, timestamp) -- the standard XES-style triple --\nplus any caller-requested attribute columns. No aggregation: downstream\nprocess-mining tools (e.g. pm4py) expect row-level events, not summaries.",
+  "properties": {
+    "activity_col": {
+      "default": "event_name",
+      "description": "GA4 column identifying an activity. Almost always 'event_name'.",
+      "title": "Activity Col",
+      "type": "string"
+    },
+    "attribute_params": {
+      "description": "event_params keys to unnest as extra STRING event-attribute columns (e.g. ['page_location', 'page_title']). Pulls each key's string_value only -- for int/float/double-valued params (e.g. 'value', 'engagement_time_msec'), use numeric_attribute_params instead; string_value comes back NULL for those.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Attribute Params",
+      "type": "array"
+    },
+    "case_id_col": {
+      "default": "user_pseudo_id",
+      "description": "GA4 column identifying a case (default: one case per user, across the whole date range). Ignored when session_id_param is set.",
+      "title": "Case Id Col",
+      "type": "string"
+    },
+    "connection": {
+      "$ref": "#/$defs/BQConnectionConfig"
+    },
+    "country_filter": {
+      "default": "all",
+      "description": "Restrict to one country, matched case-insensitively against GA4's geo.country -- an English country name such as 'Netherlands' or 'United States', not an ISO code. 'all' (default) applies no filter. Applied per event: only events matching the filter are counted.",
+      "title": "Country Filter",
+      "type": "string"
+    },
+    "date_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "device_filter": {
+      "$ref": "#/$defs/DeviceFilter",
+      "default": "all",
+      "description": "Restrict to one device category ('desktop' or 'mobile'). 'all' (default) applies no filter. Applied per event: only events matching the filter are counted."
+    },
+    "event_names": {
+      "description": "Restrict to these event names (matched against activity_col). Empty = every event in range.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Event Names",
+      "type": "array"
+    },
+    "filter_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UserFilterType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "filter_value": {
+      "default": "",
+      "title": "Filter Value",
+      "type": "string"
+    },
+    "include_device": {
+      "default": false,
+      "description": "Add a 'device_category' column from device.category (e.g. 'desktop', 'mobile').",
+      "title": "Include Device",
+      "type": "boolean"
+    },
+    "include_geo": {
+      "default": false,
+      "description": "Add a 'geo_country' column from geo.country. Unlike include_item_category, this is populated automatically by GA4's own IP geolocation -- no ecommerce/GTM implementation work required on the site's part -- so it's a reliably-populated, low-cardinality segment dimension even on properties where item_category is empty.",
+      "title": "Include Geo",
+      "type": "boolean"
+    },
+    "include_item_category": {
+      "default": false,
+      "description": "Add a 'category' column: the first item's item_category from the repeated `items` field. Matches the expression a downstream tool's static SQL template uses for CSV-export users, so both of that tool's GA4 data paths agree on this column.",
+      "title": "Include Item Category",
+      "type": "boolean"
+    },
+    "include_purchase_revenue": {
+      "default": false,
+      "description": "Add a 'revenue' column from ecommerce.purchase_revenue -- GA4's flat, typed FLOAT64 purchase-revenue field, populated directly on 'purchase' events (NULL elsewhere). Preferred over numeric_attribute_params=['value'] for purchase revenue specifically: it's a top-level column, not an event_params lookup, so there's no key-matching or typing ambiguity for the field most process-mining revenue analysis needs (AOV, revenue trend, value-based segmentation).",
+      "title": "Include Purchase Revenue",
+      "type": "boolean"
+    },
+    "include_traffic_source": {
+      "default": false,
+      "description": "Add 'traffic_source' and 'traffic_medium' columns for session-level attribution. Reads session_traffic_source_last_click.manual_campaign.{source,medium} (session-scoped last-click, the more correct source for a session_id_param extraction) with a COALESCE fallback to the event-level traffic_source.{source,medium} struct, which is present in every GA4 export schema version -- session_traffic_source_last_click was added later and would otherwise come back NULL against an older export.",
+      "title": "Include Traffic Source",
+      "type": "boolean"
+    },
+    "include_user_id": {
+      "default": true,
+      "description": "Emit user_pseudo_id as its own 'user_id' column, separate from whatever is used as case_id. Needed to build a composite case key (user_id + session id) downstream -- e.g. a process-mining tool whose case-key logic expects both. Only reason to disable: case_id_col is already user_pseudo_id and a duplicate column adds nothing.",
+      "title": "Include User Id",
+      "type": "boolean"
+    },
+    "numeric_attribute_params": {
+      "description": "event_params keys to unnest as extra NUMERIC (FLOAT64) event-attribute columns, e.g. ['value', 'engagement_time_msec']. Reads whichever of int_value/float_value/double_value is populated, instead of attribute_params' string_value-only read (which returns NULL for every numeric param).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Numeric Attribute Params",
+      "type": "array"
+    },
+    "session_id_param": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A nested event_params key, INT-valued (e.g. 'ga_session_id'), to use as the case identifier instead of case_id_col -- gives one case per session rather than one case per user across the whole date range. GA4's session id isn't a flat column, so it can't be passed via case_id_col; this builds the correlated event_params lookup instead. Session numbers reset per user and aren't globally unique alone -- pair with user_id (see include_user_id) to build a composite case key downstream, the way downstream process-mining tools do. Mutually exclusive with a non-default case_id_col.",
+      "title": "Session Id Param"
+    }
+  },
+  "required": [
+    "connection",
+    "date_range"
+  ],
+  "title": "EventLogExtractionParams",
+  "type": "object"
+}

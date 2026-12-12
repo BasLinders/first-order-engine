@@ -1,13 +1,15 @@
 """Bayesian result model."""
 
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
+
+from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
 from foe.core.models.common import BusinessCaseInput
 from foe.core.models.flags import RiskFlags
 
 
-class BayesianResult(BaseModel):
+class BayesianResult(FoeModel):
     """Standardized output for a single Bayesian variant comparison."""
 
     model_config = ConfigDict(frozen=True)
@@ -32,3 +34,7 @@ class BayesianResult(BaseModel):
     prior_betas: Optional[List[float]] = None
     biz_case: Optional[BusinessCaseInput] = None
     risk_flags: RiskFlags
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )

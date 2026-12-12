@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from foe.core.models import AlternativeHypothesis, RiskFlag
+from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import flag_codes
 from foe.stats.regression import ols_hc3
 from foe.frequentist.confidence import (
@@ -185,6 +186,7 @@ def run_lin_adjustment(
                     RELATIVE_CI_FIELLER if ci_rel is not None else None
                 ),
                 "risk_flags": flag_codes(flags),
+                "schema_version": SCHEMA_VERSION,
             }
         )
 

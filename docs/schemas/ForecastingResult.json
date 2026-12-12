@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "ForecastCVMetrics": {
+      "description": "Aggregate cross-validation metrics (Prophet's performance_metrics,\naveraged over the horizon rows).",
+      "properties": {
+        "horizon_periods": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon Periods",
+          "type": "integer"
+        },
+        "mape": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mape"
+        },
+        "rmse": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Rmse"
+        }
+      },
+      "required": [
+        "mape",
+        "rmse",
+        "horizon_periods"
+      ],
+      "title": "ForecastCVMetrics",
+      "type": "object"
+    },
+    "ForecastGranularity": {
+      "description": "Resampling frequency applied to the data before Prophet ever sees it.",
+      "enum": [
+        "daily",
+        "weekly",
+        "monthly"
+      ],
+      "title": "ForecastGranularity",
+      "type": "string"
+    },
+    "ForecastPoint": {
+      "description": "One row of a Prophet forecast, JSON-serializable.",
+      "properties": {
+        "ds": {
+          "format": "date",
+          "title": "Ds",
+          "type": "string"
+        },
+        "yhat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat"
+        },
+        "yhat_lower": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat Lower"
+        },
+        "yhat_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat Upper"
+        }
+      },
+      "required": [
+        "ds",
+        "yhat",
+        "yhat_lower",
+        "yhat_upper"
+      ],
+      "title": "ForecastPoint",
+      "type": "object"
+    },
+    "SingleTargetForecast": {
+      "description": "Forecast output for one target series (conversions or revenue).",
+      "properties": {
+        "components": {
+          "additionalProperties": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "description": "Component breakdown records (trend/seasonalities/holidays/regressors), keyed by component name, for the 'why' behind the forecast shape.",
+          "title": "Components",
+          "type": "object"
+        },
+        "conclusion": {
+          "default": "",
+          "title": "Conclusion",
+          "type": "string"
+        },
+        "cv_metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForecastCVMetrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "forecast": {
+          "items": {
+            "$ref": "#/$defs/ForecastPoint"
+          },
+          "title": "Forecast",
+          "type": "array"
+        },
+        "target": {
+          "title": "Target",
+          "type": "string"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target",
+        "forecast"
+      ],
+      "title": "SingleTargetForecast",
+      "type": "object"
+    }
+  },
+  "description": "Standardized output of ForecastingEngine.fit(). Holds one\nSingleTargetForecast per requested target: conversions and revenue are\nfit as two independent Prophet models rather than one derived from the\nother (see foe.forecasting.engine module docstring for why).",
+  "properties": {
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "granularity": {
+      "$ref": "#/$defs/ForecastGranularity"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "targets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SingleTargetForecast"
+      },
+      "title": "Targets",
+      "type": "object"
+    }
+  },
+  "required": [
+    "granularity",
+    "targets",
+    "conclusion"
+  ],
+  "title": "ForecastingResult",
+  "type": "object"
+}

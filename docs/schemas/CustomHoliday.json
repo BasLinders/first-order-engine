@@ -1,0 +1,36 @@
+{
+  "description": "A single user-defined holiday or event row, merged with any other\ncustom rows into the one dataframe Prophet expects via its `holidays`\nparameter. Lets Prophet treat this date as an exception to normal\nseasonality (e.g. a park's own event day, a closure, a promotion).",
+  "properties": {
+    "ds": {
+      "format": "date",
+      "title": "Ds",
+      "type": "string"
+    },
+    "holiday": {
+      "description": "Name of the holiday/event.",
+      "minLength": 1,
+      "title": "Holiday",
+      "type": "string"
+    },
+    "lower_window": {
+      "default": 0,
+      "description": "Days before `ds` also treated as part of the event (<= 0).",
+      "maximum": 0,
+      "title": "Lower Window",
+      "type": "integer"
+    },
+    "upper_window": {
+      "default": 0,
+      "description": "Days after `ds` also treated as part of the event (>= 0).",
+      "minimum": 0,
+      "title": "Upper Window",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "holiday",
+    "ds"
+  ],
+  "title": "CustomHoliday",
+  "type": "object"
+}

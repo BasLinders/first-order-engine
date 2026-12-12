@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "VariantPair": {
+      "description": "Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "string": {
+          "minLength": 1,
+          "title": "String",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "string"
+      ],
+      "title": "VariantPair",
+      "type": "object"
+    }
+  },
+  "description": "One experiment's identity and variant map, used by the *ExtractionParams models below.",
+  "properties": {
+    "experiment_id": {
+      "minLength": 1,
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "prefix": {
+      "description": "Substring shared by all this experiment's variant strings, used for LIKE matching.",
+      "minLength": 1,
+      "title": "Prefix",
+      "type": "string"
+    },
+    "variants": {
+      "items": {
+        "$ref": "#/$defs/VariantPair"
+      },
+      "minItems": 1,
+      "title": "Variants",
+      "type": "array"
+    }
+  },
+  "required": [
+    "experiment_id",
+    "prefix",
+    "variants"
+  ],
+  "title": "ExperimentDefinition",
+  "type": "object"
+}

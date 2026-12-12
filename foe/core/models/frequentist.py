@@ -1,13 +1,15 @@
 """Frequentist, Boschloo, and decision-risk result models."""
 
 from typing import Optional, Tuple
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
+
+from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.flags import RiskFlags
 
 
-class FrequentistResult(BaseModel):
+class FrequentistResult(FoeModel):
     """
     Standardized output for a single variant comparison.
     The Engine returns a List[FrequentistResult] for multi-variant tests.
@@ -64,9 +66,13 @@ class FrequentistResult(BaseModel):
         ),
     )
     risk_flags: RiskFlags
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )
 
 
-class BoschlooResult(BaseModel):
+class BoschlooResult(FoeModel):
     """
     Output of BoschlooEngine for a single challenger-vs-control comparison.
     Separate from FrequentistResult so the exact test can evolve independently
@@ -118,9 +124,13 @@ class BoschlooResult(BaseModel):
     ci_method: str = "newcombe_hybrid_score"
     conclusion: str
     risk_flags: RiskFlags
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )
 
 
-class DecisionRiskResult(BaseModel):
+class DecisionRiskResult(FoeModel):
     """
     Output of foe.frequentist.risk.assess_risk: the false-positive and
     false-negative risk of one comparison, with the assumptions used, so a UI
@@ -159,3 +169,7 @@ class DecisionRiskResult(BaseModel):
         ),
     )
     risk_flags: RiskFlags
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )

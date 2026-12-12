@@ -1,0 +1,217 @@
+{
+  "$defs": {
+    "CustomHoliday": {
+      "description": "A single user-defined holiday or event row, merged with any other\ncustom rows into the one dataframe Prophet expects via its `holidays`\nparameter. Lets Prophet treat this date as an exception to normal\nseasonality (e.g. a park's own event day, a closure, a promotion).",
+      "properties": {
+        "ds": {
+          "format": "date",
+          "title": "Ds",
+          "type": "string"
+        },
+        "holiday": {
+          "description": "Name of the holiday/event.",
+          "minLength": 1,
+          "title": "Holiday",
+          "type": "string"
+        },
+        "lower_window": {
+          "default": 0,
+          "description": "Days before `ds` also treated as part of the event (<= 0).",
+          "maximum": 0,
+          "title": "Lower Window",
+          "type": "integer"
+        },
+        "upper_window": {
+          "default": 0,
+          "description": "Days after `ds` also treated as part of the event (>= 0).",
+          "minimum": 0,
+          "title": "Upper Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "holiday",
+        "ds"
+      ],
+      "title": "CustomHoliday",
+      "type": "object"
+    },
+    "ForecastGranularity": {
+      "description": "Resampling frequency applied to the data before Prophet ever sees it.",
+      "enum": [
+        "daily",
+        "weekly",
+        "monthly"
+      ],
+      "title": "ForecastGranularity",
+      "type": "string"
+    },
+    "GrowthMode": {
+      "description": "Prophet's trend curve. LOGISTIC is an available option, not a default:\nit requires a concrete capacity ceiling (`cap`) and should only be used\nwhen one genuinely exists (e.g. a venue's physical capacity).",
+      "enum": [
+        "linear",
+        "logistic"
+      ],
+      "title": "GrowthMode",
+      "type": "string"
+    },
+    "SeasonalityMode": {
+      "description": "ADDITIVE: seasonal swings stay a constant absolute size regardless of\ntrend. MULTIPLICATIVE: seasonal swings scale with the trend (e.g. a\ngrowing business's summer peak grows too).",
+      "enum": [
+        "additive",
+        "multiplicative"
+      ],
+      "title": "SeasonalityMode",
+      "type": "string"
+    }
+  },
+  "description": "Settings envelope for ForecastingEngine.fit(). Fully validated at\nconstruction time so a caller building this from a UI form gets\nimmediate, specific feedback instead of a failure deep inside Prophet.\n\nThe row-level history itself is passed to the engine as a\n``pandas.DataFrame``, not through this model, for the same reason as\nContinuousMetricConfig: it is the wrong shape for a JSON settings\ncontract.",
+  "properties": {
+    "cap": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Required saturating maximum when growth='logistic'.",
+      "title": "Cap"
+    },
+    "conversions_col": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Column to forecast as 'conversions'.",
+      "title": "Conversions Col"
+    },
+    "cv_horizon_periods": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Cross-validation horizon, in the chosen granularity's units. Defaults to `periods` when omitted; cross-validation is skipped entirely (not run and not faked) when history is too short for it to mean anything.",
+      "title": "Cv Horizon Periods"
+    },
+    "date_col": {
+      "description": "Name of the date column in the input data.",
+      "title": "Date Col",
+      "type": "string"
+    },
+    "floor": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional saturating minimum when growth='logistic'.",
+      "title": "Floor"
+    },
+    "granularity": {
+      "$ref": "#/$defs/ForecastGranularity",
+      "default": "daily"
+    },
+    "growth": {
+      "$ref": "#/$defs/GrowthMode",
+      "default": "linear"
+    },
+    "holidays": {
+      "description": "Custom holidays/events merged into Prophet's holidays dataframe.",
+      "items": {
+        "$ref": "#/$defs/CustomHoliday"
+      },
+      "title": "Holidays",
+      "type": "array"
+    },
+    "interval_width": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.95,
+      "title": "Interval Width"
+    },
+    "periods": {
+      "description": "Future steps to forecast, in the chosen granularity's units.",
+      "exclusiveMinimum": 0,
+      "title": "Periods",
+      "type": "integer"
+    },
+    "regressors": {
+      "description": "Column names in the input data to add as Prophet regressors. Fully opt-in -- nothing is added automatically, including weather.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Regressors",
+      "type": "array"
+    },
+    "revenue_col": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Column to forecast as 'revenue'.",
+      "title": "Revenue Col"
+    },
+    "seasonality_mode": {
+      "$ref": "#/$defs/SeasonalityMode",
+      "default": "multiplicative"
+    }
+  },
+  "required": [
+    "date_col",
+    "periods"
+  ],
+  "title": "ForecastingEngineConfig",
+  "type": "object"
+}

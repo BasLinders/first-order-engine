@@ -1,0 +1,21 @@
+{
+  "description": "An inclusive start/end date pair for a GA4 events_* extraction.",
+  "properties": {
+    "end_date": {
+      "format": "date",
+      "title": "End Date",
+      "type": "string"
+    },
+    "start_date": {
+      "format": "date",
+      "title": "Start Date",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start_date",
+    "end_date"
+  ],
+  "title": "DateRange",
+  "type": "object"
+}

@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "MatchStrategy": {
+      "description": "How a raw GA4 event-param string is matched against a known variant string.",
+      "enum": [
+        "exact",
+        "like"
+      ],
+      "title": "MatchStrategy",
+      "type": "string"
+    }
+  },
+  "description": "Maps a GA4 event -- optionally narrowed by one event_params condition --\nto a named KPI: the number of users who fired it. The mapping step that\nlets any site (ecommerce, SaaS, lead-gen) define its own KPIs instead of\nthe builders' built-in ecommerce ones. Examples:\n\n  KpiEvent(name=\"signups\", event_name=\"sign_up\")\n  KpiEvent(name=\"trial_starts\", event_name=\"begin_trial\")\n  KpiEvent(name=\"pricing_views\", event_name=\"page_view\",\n           param_key=\"page_location\", param_value=\"/pricing\")\n\nEach KPI comes out as a column named kpi_<name> (the prefix keeps it\nclear of every built-in column); the baseline's aggregate shape adds\ntotal_/mobile_/desktop_ in front, like its other columns. In experiment\nexports it respects post_exposure_filter like the built-in KPIs do.",
+  "properties": {
+    "event_name": {
+      "description": "GA4 event_name that counts toward this KPI.",
+      "minLength": 1,
+      "title": "Event Name",
+      "type": "string"
+    },
+    "name": {
+      "description": "KPI name (letters, digits, underscore); the output column is kpi_<name>.",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,59}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "param_key": {
+      "anyOf": [
+        {
+          "pattern": "^[A-Za-z0-9_]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional event_params key to narrow the event by (e.g. 'page_location').",
+      "title": "Param Key"
+    },
+    "param_match": {
+      "$ref": "#/$defs/MatchStrategy",
+      "default": "like",
+      "description": "'like' (default): param_value is a substring. 'exact': whole-value match."
+    },
+    "param_value": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Value param_key's string_value must match -- required together with param_key.",
+      "title": "Param Value"
+    }
+  },
+  "required": [
+    "name",
+    "event_name"
+  ],
+  "title": "KpiEvent",
+  "type": "object"
+}

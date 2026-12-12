@@ -1,0 +1,51 @@
+{
+  "description": "Aggregate cross-validation metrics (Prophet's performance_metrics,\naveraged over the horizon rows).",
+  "properties": {
+    "horizon_periods": {
+      "exclusiveMinimum": 0,
+      "title": "Horizon Periods",
+      "type": "integer"
+    },
+    "mape": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mape"
+    },
+    "rmse": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Rmse"
+    }
+  },
+  "required": [
+    "mape",
+    "rmse",
+    "horizon_periods"
+  ],
+  "title": "ForecastCVMetrics",
+  "type": "object"
+}
