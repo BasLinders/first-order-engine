@@ -158,8 +158,6 @@ review. Options for $\hat p_1 = 0$, $\hat p_0 > 0$:
    the ratio rather than on the log scale. Needs a primary source (§7).
 2. Report no relative interval and set a flag, until option 1 has a reviewed source.
 
-Recommendation: option 2 in this PR; option 1 as a follow-up once the source is reviewed.
-
 ## 4. Edge cases
 
 | Case | Behavior |
