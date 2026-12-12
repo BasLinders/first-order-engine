@@ -22,6 +22,7 @@ theme:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Risk flags: risk-flags.md
   - API reference:
       - Overview: reference/index.md
       - foe.core.models: reference/core-models.md
@@ -40,6 +41,7 @@ nav:
       - Dependency reduction: dev/dependency-reduction.md
       - Module split: dev/module-split.md
       - Roadmap: dev/roadmap.md
+      - Risk flags (A1): dev/design/risk-flags.md
       - Derivations:
           - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
   - Changelog: changelog.md

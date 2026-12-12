@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Added: structured risk flags
+
+Results reported problems only as free text (`warning`, `warnings`, `fit_warnings`), and some
+conditions not at all (a sample ratio mismatch, an inferred control, an undefined relative
+interval). A program could only find them by parsing English.
+
+- **`RiskFlag`** (`foe.core.models`): a string enum of stable codes, each with a fixed severity.
+  Gating (`srm_detected`): resolve before reading the result. Diagnostic (the other 16): the
+  result stands, but its reading changes. `RiskFlag.is_gating` and `GATING_FLAGS` give the
+  severity.
+- **`risk_flags`** on `FrequentistResult`, `BoschlooResult`, `BayesianResult`,
+  `ContinuousMetricResult` and `DecisionRiskResult`, and a `"risk_flags"` key (code strings) on
+  the dicts of `run_lin_adjustment`, `SRMEngine.calculate_chi_squared`,
+  `SRMEngine.diagnose_segments`, `InteractionEngine.run_interaction_analysis` and
+  `screen_pairwise_interactions`. Always present, empty when nothing applies, without duplicates
+  and in a fixed order.
+- New checks behind the codes: `sparse_conversions` (an arm with fewer than 5 conversions or 5
+  non-conversions), `control_inferred` (Lin's adjustment without `control_label`),
+  `high_false_positive_risk` (`fpr_at_p` above 0.20), `relative_interval_undefined` /
+  `relative_interval_unbounded`, `srm_detected` and `segment_srm_detected`. The other codes
+  mark conditions that already produced a warning text.
+- Every code, its trigger and what to do: `docs/risk-flags.md` (the Risk flags page of the docs).
+- Additive: existing fields and warning texts are unchanged. JSON written before this version
+  still validates (the field defaults to empty). Code that compares the full key set of a
+  result dict will see the new `"risk_flags"` key.
+
 ### Added: confidence intervals for relative lift
 
 Relative lift was reported as a point estimate only. A common workaround, dividing the

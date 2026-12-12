@@ -202,6 +202,7 @@ def run_comparison_suite(
         posthoc_test_name=outcome.posthoc_test_name if outcome.posthoc else None,
         conclusion=conclusion,
         warnings=warnings,
+        risk_flags=outcome.flags,
         dispersion_alpha=outcome.dispersion_alpha,
         variance_mean_ratio=_finite_or_none(outcome.variance_mean_ratio),
         distribution_test_name=outcome.distribution_test_name,
@@ -269,6 +270,14 @@ class ContinuousMetricEngine:
     The row-level data is a ``pandas.DataFrame``; all settings arrive via a
     frozen ``ContinuousMetricConfig`` and the result is a frozen, JSON-
     serializable ``ContinuousMetricResult``.
+
+    ``risk_flags`` on the result: primary_test_failed (the global test could
+    not be computed and was treated as non-significant),
+    secondary_test_failed (distribution test, two-part spend test or a
+    post-hoc), rank_test_fallback (a rank test replaced the test of means),
+    poor_distribution_fit (Gamma route) and posthoc_not_run (3+ groups,
+    significant, no control_label). Notices about dropped or missing zero
+    rows stay in ``warnings`` only.
     """
 
     # ------------------------------------------------------------------ #

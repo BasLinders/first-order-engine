@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from foe.core.models import PairwiseComparisonResult, TwoPartResult
+from foe.core.models import PairwiseComparisonResult, RiskFlag, TwoPartResult
 
 
 # NB2 dispersion at or below this is treated as "at the lower bound", i.e. the
@@ -64,6 +64,7 @@ class _PathOutcome:
     # Zero-inflated per-visitor data: conversion x spend-per-buyer tests.
     two_part: TwoPartResult | None = None
     extra_warnings: list[str] = field(default_factory=list)
+    flags: list[RiskFlag] = field(default_factory=list)
 
 
 def _finite_or_none(x) -> float | None:

@@ -24,7 +24,8 @@ from typing import Dict, Optional
 import numpy as np
 from foe.stats.distributions import norm
 
-from foe.core.models import AlternativeHypothesis, DecisionRiskResult
+from foe.core.models import AlternativeHypothesis, DecisionRiskResult, RiskFlag
+from foe.frequentist.flags import HIGH_FPR_THRESHOLD
 
 __all__ = [
     "DEFAULT_PRIOR",
@@ -206,11 +207,22 @@ def assess_risk(
 
     The result is significant when p_value < alpha, as in FOE's engines.
     fpr and fndr are always filled; fpr_at_p only for significant results.
+    risk_flags gets high_false_positive_risk when fpr_at_p > 0.20.
     """
     alternative = AlternativeHypothesis(alternative)
     _validate(alpha, power, prior)
     _check_closed_unit("p_value", p_value)
     is_significant = bool(p_value < alpha)
+    fpr_p = (
+        fpr_at_p_value(p_value, alpha, power, prior, alternative)
+        if is_significant
+        else None
+    )
+    flags = (
+        [RiskFlag.HIGH_FALSE_POSITIVE_RISK]
+        if fpr_p is not None and fpr_p > HIGH_FPR_THRESHOLD
+        else []
+    )
     return DecisionRiskResult(
         p_value=float(p_value),
         alternative=alternative,
@@ -220,9 +232,6 @@ def assess_risk(
         is_significant=is_significant,
         fpr=false_positive_risk(alpha, power, prior),
         fndr=false_negative_discovery_rate(alpha, power, prior),
-        fpr_at_p=(
-            fpr_at_p_value(p_value, alpha, power, prior, alternative)
-            if is_significant
-            else None
-        ),
+        fpr_at_p=fpr_p,
+        risk_flags=flags,
     )

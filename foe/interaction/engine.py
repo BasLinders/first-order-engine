@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple
 
+from foe.core.models.flags import RiskFlag, flag_codes
 from foe.interaction.design import DesignColumn, factorial_design
 from foe.stats.distributions import chi2, norm
 from foe.stats.glm import BinomialGLMResult, binomial_glm
@@ -129,7 +130,9 @@ class InteractionEngine:
                 coefficient, std_err, z_score, p_value, is_significant,
                 conclusion. A term the data cannot estimate (its variant
                 combinations are missing) has nan coefficient, std_err,
-                z_score and p_value.
+                z_score and p_value. risk_flags (list[str]): separation or
+                not_converged (model-level, on every term) and
+                term_not_estimable (that term only).
             fit_warnings (list[str]): Human-readable messages: perfect
                 separation (a variant combination with a 0% or 100%
                 conversion rate), terms that are not estimable, and
@@ -150,12 +153,15 @@ class InteractionEngine:
             raise ValueError(f"Interaction model fitting failed: {e}") from e
 
         fit_warnings: List[str] = []
+        model_flags: List[RiskFlag] = []
         # The factorial model is saturated on the observed combinations, so
         # its MLE exists exactly when no combination has a 0% or 100% rate.
         conv, vis = cells["conversions"], cells["visitors"]
         if ((conv == 0) | (conv == vis)).any() or fit.boundary:
             fit_warnings.append(_SEPARATION_WARNING)
+            model_flags.append(RiskFlag.SEPARATION)
         elif not fit.converged:
+            model_flags.append(RiskFlag.NOT_CONVERGED)
             fit_warnings.append(
                 f"The model did not converge in {fit.iterations} iterations. "
                 f"Coefficient estimates and p-values may be unreliable."
@@ -168,14 +174,21 @@ class InteractionEngine:
                 f"were left out of the model."
             )
 
-        return self._format_results(columns, fit, alpha=alpha), fit_warnings
+        results = self._format_results(columns, fit, alpha, model_flags)
+        return results, fit_warnings
 
     def _format_results(
-        self, columns: List[DesignColumn], fit: BinomialGLMResult, alpha: float
+        self,
+        columns: List[DesignColumn],
+        fit: BinomialGLMResult,
+        alpha: float,
+        model_flags: List[RiskFlag],
     ) -> List[Dict[str, Any]]:
         """
         One JSON-ready dict per design column. Uses the caller-supplied alpha
         for both is_significant and conclusion so the two always agree.
+        model_flags (separation, non-convergence) go on every term;
+        term_not_estimable only on aliased terms.
         """
         with np.errstate(divide="ignore", invalid="ignore"):
             z_scores = fit.params / fit.bse
@@ -209,6 +222,10 @@ class InteractionEngine:
                     "p_value": float(p),
                     "is_significant": bool(p < alpha),
                     "conclusion": conclusion,
+                    "risk_flags": flag_codes(
+                        [*model_flags, RiskFlag.TERM_NOT_ESTIMABLE]
+                        if aliased else model_flags
+                    ),
                 }
             )
         return results
@@ -253,6 +270,8 @@ class InteractionEngine:
                 `":" in raw_term` holds), plus:
 
                 - q_value: Benjamini-Hochberg adjusted p-value.
+                - risk_flags: ["continuity_correction_applied"] when the
+                  pair needed the 0.5 correction, otherwise empty.
                 - is_interaction: always True.
                 - test_pair: [A, B].
                 - pair_chi2, pair_df, pair_p_value: joint Wald test that all
@@ -332,6 +351,7 @@ class InteractionEngine:
             )
 
         warning = ""
+        pair_flags: List[str] = []
         if ((conversions == 0) | (conversions == visitors)).any():
             # Haldane-Anscombe correction: the log-odds of a 0% or 100% cell
             # is infinite, so add half a conversion and half a non-conversion
@@ -343,6 +363,7 @@ class InteractionEngine:
                 f"rate, so 0.5 was added to the conversions and non-conversions of "
                 f"every combination for this pair. Treat its estimates with caution."
             )
+            pair_flags = [RiskFlag.CONTINUITY_CORRECTION_APPLIED.value]
 
         non_conversions = visitors - conversions
         log_odds = np.log(conversions / non_conversions)
@@ -385,6 +406,7 @@ class InteractionEngine:
                     "pair_chi2": pair_chi2,
                     "pair_df": pair_df,
                     "pair_p_value": pair_p,
+                    "risk_flags": list(pair_flags),
                 }
             )
         return rows, warning

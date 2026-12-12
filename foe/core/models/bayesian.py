@@ -4,6 +4,7 @@ from typing import List, Optional
 from pydantic import BaseModel, Field, ConfigDict
 
 from foe.core.models.common import BusinessCaseInput
+from foe.core.models.flags import RiskFlags
 
 
 class BayesianResult(BaseModel):
@@ -30,3 +31,4 @@ class BayesianResult(BaseModel):
     prior_alphas: Optional[List[float]] = None
     prior_betas: Optional[List[float]] = None
     biz_case: Optional[BusinessCaseInput] = None
+    risk_flags: RiskFlags

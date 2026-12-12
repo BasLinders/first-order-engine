@@ -4,6 +4,8 @@ from enum import Enum
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field, ConfigDict
 
+from foe.core.models.flags import RiskFlags
+
 
 class AnalysisUnit(str, Enum):
     """
@@ -311,3 +313,4 @@ class ContinuousMetricResult(BaseModel):
     two_part: Optional[TwoPartResult] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)
+    risk_flags: RiskFlags

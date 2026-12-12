@@ -87,6 +87,7 @@ class TestAgainstR:
         results, warnings = engine.screen_pairwise_interactions(df, ["x", "y"])
         assert len(warnings) == 1 and "0.5 was added" in warnings[0]
         (r,) = results
+        assert r["risk_flags"] == ["continuity_correction_applied"]
         assert r["coefficient"] == pytest.approx(-2.7413130749660839, **TOL)
         assert r["std_err"] == pytest.approx(1.5026372456659682, **TOL)
         assert r["p_value"] == pytest.approx(0.068101506984040369, **TOL)

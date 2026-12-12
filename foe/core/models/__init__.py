@@ -10,6 +10,10 @@ from foe.core.models.common import (
     BusinessCaseInput,
     ExperimentInput,
 )
+from foe.core.models.flags import (
+    GATING_FLAGS,
+    RiskFlag,
+)
 from foe.core.models.frequentist import (
     FrequentistResult,
     BoschlooResult,
@@ -79,6 +83,8 @@ __all__ = [
     "AlternativeHypothesis",
     "BusinessCaseInput",
     "ExperimentInput",
+    "RiskFlag",
+    "GATING_FLAGS",
     "FrequentistResult",
     "BoschlooResult",
     "DecisionRiskResult",
