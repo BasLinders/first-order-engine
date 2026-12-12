@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.2.0 (2026-12-12)
+
+Additive for Python callers: relative-lift intervals, structured risk flags, published JSON
+schemas with a `schema_version`, and JSON that round-trips. One change for JSON readers:
+infinite values are now written as `"Infinity"` / `"-Infinity"` instead of `null` (see the first
+entry). Requires `pydantic>=2.8`. What later releases may change is in `docs/stability.md`.
+
 ### Changed: JSON encoding of infinite and NaN values
 
 Infinite and NaN values are now written to JSON as the strings `"Infinity"`, `"-Infinity"` and
@@ -127,6 +134,8 @@ the sample size.
   drifted, including the continuous decision tree (Games-Howell after Welch's ANOVA on
   non-normal data; Dunn only on the rank-test fallback) and the `run_synthesis` standard
   error formula.
+
+## 2.1.0 (2026-12-10)
 
 ### Added: two-part breakdown for zero-inflated per-visitor KPIs
 

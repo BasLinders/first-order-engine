@@ -523,6 +523,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `release/2.2.0` | Release | Version 2.2.0: C1.5, A1, A3 and the documentation and fixes since 2.1.0. Changelog split into version sections (2.2.0, 2.1.0). |
 | 2026-12-12 | `contract/schemas` | A3 | Implemented with all five recommendations: `FoeModel` base with non-finite values as JSON strings, `foe.schemas` (41 schemas, `to_json` / `from_json`), committed snapshot in `docs/schemas/` with a contract-level test, `schema_version` "1", `TypedDict`s for the dict results, `docs/stability.md`. `pydantic>=2.8`. |
 | 2026-12-12 | `contract/schemas` | A3 (note) | Design note for schemas and versioning: non-finite values as JSON strings, `foe.schemas` with a committed snapshot, `TypedDict` schemas for the five dict results, one `schema_version`, `docs/stability.md`. Five decisions for the maintainer. |
 | 2026-12-12 | `contract/risk-flags` | A1 | Implemented with all five recommendations: `RiskFlag` and `GATING_FLAGS` in `foe.core.models`, `risk_flags` on five result models and five dict results, 17 codes, user-facing page `docs/risk-flags.md` (checked by a test). |
