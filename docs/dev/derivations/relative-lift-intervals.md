@@ -189,7 +189,8 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 - **Hand-computed cases:** two worked examples in the tests, including one with $A \le 0$.
 - **Property tests:** the relative interval excludes 0 exactly when `is_significant` (Fieller,
   independent arms); swapping the arms maps $[L, U]$ to $[1/(1+U) - 1,\ 1/(1+L) - 1]$.
-- **Calibration:** the coverage grid of §1, extended to one-sided bounds and $\varphi \ne 1$.
+- **Calibration:** the coverage grid of §1, extended to one-sided bounds, $\varphi \ne 1$, low
+  counts (about 10 conversions per arm) and log-normal revenue (§7).
   Tolerance: Monte Carlo error at 200,000 replications (about ±0.1 percentage point).
 
 ## 7. Checked against the literature
@@ -200,11 +201,37 @@ Recommendation: option 2 in this PR; option 1 as a follow-up once the source is 
 |---|---|---|
 | Franz, V. H. (2007). *Ratios: a short guide to confidence limits and proper use.* arXiv:0710.2024 | Open (arXiv) | The Fieller quadratic and its roots (eq. 4) match §3.1, including the covariance term. Three cases: bounded when $\bar x^2/\hat\sigma^2_{\bar X} > t^2_q$, which is $A > 0$ here, i.e. the denominator's interval excludes 0; otherwise the complement of an interval or the whole line (eq. 5 separates the two). Also gives the untransformed delta-method interval for a ratio (eq. 7) and says it fails when the denominator is near 0. Cites Fieller as the source of the theorem without Fieller's equation numbers. Does not discuss the log-ratio interval. |
 | Zou & Donner (2008), full text | Open (author-hosted copy on the first author's university page) | MOVER limits for a difference (eqs. 1–2); the risk ratio built on the log scale from Wilson limits (§3.1); the log-scale delta interval as the standard textbook formula, with unequal tails in small samples (Table I); the 1/(2n) convention for zero counts used only in the evaluation. |
+| Deng, A., Knoblich, U. & Lu, J. (2018). *Applying the delta method in metric analytics: a practical guide with novel ideas.* KDD 2018; arXiv:1803.06336 | Open (arXiv, v4 HTML) | Fieller's interval for the percent change (eq. 2), with a t quantile and the covariance term; the delta-method interval (eq. 4) as its large-sample limit; a second-order bias correction for the point estimate (§2.2, Algorithm 1). The half-width of eq. 2 agrees with §3.1. Its centre does not: for independent arms, eq. 2 as rendered in the v4 HTML centres the interval at $(R - 1)/(1 - g)$, while solving the §3.1 quadratic gives $(R - 1 + g)/(1 - g)$, with $R = \hat a/\hat b$ and $g = z^2 v_b/\hat b^2$. The simulation below shows the quadratic's centre is the one that keeps nominal coverage. FOE solves the quadratic and does not use eq. 2's closed form. To be checked against the published version before the discrepancy is reported anywhere. |
 | Bibliographic records (Crossref, JSTOR listings) | Open | Volume, issue and pages for Fieller (1954) and Zou & Donner (2008); volume and pages for Katz et al. (1978). |
 
 Two conclusions follow. The formulas in §3.1 and §3.3 agree with these sources. §3.3 has changed:
 log-scale MOVER cannot handle a zero count, so the zero case is now an open option instead of an
 assumed fallback.
+
+AI-generated summaries were used only to find sources. Nothing in this note rests on them: each
+claim above was checked in the source itself.
+
+### Simulation cross-check: low counts and skewed revenue
+
+Nominal 95%, two-sided, normal quantile, 50,000 replications per row, equal arms. "Fieller" is the
+§3.1 quadratic. An independently written closed form of Fieller's interval agreed with it to within
+$10^{-13}$ in every replication. "No +g" is Fieller with the centre $(R - 1)/(1 - g)$. Delta is the
+untransformed delta-method interval for the ratio. The rare unbounded Fieller sets (1.1% of
+replications in the second row, none elsewhere) count as covering the true lift.
+
+| Scenario | True lift | Mean $g$ | Delta | Fieller | No +g |
+|---|---|---|---|---|---|
+| Normal means, n = 30, CV 0.8 | +10% | 0.088 | 94.9% | 94.7% | 94.8% |
+| Bernoulli, n = 500, 2% → 2.4% (about 10 conversions per arm) | +20% | 0.426 | 92.5% | 95.9% | 92.8% |
+| Bernoulli, n = 5,000, 2% → 2.2% | +10% | 0.038 | 94.8% | 95.0% | 94.7% |
+| Log-normal revenue, n = 500, σ = 1.2 | +10% | 0.024 | 94.4% | 95.2% | 94.4% |
+
+At about 10 conversions per arm the delta interval undercovers (92.5%) and Fieller is slightly
+conservative (95.9%, tails 2.0% and 2.1%). Dropping the $+g$ term from the centre loses that
+advantage (92.8%). Fieller held nominal coverage on log-normal revenue at n = 500, so this run gives
+no sign of undercoverage from skewness at that sample size. The normal case at n = 30 is about 0.3
+points under nominal for every method, as expected from using the normal quantile with 30 units per
+arm. The low-count Bernoulli row and the log-normal row join the calibration grid (§6).
 
 ### Open: maintainer to do
 
@@ -215,5 +242,7 @@ signed off against its primary sources.
       against it and fill in the equation numbers.
 - [ ] **Buy Katz et al. (1978)** (doi:10.2307/2530610). Confirm that "Method C" is the log-ratio
       interval of §3.2, and record its equation numbers and the issue number.
+- [ ] Check Deng et al. (2018), eq. 2, against the published version, to settle whether its
+      centre omits $+g$ or the HTML rendering does.
 - [ ] Choose a primary source for a ratio interval that admits a zero numerator (§3.3, option 1)
       before that follow-up starts. Check open access first.

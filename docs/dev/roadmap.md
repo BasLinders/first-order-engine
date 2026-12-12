@@ -370,5 +370,6 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Deng et al. (2018) added to the literature check; its Fieller centre for independent arms differs from the quadratic's (to confirm against the published version). Low-count and log-normal simulation added; both join the calibration grid. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Derivation note checked against open literature (Franz 2007; Zou & Donner 2008 full text): formulas agree; the zero-count fallback reopened. Papers to buy added to the maintainer to-do. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | Setup, C1.5 (note) | This roadmap replaces the gap analysis; C1.5 audit and derivation note, awaiting review. |
