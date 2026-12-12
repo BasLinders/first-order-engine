@@ -2,7 +2,7 @@ import string
 import numpy as np
 import pandas as pd
 from foe.stats.distributions import norm, beta
-from typing import List, Dict, Tuple, Any
+from typing import List, Dict, Tuple, Any, Optional
 from foe.core.models import AlternativeHypothesis, SingleTargetForecast
 
 
@@ -107,12 +107,37 @@ class VizEngine:
     def get_frequentist_forest_plot(
         variant_labels: List[str],
         uplifts: List[float],
-        conf_intervals: List[Tuple[float, float]]
+        conf_intervals: List[Optional[Tuple[float, float]]],
+        alpha: float = 0.05,
     ) -> Dict[str, Any]:
-        """Formats uplift and CI data specifically for Whisker charts."""
+        """
+        Formats relative lifts and their intervals for whisker charts.
+
+        conf_intervals must be on the same scale as uplifts: pass each
+        result's ci_relative (FrequentistResult or BoschlooResult). Do not
+        pass ci_diff, which is on the absolute scale, or ci_diff divided by
+        the control rate, which ignores the control rate's own uncertainty
+        and undercovers for positive lifts.
+
+        An interval of None (no relative interval available) gives None
+        error bars and is_significant False. alpha is the level the
+        intervals were computed at; it sets the caption's confidence level.
+        """
         forest_data = []
         sig_count = 0
-        for label, uplift, (low, high) in zip(variant_labels, uplifts, conf_intervals):
+        for label, uplift, interval in zip(variant_labels, uplifts, conf_intervals):
+            if interval is None:
+                forest_data.append(
+                    {
+                        "label": label,
+                        "mean": float(uplift),
+                        "error_minus": None,
+                        "error_plus": None,
+                        "is_significant": False,
+                    }
+                )
+                continue
+            low, high = interval
             is_sig = not (low <= 0 <= high)
             if is_sig:
                 sig_count += 1
@@ -126,9 +151,10 @@ class VizEngine:
                 }
             )
 
+        level = f"{(1 - alpha) * 100:g}%"
         return {
             "chart_data": forest_data,
-            "chart_caption": f"Effect sizes and 95% Confidence Intervals. {sig_count} variant(s) show a statistically significant effect."
+            "chart_caption": f"Relative lifts and {level} confidence intervals. {sig_count} variant(s) show a statistically significant effect."
         }
 
     # --- Bayesian Visualizations ---

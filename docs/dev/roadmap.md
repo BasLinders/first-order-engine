@@ -246,7 +246,7 @@ Done in full as C4.1.
 | C1.2 | **Pre-registered analysis plan object**: metrics and roles, estimand, method, alpha, MDE, correction, looks, planned n, covariates. Hashed; each analysis checks itself against the plan and flags `metric_added_post_hoc`, `alpha_changed`, `stopped_before_plan`, `covariates_changed`. | ☐ |
 | C1.3 | **Calibration as a CI gate**: Monte Carlo false-positive rate and coverage for every estimator on a fixed grid (base rates, n, splits, tail heaviness). The build fails outside tolerance. Feeds A10. | ☐ |
 | C1.4 | **Property-based tests**: scale and shift invariance, invariance to relabelling arms, degenerate and extreme inputs (0%, 100%, n = 2, values around 1e12). | ☐ |
-| C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval wherever a relative lift is reported; the log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ◐ |
+| C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Missing or unbounded intervals go in `warning` until A1's risk flags exist. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
 | C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
 
 ### C2. A/B/n inference completeness
@@ -333,7 +333,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 
 | Stage | Items | Status |
 |---|---|---|
-| 1. Setup | This roadmap, then C1.5 | ◐ |
+| 1. Setup | This roadmap, then C1.5 | ☑ |
 | 2. Contract | A1 → A3 → A5 → A4 → A2 | ☐ |
 | 3. Trust | C1.3 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
@@ -499,8 +499,6 @@ the published version. A source turns ☑ once its derivation note has been chec
 
 Actions only the maintainer can take. Tick them off here; the item they unblock is in brackets.
 
-- [ ] Review the [relative-lift derivation note](derivations/relative-lift-intervals.md) and
-      sign off its Fieller interval at tier 2 (§7). [C1.5]
 - [ ] Optional, any time: check whether free online reading (a registered publisher or archive
       account, or a public-library subscription) gives access to Fieller (1954) and Katz et al.
       (1978). Either one read in full moves its part of C1.5 to tier 1. [C1.5]
@@ -513,6 +511,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `methods/relative-lift-intervals` | C1.5 | Implemented: `ci_relative` / `ci_relative_method` on frequentist and Boschloo results and Lin's adjustment (Fieller; MOVER with Wilson limits for Boschloo and degenerate counts). R check in notebook 08 (55 checks, base R), calibration test, forest plot takes relative intervals. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All, C1.5 | Two-tier source rule (rule 3): primary source when free, otherwise two independent open sources; nothing is bought. Reading list marks Paywalled instead of Buy; to-buy table removed. C1.5's Fieller interval meets tier 2; the log-ratio option is deferred until a second open source. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All | Reading list: primary sources per item, with access (open or buy), and a to-buy list per stage. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Deng et al. (2018) added to the literature check; its Fieller centre for independent arms differs from the quadratic's (to confirm against the published version). Low-count and log-normal simulation added; both join the calibration grid. |

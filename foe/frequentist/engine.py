@@ -7,8 +7,13 @@ from typing import List
 
 from foe.core.models import ExperimentInput, FrequentistResult
 from foe.frequentist.confidence import (
+    RELATIVE_CI_FIELLER,
+    RELATIVE_CI_MOVER,
     compute_interval_difference,
+    compute_mover_relative_interval,
     compute_newcombe_interval,
+    compute_relative_interval,
+    relative_interval_warning,
 )
 from foe.frequentist.inference import apply_sidak, run_ztest
 from foe.frequentist.conclusions import generate_conclusion_statement
@@ -39,14 +44,23 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
 
     so SE is multiplied by \(\sqrt{\varphi}\), not \(\varphi\) directly.
 
+    ci_relative is Fieller's interval for the relative lift (Fieller 1954),
+    using the same φ-scaled arm variances and alpha, so it excludes 0 exactly
+    when the result is significant.
+
     Edge cases:
-      * Control rate 0: uplift is None (relative lift undefined); the
-        conclusion's direction comes from the absolute difference.
+      * Control rate 0: uplift and ci_relative are None (relative lift
+        undefined); the conclusion's direction comes from the absolute
+        difference.
+      * Challenger rate 0 (control > 0): ci_relative is None, since Fieller's
+        set collapses to a point at -100%, and `warning` says so.
       * Both arms at 0% or 100% (unpooled SE = 0): the test falls back to
         the pooled SE (the textbook SE under H0, still φ-scaled) and the
         interval to Newcombe's score interval (no φ), and `warning` is set.
         Identical degenerate arms then give p = 1; opposite ones (0% vs
         100%) are correctly significant instead of reported as flat.
+        ci_relative then uses MOVER with Wilson limits (no φ), the relative
+        counterpart of Newcombe's interval.
     """
     labels = data.labels or [f"Variant {i}" for i in range(len(data.visitors))]
     c_ctrl = data.conversions[0]
@@ -68,10 +82,19 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
             + p_chal * (1 - p_chal) * phi / n_chal
         ) ** 0.5
 
-        warning = None
+        warnings = []
         if se_diff > 0:
             p_value = run_ztest(diff, se_diff, data.alternative)
             ci = compute_interval_difference(diff, se_diff, alpha, data.alternative)
+            ci_rel = compute_relative_interval(
+                p_chal,
+                p_ctrl,
+                p_chal * (1 - p_chal) * phi / n_chal,
+                p_ctrl * (1 - p_ctrl) * phi / n_ctrl,
+                alpha=alpha,
+                alternative=data.alternative,
+            )
+            rel_method = RELATIVE_CI_FIELLER
         else:
             p_pool = (c_ctrl + c_chal) / (n_ctrl + n_chal)
             se_pooled = (
@@ -81,12 +104,19 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
             ci = compute_newcombe_interval(
                 c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative
             )
-            warning = (
+            ci_rel = compute_mover_relative_interval(
+                c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative
+            )
+            rel_method = RELATIVE_CI_MOVER
+            warnings.append(
                 "Both arms converted at 0% or 100%, so the unpooled standard "
                 "error is zero. The p-value uses the pooled standard error and "
                 "the interval is Newcombe's score interval. Counts this extreme "
                 "are better analysed with an exact test (Boschloo)."
             )
+        rel_warning = relative_interval_warning(ci_rel, p_ctrl)
+        if rel_warning:
+            warnings.append(rel_warning)
 
         is_sig = bool(p_value < alpha)
         conclusion = generate_conclusion_statement(
@@ -103,8 +133,10 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 uplift=uplift,
                 is_significant=is_sig,
                 ci_diff=ci,
+                ci_relative=ci_rel,
+                ci_relative_method=rel_method if ci_rel is not None else None,
                 conclusion=conclusion,
-                warning=warning,
+                warning=" ".join(warnings) or None,
             )
         )
 

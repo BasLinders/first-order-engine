@@ -32,7 +32,11 @@ from typing import List, Optional, Tuple
 from scipy.stats import boschloo_exact
 
 from foe.core.models import AlternativeHypothesis, BoschlooResult, ExperimentInput
-from foe.frequentist.confidence import compute_newcombe_interval
+from foe.frequentist.confidence import (
+    RELATIVE_CI_MOVER,
+    compute_mover_relative_interval,
+    compute_newcombe_interval,
+)
 from foe.frequentist.inference import apply_sidak
 
 DEFAULT_MAX_VISITORS_PER_ARM = 1000
@@ -194,6 +198,9 @@ class BoschlooEngine:
             ci = self.newcombe_interval(
                 ctrl_conv, ctrl_n, chal_conv, chal_n, alpha, data.alternative
             )
+            ci_rel = compute_mover_relative_interval(
+                ctrl_conv, ctrl_n, chal_conv, chal_n, alpha, data.alternative
+            )
 
             results.append(
                 BoschlooResult(
@@ -207,6 +214,8 @@ class BoschlooEngine:
                     alpha=alpha,
                     is_significant=is_sig,
                     ci_diff=ci,
+                    ci_relative=ci_rel,
+                    ci_relative_method=RELATIVE_CI_MOVER if ci_rel is not None else None,
                     conclusion=self.generate_conclusion_statement(
                         labels[i], is_sig, diff, uplift
                     ),

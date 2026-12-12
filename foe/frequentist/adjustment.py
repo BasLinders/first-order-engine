@@ -8,7 +8,11 @@ import pandas as pd
 
 from foe.core.models import AlternativeHypothesis
 from foe.stats.regression import ols_hc3
-from foe.frequentist.confidence import compute_interval_difference
+from foe.frequentist.confidence import (
+    RELATIVE_CI_FIELLER,
+    compute_interval_difference,
+    compute_relative_interval,
+)
 from foe.frequentist.inference import apply_sidak, run_ztest
 
 
@@ -74,6 +78,13 @@ def run_lin_adjustment(
     Each result's "alpha" is the adjusted threshold actually applied.
     "relative_lift" is None when the fitted control mean is 0.
 
+    "ci_relative" is Fieller's interval (Fieller 1954) for relative_lift,
+    from the adjusted arm means at the covariate mean and their HC3
+    covariance: control = intercept, challenger = intercept + effect. It
+    excludes 0 exactly when is_significant. None when relative_lift is None
+    or the standard error is nan; (-inf, inf) when the control mean is too
+    imprecise to bound a ratio. "ci_relative_method" is "fieller" or None.
+
     The covariate is centered on its mean over all rows with a covariate
     value; the fit then uses the rows complete in outcome, covariate and
     variant. Both match the earlier statsmodels formula version.
@@ -131,6 +142,20 @@ def run_lin_adjustment(
             run_ztest(ate, se, alternative)
             if math.isfinite(se) else float("nan")
         )
+        # Arm means at the covariate mean: control b = beta_0, challenger
+        # a = beta_0 + beta_j. Var(a), Var(b), Cov(a, b) from the HC3 matrix.
+        cov = model.cov
+        var_ctrl = float(cov[0, 0])
+        var_chal = max(float(cov[0, 0] + 2 * cov[0, j] + cov[j, j]), 0.0)
+        cov_arms = float(cov[0, 0] + cov[0, j])
+        ci_rel = (
+            compute_relative_interval(
+                control_mean + ate, control_mean, var_chal, var_ctrl,
+                cov_arms, adj_alpha, alternative,
+            )
+            if all(map(math.isfinite, (se, var_ctrl, var_chal, cov_arms)))
+            else None
+        )
 
         results.append(
             {
@@ -147,6 +172,10 @@ def run_lin_adjustment(
                     compute_interval_difference(ate, se, adj_alpha, alternative)
                 ),
                 "std_err": se,
+                "ci_relative": list(ci_rel) if ci_rel is not None else None,
+                "ci_relative_method": (
+                    RELATIVE_CI_FIELLER if ci_rel is not None else None
+                ),
             }
         )
 

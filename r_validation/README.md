@@ -19,8 +19,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [05_pretest_planning](05_pretest_planning.ipynb) | `PretestEngine` sample size, power, MDE tables (static and forecast), RPV moments | pre-test analysis, automation | `TrialSize::TwoSampleProportion.Equality`, `power.prop.test`, `TrialSize::TwoSampleMean.Equality`, `pwr::pwr.norm.test`, simulation of the unpooled z-test, root-found CV-constant sample size | 121 |
 | [06_sequential_msprt](06_sequential_msprt.ipynb) | `SequentialEngine` LLR, boundaries, power, `process_test_trajectory` | sequential analysis | numerical integration of the mixture likelihood ratio, `pwr::pwr.norm.test` | 131 |
 | [07_interaction_glm](07_interaction_glm.ipynb) | `InteractionEngine.run_interaction_analysis` | interaction analysis | `glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)` | 93 |
+| [08_relative_lift_intervals](08_relative_lift_intervals.ipynb) | `run_synthesis` / `run_lin_adjustment` / `BoschlooEngine` → `ci_relative`, `compute_mover_relative_interval` | relative-lift intervals (new in C1.5) | base R only: Wald test of $p_1 - R p_0 = 0$ inverted with `uniroot` (Fieller); `lm` with HC3 from `hatvalues` plus the same inversion with the covariance term (Lin); Wilson limits from `prop.test(correct = FALSE)` combined on the log scale, and the worked example published with the method (MOVER) | 55 |
 
-All 1129 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 1184 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -29,7 +30,9 @@ rpy2 3.6.9, sandwich 3.1.3) after Lin's adjustment moved to native OLS with HC3;
 re-run (R 4.6.2, MASS 7.3.66) after the NB2 fit moved to the exact native profile likelihood, and again
 (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, car 3.1.5) after the Gamma route's `p_value` became the test of means, and again after the heuristic
 path's non-normal branch moved to Welch's ANOVA with the rank test alongside; notebook 07
-re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels).
+re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels;
+notebook 08 added and run on Windows with R 4.6.1, base R only, with the `sitecustomize.py`
+workaround below).
 
 ### Tolerances
 
@@ -134,7 +137,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | Item | Oracle |
 |---|---|
 | B1 ratio metrics | `msm::deltamethod` |
-| C1.5 relative-lift intervals | test inversion with `uniroot`; `mratios::ttestratio`; `DescTools::BinomRatioCI` |
+| C1.5 relative-lift intervals | Done in notebook 08 (base R). Log-ratio interval, when it is in scope: `DescTools::BinomRatioCI(method = "katz.log")` |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |

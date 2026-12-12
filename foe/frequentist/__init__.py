@@ -12,8 +12,10 @@ from foe.frequentist import risk
 from foe.frequentist.boschloo import BoschlooEngine
 from foe.frequentist.confidence import (
     compute_interval_difference,
+    compute_mover_relative_interval,
     compute_newcombe_interval,
     compute_non_inferiority,
+    compute_relative_interval,
 )
 from foe.frequentist.engine import FrequentistEngine
 from foe.frequentist.inference import apply_sidak
@@ -23,7 +25,9 @@ __all__ = [
     "FrequentistEngine",
     "apply_sidak",
     "compute_interval_difference",
+    "compute_mover_relative_interval",
     "compute_newcombe_interval",
     "compute_non_inferiority",
+    "compute_relative_interval",
     "risk",
 ]
