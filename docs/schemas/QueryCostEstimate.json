@@ -1,0 +1,76 @@
+{
+  "description": "Result of a BigQuery dry run: a bytes/cost estimate, no rows returned.",
+  "properties": {
+    "bytes_processed": {
+      "minimum": 0,
+      "title": "Bytes Processed",
+      "type": "integer"
+    },
+    "display": {
+      "description": "Human-readable size, e.g. '482.3 MB'.",
+      "title": "Display",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "free_tier_pct": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Percent of the 1 TB monthly free tier this query would consume.",
+      "title": "Free Tier Pct"
+    },
+    "gb_processed": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Gb Processed"
+    },
+    "is_dml": {
+      "default": false,
+      "description": "True if the dry run failed because the SQL is a DDL/DML script (dry run only estimates pure SELECT queries) -- see SequentialExtractionParams.",
+      "title": "Is Dml",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "bytes_processed",
+    "gb_processed",
+    "display",
+    "free_tier_pct"
+  ],
+  "title": "QueryCostEstimate",
+  "type": "object"
+}

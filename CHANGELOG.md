@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Changed: JSON encoding of infinite and NaN values
+
+Infinite and NaN values are now written to JSON as the strings `"Infinity"`, `"-Infinity"` and
+`"NaN"`, instead of `null`. Before, an infinite bound (one side of a one-sided `ci_diff`, or an
+unbounded `ci_relative`) became `null`, and that JSON could not be validated back into the
+model. Now every model round-trips: `model_validate_json(model_dump_json())` gives an equal
+model.
+
+**JSON readers:** a reader of one-sided `ci_diff` or unbounded `ci_relative` sees a string where
+it saw `null`. `null` now always means "not computed or not applicable". Python callers see no
+change. See `docs/stability.md`.
+
+### Added: schemas and versioning
+
+- **`foe.schemas`**: `all_schemas()` and `schema(name)` give the JSON schema of every public
+  model, of `BetaPrior` and `LiftPrior`, and of the five dict results; `to_json(value)` and
+  `from_json(name, text)` serialize and validate with the encoding above. Use `to_json` for dict
+  results: `json.dumps` writes bare `Infinity` / `NaN`, which is not valid JSON.
+- **Committed schemas** in `docs/schemas/<Name>.json`, written by `tools/export_schemas.py`; a
+  test fails when they no longer match the code.
+- **`schema_version`** (`"1"`) on `FrequentistResult`, `BoschlooResult`, `BayesianResult`,
+  `ContinuousMetricResult`, `DecisionRiskResult` and `ForecastingResult`, and a
+  `"schema_version"` key on the dicts of `run_lin_adjustment`, both SRM checks and both
+  interaction methods. JSON written before this version validates as `"1"`.
+- **`TypedDict` descriptions of the dict results** in `foe.core.models`: `LinAdjustmentRow`,
+  `SrmCheck`, `SrmSegmentRow`, `InteractionTerm`, `InteractionScreenTerm`. The functions still
+  return plain dicts.
+- **`docs/stability.md`**: what is public, what a major, minor and patch release may change, and
+  the JSON encoding.
+- Requires `pydantic>=2.8` (was `>=2.0`; the string encoding needs 2.8), and lists
+  `typing_extensions`, which Pydantic already installs.
+
 ### Added: structured risk flags
 
 Results reported problems only as free text (`warning`, `warnings`, `fit_warnings`), and some

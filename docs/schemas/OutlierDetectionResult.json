@@ -1,0 +1,32 @@
+{
+  "description": "Output of ``ContinuousMetricEngine.detect_outliers``.\n\n``mask`` is positionally aligned with the input frame's rows. Rows that\nwere not considered (missing KPI, or zero with ``exclude_zeros``) are\nalways False.",
+  "properties": {
+    "mask": {
+      "items": {
+        "type": "boolean"
+      },
+      "title": "Mask",
+      "type": "array"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "n_considered": {
+      "title": "N Considered",
+      "type": "integer"
+    },
+    "n_outliers": {
+      "title": "N Outliers",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "mask",
+    "method",
+    "n_considered",
+    "n_outliers"
+  ],
+  "title": "OutlierDetectionResult",
+  "type": "object"
+}

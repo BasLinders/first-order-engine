@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "One interaction term of InteractionEngine.screen_pairwise_interactions.",
+  "properties": {
+    "coefficient": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Coefficient"
+    },
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "is_interaction": {
+      "title": "Is Interaction",
+      "type": "boolean"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "pair_chi2": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Pair Chi2"
+    },
+    "pair_df": {
+      "title": "Pair Df",
+      "type": "integer"
+    },
+    "pair_p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Pair P Value"
+    },
+    "q_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Q Value"
+    },
+    "raw_term": {
+      "title": "Raw Term",
+      "type": "string"
+    },
+    "risk_flags": {
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "std_err": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Std Err"
+    },
+    "term": {
+      "title": "Term",
+      "type": "string"
+    },
+    "test_pair": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Test Pair",
+      "type": "array"
+    },
+    "z_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Z Score"
+    }
+  },
+  "required": [
+    "term",
+    "raw_term",
+    "coefficient",
+    "std_err",
+    "z_score",
+    "p_value",
+    "is_interaction",
+    "test_pair",
+    "pair_chi2",
+    "pair_df",
+    "pair_p_value",
+    "q_value",
+    "is_significant",
+    "conclusion",
+    "risk_flags",
+    "schema_version"
+  ],
+  "title": "InteractionScreenTerm",
+  "type": "object"
+}

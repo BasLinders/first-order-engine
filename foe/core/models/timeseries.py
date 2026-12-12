@@ -2,7 +2,9 @@
 
 from enum import Enum
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import Field, ConfigDict, model_validator
+
+from foe.core.models.base import FoeModel
 
 from foe.core.models.extraction import (
     _COUNTRY_FILTER_DESCRIPTION,
@@ -30,7 +32,7 @@ class TimeSeriesMetric(str, Enum):
     EVENT_COUNT = "event_count"  # distinct users who fired a caller-named event
 
 
-class TimeSeriesExtractionParams(BaseModel):
+class TimeSeriesExtractionParams(FoeModel):
     """
     Settings for a daily time-series export -- feeds ForecastingEngine's
     date_col/conversions_col/revenue_col contract directly. Always pulled

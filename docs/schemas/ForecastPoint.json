@@ -1,0 +1,66 @@
+{
+  "description": "One row of a Prophet forecast, JSON-serializable.",
+  "properties": {
+    "ds": {
+      "format": "date",
+      "title": "Ds",
+      "type": "string"
+    },
+    "yhat": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Yhat"
+    },
+    "yhat_lower": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Yhat Lower"
+    },
+    "yhat_upper": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Yhat Upper"
+    }
+  },
+  "required": [
+    "ds",
+    "yhat",
+    "yhat_lower",
+    "yhat_upper"
+  ],
+  "title": "ForecastPoint",
+  "type": "object"
+}

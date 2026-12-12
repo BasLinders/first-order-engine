@@ -4,6 +4,7 @@ from foe.stats.distributions import chi2
 import numpy as np
 from typing import Dict, List, Any
 
+from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import RiskFlag
 
 
@@ -48,6 +49,7 @@ class SRMEngine:
                 "severity": 0.0,
                 "conclusion": "Invalid data: Total visitors or expected weights sum to zero.",
                 "risk_flags": [],
+                "schema_version": SCHEMA_VERSION,
             }
 
         expected_counts = [total * (p / sum(expected)) for p in expected]
@@ -68,6 +70,7 @@ class SRMEngine:
                 is_mismatch, float(p_val), float(severity)
             ),
             "risk_flags": [RiskFlag.SRM_DETECTED.value] if is_mismatch else [],
+            "schema_version": SCHEMA_VERSION,
         }
 
     def diagnose_segments(
@@ -135,6 +138,7 @@ class SRMEngine:
                                 [RiskFlag.SEGMENT_SRM_DETECTED.value]
                                 if res["is_mismatch"] else []
                             ),
+                            "schema_version": SCHEMA_VERSION,
                         }
                     )
 

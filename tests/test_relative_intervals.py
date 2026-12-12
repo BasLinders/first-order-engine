@@ -223,17 +223,14 @@ def test_result_json_round_trip():
         ([10_000, 10_000], [300, 345], GREATER, "ci_diff"),
     ],
 )
-def test_json_encodes_infinite_bounds_as_null(visitors, conversions, alternative, field):
-    # Known limitation, shared with ci_diff since before C1.5: JSON has no
-    # infinity, so infinite bounds are written as null and the JSON does not
-    # validate back into the model. The encoding is decided with roadmap
-    # item A3 (schemas); change this test when it is.
+def test_json_round_trips_infinite_bounds(visitors, conversions, alternative, field):
+    # Roadmap A3: infinite bounds are written as the strings "Infinity" /
+    # "-Infinity" and read back, so the JSON validates into an equal model.
     r = run_synthesis(
         ExperimentInput(visitors=visitors, conversions=conversions, alternative=alternative)
     )[0]
-    assert None in json.loads(r.model_dump_json())[field]
-    with pytest.raises(ValueError):
-        FrequentistResult.model_validate_json(r.model_dump_json())
+    assert "Infinity" in json.loads(r.model_dump_json())[field]
+    assert FrequentistResult.model_validate_json(r.model_dump_json()) == r
 
 
 # --------------------------------------------------------------------- #

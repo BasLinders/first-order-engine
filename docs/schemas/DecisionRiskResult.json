@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "Output of foe.frequentist.risk.assess_risk: the false-positive and\nfalse-negative risk of one comparison, with the assumptions used, so a UI\nor export can state them (\"prior 10%, power 80%\").",
+  "properties": {
+    "alpha": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Per-comparison alpha used.",
+      "title": "Alpha"
+    },
+    "alternative": {
+      "$ref": "#/$defs/AlternativeHypothesis"
+    },
+    "fndr": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "False-negative discovery rate: P(H1 | not significant).",
+      "title": "Fndr"
+    },
+    "fpr": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Standard false-positive risk ('p <= alpha' approach): P(H0 | significant). Identical for every significant result at a given alpha, power and prior, so it is context, not evidence about this result.",
+      "title": "Fpr"
+    },
+    "fpr_at_p": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "False-positive risk at the observed p-value (Colquhoun 2017, 'p-equals' approach). Weighs the strength of the evidence. None when the result is not significant.",
+      "title": "Fpr At P"
+    },
+    "is_significant": {
+      "description": "p_value < alpha.",
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "power": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Planned power at the pre-specified MDE.",
+      "title": "Power"
+    },
+    "prior": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "P(H1): prior probability of a real effect.",
+      "title": "Prior"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "p_value",
+    "alternative",
+    "alpha",
+    "power",
+    "prior",
+    "is_significant",
+    "fpr",
+    "fndr"
+  ],
+  "title": "DecisionRiskResult",
+  "type": "object"
+}

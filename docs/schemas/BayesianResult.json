@@ -1,0 +1,312 @@
+{
+  "$defs": {
+    "BusinessCaseInput": {
+      "description": "Inputs for Bayesian risk and business case assessment.",
+      "properties": {
+        "alpha_prior": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "description": "Beta prior alpha for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+          "title": "Alpha Prior"
+        },
+        "aovs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "description": "Mapping of variant labels to Average Order Value",
+          "title": "Aovs",
+          "type": "object"
+        },
+        "beta_prior": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "description": "Beta prior beta for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+          "title": "Beta Prior"
+        },
+        "projection_period": {
+          "default": 183,
+          "description": "Projection period in days (default: 6 months)",
+          "exclusiveMinimum": 0,
+          "title": "Projection Period",
+          "type": "integer"
+        },
+        "runtime_days": {
+          "exclusiveMinimum": 0,
+          "title": "Runtime Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "aovs",
+        "runtime_days"
+      ],
+      "title": "BusinessCaseInput",
+      "type": "object"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "Standardized output for a single Bayesian variant comparison.",
+  "properties": {
+    "biz_case": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BusinessCaseInput"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "effective_sample_size": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Kish effective sample size of the lift-prior importance weights. Equals n_samples without a lift prior; a small fraction of n_samples means the estimates carry more Monte Carlo error.",
+      "title": "Effective Sample Size"
+    },
+    "expected_loss": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Expected Loss"
+    },
+    "expected_uplift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Expected Uplift"
+    },
+    "n_samples": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "N Samples"
+    },
+    "prior_alphas": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Alphas"
+    },
+    "prior_betas": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Betas"
+    },
+    "prob_beat_control": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Prob Beat Control"
+    },
+    "prob_being_best": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Prob Being Best"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant_label",
+    "control_label",
+    "prob_being_best",
+    "prob_beat_control",
+    "expected_uplift",
+    "expected_loss",
+    "conclusion"
+  ],
+  "title": "BayesianResult",
+  "type": "object"
+}

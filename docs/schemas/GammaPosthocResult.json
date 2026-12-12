@@ -1,0 +1,154 @@
+{
+  "description": "One pairwise post-hoc comparison, \"group_a vs group_b\".\n\nShared by every post-hoc the continuous engine runs:\n\n* vs control, Bonferroni-adjusted (group_a the treatment, group_b the\n  control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``\n  is populated, positive z means a higher treatment mean) or LRT\n  (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).\n* All-pairs after the heuristic global test: Tukey HSD (after standard\n  ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal\n  data), Dunn (after Kruskal-Wallis, the fallback when normality could\n  not be tested or Welch failed; Bonferroni-adjusted). group_a is the\n  later label in sort order, group_b the earlier one (the \"B-A\"\n  convention).\n\n``mean_diff`` is always mean(group_a) - mean(group_b), populated for\nTukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /\n``ci_high`` are the family-wise interval on it, for Tukey and\nGames-Howell only.\n\n``p_value`` is the unadjusted pairwise p-value where the method has one\n(LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range\ndistribution itself and have no separate unadjusted p-value, so for those\n``p_value == p_adj``.",
+  "properties": {
+    "adjustment": {
+      "title": "Adjustment",
+      "type": "string"
+    },
+    "ci_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ci High"
+    },
+    "ci_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ci Low"
+    },
+    "comparison": {
+      "title": "Comparison",
+      "type": "string"
+    },
+    "group_a": {
+      "title": "Group A",
+      "type": "string"
+    },
+    "group_b": {
+      "title": "Group B",
+      "type": "string"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "mean_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mean Diff"
+    },
+    "p_adj": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Adj"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "statistic": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Statistic"
+    },
+    "statistic_name": {
+      "title": "Statistic Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "comparison",
+    "group_a",
+    "group_b",
+    "statistic",
+    "statistic_name",
+    "p_value",
+    "p_adj",
+    "adjustment",
+    "is_significant"
+  ],
+  "title": "PairwiseComparisonResult",
+  "type": "object"
+}

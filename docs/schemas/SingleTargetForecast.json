@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "ForecastCVMetrics": {
+      "description": "Aggregate cross-validation metrics (Prophet's performance_metrics,\naveraged over the horizon rows).",
+      "properties": {
+        "horizon_periods": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon Periods",
+          "type": "integer"
+        },
+        "mape": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mape"
+        },
+        "rmse": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Rmse"
+        }
+      },
+      "required": [
+        "mape",
+        "rmse",
+        "horizon_periods"
+      ],
+      "title": "ForecastCVMetrics",
+      "type": "object"
+    },
+    "ForecastPoint": {
+      "description": "One row of a Prophet forecast, JSON-serializable.",
+      "properties": {
+        "ds": {
+          "format": "date",
+          "title": "Ds",
+          "type": "string"
+        },
+        "yhat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat"
+        },
+        "yhat_lower": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat Lower"
+        },
+        "yhat_upper": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Yhat Upper"
+        }
+      },
+      "required": [
+        "ds",
+        "yhat",
+        "yhat_lower",
+        "yhat_upper"
+      ],
+      "title": "ForecastPoint",
+      "type": "object"
+    }
+  },
+  "description": "Forecast output for one target series (conversions or revenue).",
+  "properties": {
+    "components": {
+      "additionalProperties": {
+        "items": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "description": "Component breakdown records (trend/seasonalities/holidays/regressors), keyed by component name, for the 'why' behind the forecast shape.",
+      "title": "Components",
+      "type": "object"
+    },
+    "conclusion": {
+      "default": "",
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "cv_metrics": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ForecastCVMetrics"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "forecast": {
+      "items": {
+        "$ref": "#/$defs/ForecastPoint"
+      },
+      "title": "Forecast",
+      "type": "array"
+    },
+    "target": {
+      "title": "Target",
+      "type": "string"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "target",
+    "forecast"
+  ],
+  "title": "SingleTargetForecast",
+  "type": "object"
+}

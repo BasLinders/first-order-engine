@@ -1,0 +1,191 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "BusinessCaseInput": {
+      "description": "Inputs for Bayesian risk and business case assessment.",
+      "properties": {
+        "alpha_prior": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "description": "Beta prior alpha for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+          "title": "Alpha Prior"
+        },
+        "aovs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "description": "Mapping of variant labels to Average Order Value",
+          "title": "Aovs",
+          "type": "object"
+        },
+        "beta_prior": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "description": "Beta prior beta for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+          "title": "Beta Prior"
+        },
+        "projection_period": {
+          "default": 183,
+          "description": "Projection period in days (default: 6 months)",
+          "exclusiveMinimum": 0,
+          "title": "Projection Period",
+          "type": "integer"
+        },
+        "runtime_days": {
+          "exclusiveMinimum": 0,
+          "title": "Runtime Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "aovs",
+        "runtime_days"
+      ],
+      "title": "BusinessCaseInput",
+      "type": "object"
+    }
+  },
+  "description": "The raw data and settings of an A/B/n conversion test.",
+  "properties": {
+    "alternative": {
+      "$ref": "#/$defs/AlternativeHypothesis",
+      "default": "two-sided"
+    },
+    "biz_case": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BusinessCaseInput"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional business case for monetary risk projections (Bayesian only)"
+    },
+    "confidence_level": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.95,
+      "title": "Confidence Level"
+    },
+    "conversions": {
+      "description": "List of conversion counts per variant",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Conversions",
+      "type": "array"
+    },
+    "labels": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Names of the variants (e.g., ['Control', 'Treatment'])",
+      "title": "Labels"
+    },
+    "reduction_factor": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "description": "Variance scaling factor φ. Values below 1.0 shrink standard errors (stable process); above 1.0 inflate them (overdispersion). Take it from calculate_aggregate_variance_factor's reduction_factor (never below 1.0) or from a CUPED variance ratio; apply_cuped and run_lin_adjustment do not return one.",
+      "title": "Reduction Factor"
+    },
+    "visitors": {
+      "description": "List of visitor counts per variant",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Visitors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "visitors",
+    "conversions"
+  ],
+  "title": "ExperimentInput",
+  "type": "object"
+}

@@ -2,7 +2,9 @@
 
 from enum import Enum
 from typing import Dict, List, Optional
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import Field, ConfigDict, model_validator
+
+from foe.core.models.base import FoeModel
 
 from foe.core.validators import validate_experiment_data
 
@@ -15,7 +17,7 @@ class AlternativeHypothesis(str, Enum):
     LESS = "less"
 
 
-class BusinessCaseInput(BaseModel):
+class BusinessCaseInput(FoeModel):
     """Inputs for Bayesian risk and business case assessment."""
 
     model_config = ConfigDict(frozen=True)
@@ -44,7 +46,7 @@ class BusinessCaseInput(BaseModel):
     )
 
 
-class ExperimentInput(BaseModel):
+class ExperimentInput(FoeModel):
     """The raw data and settings of an A/B/n conversion test."""
 
     model_config = ConfigDict(frozen=True)

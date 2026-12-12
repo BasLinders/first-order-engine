@@ -2,7 +2,9 @@
 
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
+
+from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
 from foe.core.models.flags import RiskFlags
 
@@ -50,7 +52,7 @@ class VarianceScaling(str, Enum):
     CV_CONSTANT = "cv_constant"
 
 
-class ContinuousMetricConfig(BaseModel):
+class ContinuousMetricConfig(FoeModel):
     """
     Settings envelope for a continuous-metric comparison.
 
@@ -119,7 +121,7 @@ class ContinuousMetricConfig(BaseModel):
     )
 
 
-class PairwiseComparisonResult(BaseModel):
+class PairwiseComparisonResult(FoeModel):
     """
     One pairwise post-hoc comparison, "group_a vs group_b".
 
@@ -184,7 +186,7 @@ class PairwiseComparisonResult(BaseModel):
 GammaPosthocResult = PairwiseComparisonResult
 
 
-class OutlierDetectionResult(BaseModel):
+class OutlierDetectionResult(FoeModel):
     """
     Output of ``ContinuousMetricEngine.detect_outliers``.
 
@@ -201,7 +203,7 @@ class OutlierDetectionResult(BaseModel):
     n_outliers: int
 
 
-class TwoPartResult(BaseModel):
+class TwoPartResult(FoeModel):
     """
     Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor
     = conversion rate x mean spend per buyer, with a test on each part.
@@ -232,7 +234,7 @@ class TwoPartResult(BaseModel):
     spend_means: Dict[str, float] = Field(default_factory=dict)
 
 
-class ContinuousMetricResult(BaseModel):
+class ContinuousMetricResult(FoeModel):
     """
     Standardized, JSON-serializable output for a continuous-metric comparison.
     Replaces the previous loose result dict.
@@ -314,3 +316,7 @@ class ContinuousMetricResult(BaseModel):
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)
     risk_flags: RiskFlags
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )

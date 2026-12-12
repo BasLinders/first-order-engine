@@ -15,10 +15,12 @@ process-mining tool) exactly like a hand-built CSV would be.
 from enum import Enum
 from datetime import date
 from typing import Annotated, List, Optional, Union
-from pydantic import AfterValidator, BaseModel, Field, ConfigDict, model_validator
+from pydantic import AfterValidator, Field, ConfigDict, model_validator
+
+from foe.core.models.base import FoeModel
 
 
-class BQConnectionConfig(BaseModel):
+class BQConnectionConfig(FoeModel):
     """Identifies which BigQuery project/dataset a DataEngine reads from."""
 
     model_config = ConfigDict(frozen=True)
@@ -37,7 +39,7 @@ class BQConnectionConfig(BaseModel):
     )
 
 
-class DateRange(BaseModel):
+class DateRange(FoeModel):
     """An inclusive start/end date pair for a GA4 events_* extraction."""
 
     model_config = ConfigDict(frozen=True)
@@ -54,7 +56,7 @@ class DateRange(BaseModel):
         return self
 
 
-class QueryCostEstimate(BaseModel):
+class QueryCostEstimate(FoeModel):
     """Result of a BigQuery dry run: a bytes/cost estimate, no rows returned."""
 
     model_config = ConfigDict(frozen=True)
@@ -75,7 +77,7 @@ class QueryCostEstimate(BaseModel):
     error: Optional[str] = None
 
 
-class UsageReport(BaseModel):
+class UsageReport(FoeModel):
     """Monthly BigQuery free-tier usage, from INFORMATION_SCHEMA.JOBS_BY_PROJECT."""
 
     model_config = ConfigDict(frozen=True)
@@ -144,7 +146,7 @@ _EXPOSURE_SEGMENT_NOTE = (
 )
 
 
-class KpiEvent(BaseModel):
+class KpiEvent(FoeModel):
     """
     Maps a GA4 event -- optionally narrowed by one event_params condition --
     to a named KPI: the number of users who fired it. The mapping step that
@@ -239,7 +241,7 @@ _REVENUE_PARAM_DESCRIPTION = (
 )
 
 
-class VariantPair(BaseModel):
+class VariantPair(FoeModel):
     """Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string."""
 
     model_config = ConfigDict(frozen=True)
@@ -248,7 +250,7 @@ class VariantPair(BaseModel):
     string: str = Field(..., min_length=1)
 
 
-class ExperimentDefinition(BaseModel):
+class ExperimentDefinition(FoeModel):
     """One experiment's identity and variant map, used by the *ExtractionParams models below."""
 
     model_config = ConfigDict(frozen=True)
@@ -273,7 +275,7 @@ class BaselineOutputShape(str, Enum):
     PER_USER = "per_user"  # revenue only -- one row per order, for pre-test distribution fitting
 
 
-class BaselineExtractionParams(BaseModel):
+class BaselineExtractionParams(FoeModel):
     """
     Settings for a site-wide baseline export -- feeds PretestEngine's
     sample-size planning, not a running experiment.
@@ -315,7 +317,7 @@ class BaselineExtractionParams(BaseModel):
         return self
 
 
-class BinomialExtractionParams(BaseModel):
+class BinomialExtractionParams(FoeModel):
     """Settings for a binomial (conversion-rate) experiment export."""
 
     model_config = ConfigDict(frozen=True)
@@ -366,7 +368,7 @@ class ContinuousQueryMode(str, Enum):
     REVENUE_ONLY = "revenue_only"
 
 
-class ContinuousExtractionParams(BaseModel):
+class ContinuousExtractionParams(FoeModel):
     """Settings for a continuous-metric (revenue/AOV) experiment export."""
 
     model_config = ConfigDict(frozen=True)
@@ -396,7 +398,7 @@ class ContinuousExtractionParams(BaseModel):
     country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
 
-class SequentialExtractionParams(BaseModel):
+class SequentialExtractionParams(FoeModel):
     """
     Settings for a sequential-test export. Unlike the other extraction
     modes, this compiles to a full DDL/DML script (it creates/reads a
@@ -453,7 +455,7 @@ class SequentialExtractionParams(BaseModel):
     )
 
 
-class InteractionExtractionParams(BaseModel):
+class InteractionExtractionParams(FoeModel):
     """
     Settings for an interaction export -- classifies users by which
     combination of two-or-more experiments' variants they were exposed to.

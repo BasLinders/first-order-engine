@@ -1,0 +1,290 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "Output of BoschlooEngine for a single challenger-vs-control comparison.\nSeparate from FrequentistResult so the exact test can evolve independently\nof the z-test contract.",
+  "properties": {
+    "absolute_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "conversion_rate - control_rate",
+      "title": "Absolute Diff"
+    },
+    "alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Significance level used, Šidák-adjusted for A/B/n tests.",
+      "title": "Alpha"
+    },
+    "ci_diff": {
+      "description": "Newcombe hybrid-score interval for absolute_diff at the same alpha. Not an inversion of Boschloo's test, so in rare borderline cases it can disagree with is_significant. One-sided tests produce an unbounded side, as in FrequentistResult.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "title": "Ci Diff",
+      "type": "array"
+    },
+    "ci_method": {
+      "default": "newcombe_hybrid_score",
+      "title": "Ci Method",
+      "type": "string"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Interval for uplift: MOVER on the log scale with Wilson limits, the relative counterpart of the Newcombe interval, at the same alpha and direction. Like ci_diff, not an inversion of Boschloo's test. None when either arm has no conversions.",
+      "title": "Ci Relative"
+    },
+    "ci_relative_method": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "'mover_wilson_log'; None when ci_relative is None.",
+      "title": "Ci Relative Method"
+    },
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "control_rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Control Rate"
+    },
+    "conversion_rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Conversion Rate"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Version of the result contract; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "test_method": {
+      "default": "boschloo_exact",
+      "title": "Test Method",
+      "type": "string"
+    },
+    "uplift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Relative lift (absolute_diff / control_rate). None when the control rate is 0, where relative lift is undefined.",
+      "title": "Uplift"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant_label",
+    "control_label",
+    "control_rate",
+    "conversion_rate",
+    "absolute_diff",
+    "uplift",
+    "p_value",
+    "alpha",
+    "is_significant",
+    "ci_diff",
+    "conclusion"
+  ],
+  "title": "BoschlooResult",
+  "type": "object"
+}

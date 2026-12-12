@@ -1,0 +1,35 @@
+{
+  "description": "Identifies which BigQuery project/dataset a DataEngine reads from.",
+  "properties": {
+    "dataset": {
+      "description": "GA4 export dataset, e.g. 'analytics_123456789'.",
+      "minLength": 1,
+      "title": "Dataset",
+      "type": "string"
+    },
+    "location": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "BigQuery location (e.g. 'EU', 'US'). Not currently read by DataEngine: BigQuery infers each job's location from the dataset it reads, whatever this is set to.",
+      "title": "Location"
+    },
+    "project": {
+      "minLength": 1,
+      "title": "Project",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project",
+    "dataset"
+  ],
+  "title": "BQConnectionConfig",
+  "type": "object"
+}

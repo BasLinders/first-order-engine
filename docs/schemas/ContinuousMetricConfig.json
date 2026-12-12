@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "AnalysisUnit": {
+      "description": "The unit one row of the metric represents. Determines zero handling and,\nfor the Gamma family, which likelihood model is used.\n\nPER_VISITOR\n    Rows are visitors; non-buyers count as 0 and are kept. Captures both\n    conversion-rate and spend effects. The Gamma path uses a two-part\n    (hurdle) model: Bernoulli(convert) x Gamma(spend | convert).\nPER_TRANSACTION\n    Rows are orders; zero-value rows are excluded. Measures order value\n    among buyers only. The Gamma path uses a single Gamma per variant.",
+      "enum": [
+        "per_visitor",
+        "per_transaction"
+      ],
+      "title": "AnalysisUnit",
+      "type": "string"
+    },
+    "ContinuousApproach": {
+      "description": "Which analysis path the engine should take.",
+      "enum": [
+        "heuristic",
+        "gamma"
+      ],
+      "title": "ContinuousApproach",
+      "type": "string"
+    }
+  },
+  "description": "Settings envelope for a continuous-metric comparison.\n\nThe row-level data itself is passed to the engine as a ``pandas.DataFrame``\n(a SQL/CSV export), not through this model: encoding hundreds of thousands\nof rows as JSON would be wasteful and is the wrong shape for distributional\nanalysis. This frozen model is the JSON-serializable contract carrying only\nthe settings that select and parameterize the test.",
+  "properties": {
+    "alpha": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.05,
+      "description": "Significance threshold.",
+      "title": "Alpha"
+    },
+    "approach": {
+      "$ref": "#/$defs/ContinuousApproach",
+      "default": "heuristic"
+    },
+    "control_label": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Control variant for Gamma/Negative-Binomial post-hoc pairwise comparisons (3+ groups).",
+      "title": "Control Label"
+    },
+    "count_max_unique": {
+      "default": 50,
+      "description": "Heuristic path only: a KPI with at most this many distinct non-negative-integer values is treated as a discrete count metric (e.g. items/tickets per buyer) and routed to Negative Binomial regression instead of the normality/variance decision tree.",
+      "exclusiveMinimum": 0,
+      "title": "Count Max Unique",
+      "type": "integer"
+    },
+    "count_max_unique_ratio": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.05,
+      "description": "Heuristic path only: a KPI is still treated as a count metric if its distinct-value-to-row-count ratio falls below this threshold, even when it exceeds count_max_unique (relevant for large datasets where a genuine count metric can have many distinct values in absolute terms while remaining a tiny fraction of total rows).",
+      "title": "Count Max Unique Ratio"
+    },
+    "group_col": {
+      "default": "experience_variant_label",
+      "description": "Name of the categorical variant column.",
+      "title": "Group Col",
+      "type": "string"
+    },
+    "kpi": {
+      "description": "Name of the numeric metric column to test.",
+      "title": "Kpi",
+      "type": "string"
+    },
+    "unit": {
+      "$ref": "#/$defs/AnalysisUnit",
+      "default": "per_transaction"
+    },
+    "zero_inflation_threshold": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.5,
+      "description": "Per-visitor analysis only: when at least this share of rows is zero (e.g. visitors who did not buy), the result also carries a two-part breakdown (two_part): a test of conversion and a test of mean spend per buyer, next to the test of means per visitor. On the heuristic route the rank test is then not reported as the distribution test, because on mostly-zero data it mainly compares conversion. Not applied to count KPIs routed to Negative Binomial regression, which model the zeros themselves.",
+      "title": "Zero Inflation Threshold"
+    }
+  },
+  "required": [
+    "kpi"
+  ],
+  "title": "ContinuousMetricConfig",
+  "type": "object"
+}

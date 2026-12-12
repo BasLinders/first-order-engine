@@ -1,0 +1,32 @@
+{
+  "description": "A single time-series data point for sequential testing algorithms.",
+  "properties": {
+    "conversions": {
+      "minimum": 0,
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "date": {
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+    },
+    "variant_name": {
+      "title": "Variant Name",
+      "type": "string"
+    },
+    "visitors": {
+      "minimum": 0,
+      "title": "Visitors",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "date",
+    "variant_name",
+    "visitors",
+    "conversions"
+  ],
+  "title": "SequentialDataPoint",
+  "type": "object"
+}

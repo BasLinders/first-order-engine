@@ -32,6 +32,7 @@ TOL = dict(rel=1e-8, abs=1e-12)
 KEYS = {
     "term", "raw_term", "is_interaction", "coefficient", "std_err",
     "z_score", "p_value", "is_significant", "conclusion", "risk_flags",
+    "schema_version",
 }
 SEPARATION = (
     "Perfect separation detected — one or more variant combinations may have a 0% or "

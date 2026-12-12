@@ -1,0 +1,81 @@
+{
+  "description": "Inputs for Bayesian risk and business case assessment.",
+  "properties": {
+    "alpha_prior": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "description": "Beta prior alpha for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+      "title": "Alpha Prior"
+    },
+    "aovs": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Mapping of variant labels to Average Order Value",
+      "title": "Aovs",
+      "type": "object"
+    },
+    "beta_prior": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "description": "Beta prior beta for every arm's conversion rate in run_monetary_projection, used when no beta_prior argument is passed.",
+      "title": "Beta Prior"
+    },
+    "projection_period": {
+      "default": 183,
+      "description": "Projection period in days (default: 6 months)",
+      "exclusiveMinimum": 0,
+      "title": "Projection Period",
+      "type": "integer"
+    },
+    "runtime_days": {
+      "exclusiveMinimum": 0,
+      "title": "Runtime Days",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "aovs",
+    "runtime_days"
+  ],
+  "title": "BusinessCaseInput",
+  "type": "object"
+}

@@ -1,0 +1,21 @@
+{
+  "description": "Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string.",
+  "properties": {
+    "label": {
+      "minLength": 1,
+      "title": "Label",
+      "type": "string"
+    },
+    "string": {
+      "minLength": 1,
+      "title": "String",
+      "type": "string"
+    }
+  },
+  "required": [
+    "label",
+    "string"
+  ],
+  "title": "VariantPair",
+  "type": "object"
+}

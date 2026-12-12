@@ -10,6 +10,16 @@ from foe.core.models.common import (
     BusinessCaseInput,
     ExperimentInput,
 )
+from foe.core.models.base import (
+    SCHEMA_VERSION,
+)
+from foe.core.models.dict_results import (
+    InteractionScreenTerm,
+    InteractionTerm,
+    LinAdjustmentRow,
+    SrmCheck,
+    SrmSegmentRow,
+)
 from foe.core.models.flags import (
     GATING_FLAGS,
     RiskFlag,
@@ -85,6 +95,12 @@ __all__ = [
     "ExperimentInput",
     "RiskFlag",
     "GATING_FLAGS",
+    "SCHEMA_VERSION",
+    "LinAdjustmentRow",
+    "SrmCheck",
+    "SrmSegmentRow",
+    "InteractionTerm",
+    "InteractionScreenTerm",
     "FrequentistResult",
     "BoschlooResult",
     "DecisionRiskResult",

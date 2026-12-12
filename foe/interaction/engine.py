@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple
 
+from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import RiskFlag, flag_codes
 from foe.interaction.design import DesignColumn, factorial_design
 from foe.stats.distributions import chi2, norm
@@ -226,6 +227,7 @@ class InteractionEngine:
                         [*model_flags, RiskFlag.TERM_NOT_ESTIMABLE]
                         if aliased else model_flags
                     ),
+                    "schema_version": SCHEMA_VERSION,
                 }
             )
         return results
@@ -407,6 +409,7 @@ class InteractionEngine:
                     "pair_df": pair_df,
                     "pair_p_value": pair_p,
                     "risk_flags": list(pair_flags),
+                    "schema_version": SCHEMA_VERSION,
                 }
             )
         return rows, warning

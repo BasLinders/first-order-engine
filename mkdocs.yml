@@ -23,6 +23,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Risk flags: risk-flags.md
+  - Stability and JSON: stability.md
   - API reference:
       - Overview: reference/index.md
       - foe.core.models: reference/core-models.md
@@ -36,12 +37,14 @@ nav:
       - foe.behavioral: reference/behavioral.md
       - foe.forecasting: reference/forecasting.md
       - foe.viz: reference/viz.md
+      - foe.schemas: reference/schemas.md
       - foe.data: reference/data.md
   - Design notes:
       - Dependency reduction: dev/dependency-reduction.md
       - Module split: dev/module-split.md
       - Roadmap: dev/roadmap.md
       - Risk flags (A1): dev/design/risk-flags.md
+      - Schemas and versioning (A3): dev/design/schemas.md
       - Derivations:
           - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
   - Changelog: changelog.md

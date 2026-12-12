@@ -1,0 +1,286 @@
+{
+  "$defs": {
+    "BQConnectionConfig": {
+      "description": "Identifies which BigQuery project/dataset a DataEngine reads from.",
+      "properties": {
+        "dataset": {
+          "description": "GA4 export dataset, e.g. 'analytics_123456789'.",
+          "minLength": 1,
+          "title": "Dataset",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "BigQuery location (e.g. 'EU', 'US'). Not currently read by DataEngine: BigQuery infers each job's location from the dataset it reads, whatever this is set to.",
+          "title": "Location"
+        },
+        "project": {
+          "minLength": 1,
+          "title": "Project",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "dataset"
+      ],
+      "title": "BQConnectionConfig",
+      "type": "object"
+    },
+    "DateRange": {
+      "description": "An inclusive start/end date pair for a GA4 events_* extraction.",
+      "properties": {
+        "end_date": {
+          "format": "date",
+          "title": "End Date",
+          "type": "string"
+        },
+        "start_date": {
+          "format": "date",
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "DeviceFilter": {
+      "description": "Restricts an extraction to one GA4 device.category. ALL (the default)\napplies no filter. Event-level builders (baseline, time series, event\nlog) keep only events from that device; experiment builders keep only\nusers whose first experiment exposure happened on it (continuous keeps\nits long-standing primary-device rule -- see ContinuousExtractionParams).",
+      "enum": [
+        "all",
+        "desktop",
+        "mobile"
+      ],
+      "title": "DeviceFilter",
+      "type": "string"
+    },
+    "ExperimentDefinition": {
+      "description": "One experiment's identity and variant map, used by the *ExtractionParams models below.",
+      "properties": {
+        "experiment_id": {
+          "minLength": 1,
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "Substring shared by all this experiment's variant strings, used for LIKE matching.",
+          "minLength": 1,
+          "title": "Prefix",
+          "type": "string"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/VariantPair"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "prefix",
+        "variants"
+      ],
+      "title": "ExperimentDefinition",
+      "type": "object"
+    },
+    "KpiEvent": {
+      "description": "Maps a GA4 event -- optionally narrowed by one event_params condition --\nto a named KPI: the number of users who fired it. The mapping step that\nlets any site (ecommerce, SaaS, lead-gen) define its own KPIs instead of\nthe builders' built-in ecommerce ones. Examples:\n\n  KpiEvent(name=\"signups\", event_name=\"sign_up\")\n  KpiEvent(name=\"trial_starts\", event_name=\"begin_trial\")\n  KpiEvent(name=\"pricing_views\", event_name=\"page_view\",\n           param_key=\"page_location\", param_value=\"/pricing\")\n\nEach KPI comes out as a column named kpi_<name> (the prefix keeps it\nclear of every built-in column); the baseline's aggregate shape adds\ntotal_/mobile_/desktop_ in front, like its other columns. In experiment\nexports it respects post_exposure_filter like the built-in KPIs do.",
+      "properties": {
+        "event_name": {
+          "description": "GA4 event_name that counts toward this KPI.",
+          "minLength": 1,
+          "title": "Event Name",
+          "type": "string"
+        },
+        "name": {
+          "description": "KPI name (letters, digits, underscore); the output column is kpi_<name>.",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,59}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "param_key": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional event_params key to narrow the event by (e.g. 'page_location').",
+          "title": "Param Key"
+        },
+        "param_match": {
+          "$ref": "#/$defs/MatchStrategy",
+          "default": "like",
+          "description": "'like' (default): param_value is a substring. 'exact': whole-value match."
+        },
+        "param_value": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Value param_key's string_value must match -- required together with param_key.",
+          "title": "Param Value"
+        }
+      },
+      "required": [
+        "name",
+        "event_name"
+      ],
+      "title": "KpiEvent",
+      "type": "object"
+    },
+    "MatchStrategy": {
+      "description": "How a raw GA4 event-param string is matched against a known variant string.",
+      "enum": [
+        "exact",
+        "like"
+      ],
+      "title": "MatchStrategy",
+      "type": "string"
+    },
+    "RevenueSource": {
+      "description": "Where revenue/transactions are read from on the revenue event.\nECOMMERCE (default): GA4's ecommerce block -- ecommerce.purchase_revenue,\necommerce.transaction_id, ecommerce.total_item_quantity -- populated by a\nstandard GA4 ecommerce implementation. EVENT_PARAM: a numeric\nevent_params value (revenue_param, GA4's convention is 'value'), for\nsites that send revenue without the ecommerce block (common for SaaS\nand lead-gen); each revenue event then counts as one transaction and\nitem quantity is unavailable (NULL).",
+      "enum": [
+        "ecommerce",
+        "event_param"
+      ],
+      "title": "RevenueSource",
+      "type": "string"
+    },
+    "VariantPair": {
+      "description": "Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "string": {
+          "minLength": 1,
+          "title": "String",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "string"
+      ],
+      "title": "VariantPair",
+      "type": "object"
+    }
+  },
+  "description": "Settings for an interaction export -- classifies users by which\ncombination of two-or-more experiments' variants they were exposed to.",
+  "properties": {
+    "connection": {
+      "$ref": "#/$defs/BQConnectionConfig"
+    },
+    "country_filter": {
+      "default": "all",
+      "description": "Restrict to one country, matched case-insensitively against GA4's geo.country -- an English country name such as 'Netherlands' or 'United States', not an ISO code. 'all' (default) applies no filter. Applied per user, on the user's first experiment exposure -- a pre-treatment attribute, so a user exposed on one device/country who converts on another keeps that conversion.",
+      "title": "Country Filter",
+      "type": "string"
+    },
+    "custom_kpis": {
+      "description": "Extra KPIs mapped from events -- see KpiEvent. Each adds a kpi_<name> column.",
+      "items": {
+        "$ref": "#/$defs/KpiEvent"
+      },
+      "title": "Custom Kpis",
+      "type": "array"
+    },
+    "date_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "device_filter": {
+      "$ref": "#/$defs/DeviceFilter",
+      "default": "all",
+      "description": "Restrict to one device category ('desktop' or 'mobile'). 'all' (default) applies no filter. Applied per user, on the user's first experiment exposure -- a pre-treatment attribute, so a user exposed on one device/country who converts on another keeps that conversion."
+    },
+    "experiments": {
+      "description": "Two or more experiments; each experiment's variants must be labeled 'A' and 'B'.",
+      "items": {
+        "$ref": "#/$defs/ExperimentDefinition"
+      },
+      "minItems": 2,
+      "title": "Experiments",
+      "type": "array"
+    },
+    "kpi_add_to_cart": {
+      "default": true,
+      "title": "Kpi Add To Cart",
+      "type": "boolean"
+    },
+    "kpi_transactions": {
+      "default": true,
+      "title": "Kpi Transactions",
+      "type": "boolean"
+    },
+    "match_strategy": {
+      "$ref": "#/$defs/MatchStrategy",
+      "default": "exact",
+      "description": "'exact' (default): a variant string must equal the GA4 value. 'like': it only has to appear in it, and exposures are scoped by each experiment's prefix -- the same semantics as BinomialExtractionParams.match_strategy."
+    },
+    "param_key": {
+      "minLength": 1,
+      "title": "Param Key",
+      "type": "string"
+    },
+    "post_exposure_filter": {
+      "default": false,
+      "description": "Count KPI events (transactions, add-to-cart, custom_kpis) only at or after the user's first exposure to any of the experiments. Off by default here -- unlike the other experiment exports -- so existing interaction outputs don't change; turning it on is the more accurate choice.",
+      "title": "Post Exposure Filter",
+      "type": "boolean"
+    },
+    "revenue_event": {
+      "default": "purchase",
+      "description": "Event that carries transactions and revenue (default 'purchase'). E.g. 'subscribe' for a SaaS site that only sends revenue on subscription start.",
+      "minLength": 1,
+      "title": "Revenue Event",
+      "type": "string"
+    },
+    "revenue_param": {
+      "default": "value",
+      "description": "event_params key holding revenue when revenue_source='event_param' (GA4 convention: 'value').",
+      "pattern": "^[A-Za-z0-9_]+$",
+      "title": "Revenue Param",
+      "type": "string"
+    },
+    "revenue_source": {
+      "$ref": "#/$defs/RevenueSource",
+      "default": "ecommerce",
+      "description": "Where revenue is read from on revenue_event -- see RevenueSource."
+    }
+  },
+  "required": [
+    "connection",
+    "date_range",
+    "param_key",
+    "experiments"
+  ],
+  "title": "InteractionExtractionParams",
+  "type": "object"
+}

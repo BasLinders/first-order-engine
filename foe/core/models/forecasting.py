@@ -3,7 +3,9 @@
 from enum import Enum
 from datetime import date
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import Field, ConfigDict, model_validator
+
+from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
 
 class ForecastGranularity(str, Enum):
@@ -36,7 +38,7 @@ class SeasonalityMode(str, Enum):
     MULTIPLICATIVE = "multiplicative"
 
 
-class CustomHoliday(BaseModel):
+class CustomHoliday(FoeModel):
     """
     A single user-defined holiday or event row, merged with any other
     custom rows into the one dataframe Prophet expects via its `holidays`
@@ -58,7 +60,7 @@ class CustomHoliday(BaseModel):
     )
 
 
-class ForecastingEngineConfig(BaseModel):
+class ForecastingEngineConfig(FoeModel):
     """
     Settings envelope for ForecastingEngine.fit(). Fully validated at
     construction time so a caller building this from a UI form gets
@@ -139,7 +141,7 @@ class ForecastingEngineConfig(BaseModel):
         return self
 
 
-class ForecastPoint(BaseModel):
+class ForecastPoint(FoeModel):
     """One row of a Prophet forecast, JSON-serializable."""
 
     model_config = ConfigDict(frozen=True)
@@ -150,7 +152,7 @@ class ForecastPoint(BaseModel):
     yhat_upper: float
 
 
-class ForecastCVMetrics(BaseModel):
+class ForecastCVMetrics(FoeModel):
     """
     Aggregate cross-validation metrics (Prophet's performance_metrics,
     averaged over the horizon rows).
@@ -163,7 +165,7 @@ class ForecastCVMetrics(BaseModel):
     horizon_periods: int = Field(..., gt=0)
 
 
-class SingleTargetForecast(BaseModel):
+class SingleTargetForecast(FoeModel):
     """Forecast output for one target series (conversions or revenue)."""
 
     model_config = ConfigDict(frozen=True)
@@ -183,7 +185,7 @@ class SingleTargetForecast(BaseModel):
     conclusion: str = ""
 
 
-class ForecastingResult(BaseModel):
+class ForecastingResult(FoeModel):
     """
     Standardized output of ForecastingEngine.fit(). Holds one
     SingleTargetForecast per requested target: conversions and revenue are
@@ -196,3 +198,7 @@ class ForecastingResult(BaseModel):
     granularity: ForecastGranularity
     targets: Dict[str, SingleTargetForecast]
     conclusion: str
+    schema_version: SchemaVersion = Field(
+        default=SCHEMA_VERSION,
+        description="Version of the result contract; see docs/stability.md.",
+    )

@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "One segment of SRMEngine.diagnose_segments.",
+  "properties": {
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "dimension": {
+      "title": "Dimension",
+      "type": "string"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "risk_flags": {
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "segment": {
+      "title": "Segment",
+      "type": "string"
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Severity"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "total_segment_visitors": {
+      "title": "Total Segment Visitors",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "dimension",
+    "segment",
+    "total_segment_visitors",
+    "p_value",
+    "severity",
+    "status",
+    "conclusion",
+    "risk_flags",
+    "schema_version"
+  ],
+  "title": "SrmSegmentRow",
+  "type": "object"
+}

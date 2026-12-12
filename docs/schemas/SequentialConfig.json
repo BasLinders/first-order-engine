@@ -1,0 +1,99 @@
+{
+  "description": "Configuration for sequential boundary calculations.",
+  "properties": {
+    "alpha": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.05,
+      "description": "Type I error rate.",
+      "title": "Alpha"
+    },
+    "max_visitors": {
+      "default": 10000,
+      "exclusiveMinimum": 0,
+      "title": "Max Visitors",
+      "type": "integer"
+    },
+    "num_variants": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Num Variants",
+      "type": "integer"
+    },
+    "p0": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Base rate for one-sample tests",
+      "title": "P0"
+    },
+    "tau": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.01,
+      "description": "mSPRT mixing variance, tau = MDE**2 (absolute MDE)",
+      "title": "Tau"
+    },
+    "type_ii_error": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.2,
+      "description": "Type II error rate (1 - power).",
+      "title": "Type Ii Error"
+    }
+  },
+  "title": "SequentialConfig",
+  "type": "object"
+}

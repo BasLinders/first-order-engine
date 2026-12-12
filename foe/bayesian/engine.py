@@ -9,7 +9,8 @@ from foe.core.models import BusinessCaseInput, BayesianResult, ExperimentInput
 
 
 # BetaPrior and LiftPrior are intentionally plain dataclasses rather than
-# Pydantic models: they are internal engine primitives, not API boundary types.
+# Pydantic models. They are still public inputs: foe.schemas publishes their
+# JSON schemas and from_json validates them.
 
 @dataclass(frozen=True)
 class BetaPrior:

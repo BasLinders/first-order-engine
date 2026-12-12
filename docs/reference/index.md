@@ -19,4 +19,5 @@ listed here is a breaking change.
 | [`foe.behavioral`](behavioral.md) | Funnel and segment analysis |
 | [`foe.forecasting`](forecasting.md) | Prophet-based conversion and revenue forecasts |
 | [`foe.viz`](viz.md) | JSON-ready chart coordinates |
+| [`foe.schemas`](schemas.md) | JSON schemas of every input and output, and JSON helpers |
 | [`foe.data`](data.md) | BigQuery/GA4 extraction (optional extra) |

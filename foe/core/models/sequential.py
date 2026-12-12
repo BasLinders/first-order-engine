@@ -2,10 +2,12 @@
 
 import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic import Field, ConfigDict, model_validator
+
+from foe.core.models.base import FoeModel
 
 
-class SequentialDataPoint(BaseModel):
+class SequentialDataPoint(FoeModel):
     """A single time-series data point for sequential testing algorithms."""
 
     model_config = ConfigDict(frozen=True)
@@ -26,7 +28,7 @@ class SequentialDataPoint(BaseModel):
         return self
 
 
-class SequentialConfig(BaseModel):
+class SequentialConfig(FoeModel):
     """Configuration for sequential boundary calculations."""
 
     model_config = ConfigDict(frozen=True)

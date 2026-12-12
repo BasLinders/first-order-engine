@@ -1,0 +1,248 @@
+{
+  "$defs": {
+    "BQConnectionConfig": {
+      "description": "Identifies which BigQuery project/dataset a DataEngine reads from.",
+      "properties": {
+        "dataset": {
+          "description": "GA4 export dataset, e.g. 'analytics_123456789'.",
+          "minLength": 1,
+          "title": "Dataset",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "BigQuery location (e.g. 'EU', 'US'). Not currently read by DataEngine: BigQuery infers each job's location from the dataset it reads, whatever this is set to.",
+          "title": "Location"
+        },
+        "project": {
+          "minLength": 1,
+          "title": "Project",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "dataset"
+      ],
+      "title": "BQConnectionConfig",
+      "type": "object"
+    },
+    "ContinuousQueryMode": {
+      "enum": [
+        "all_users",
+        "revenue_only"
+      ],
+      "title": "ContinuousQueryMode",
+      "type": "string"
+    },
+    "DateRange": {
+      "description": "An inclusive start/end date pair for a GA4 events_* extraction.",
+      "properties": {
+        "end_date": {
+          "format": "date",
+          "title": "End Date",
+          "type": "string"
+        },
+        "start_date": {
+          "format": "date",
+          "title": "Start Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start_date",
+        "end_date"
+      ],
+      "title": "DateRange",
+      "type": "object"
+    },
+    "DeviceFilter": {
+      "description": "Restricts an extraction to one GA4 device.category. ALL (the default)\napplies no filter. Event-level builders (baseline, time series, event\nlog) keep only events from that device; experiment builders keep only\nusers whose first experiment exposure happened on it (continuous keeps\nits long-standing primary-device rule -- see ContinuousExtractionParams).",
+      "enum": [
+        "all",
+        "desktop",
+        "mobile"
+      ],
+      "title": "DeviceFilter",
+      "type": "string"
+    },
+    "ExperimentDefinition": {
+      "description": "One experiment's identity and variant map, used by the *ExtractionParams models below.",
+      "properties": {
+        "experiment_id": {
+          "minLength": 1,
+          "title": "Experiment Id",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "Substring shared by all this experiment's variant strings, used for LIKE matching.",
+          "minLength": 1,
+          "title": "Prefix",
+          "type": "string"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/VariantPair"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "experiment_id",
+        "prefix",
+        "variants"
+      ],
+      "title": "ExperimentDefinition",
+      "type": "object"
+    },
+    "MatchStrategy": {
+      "description": "How a raw GA4 event-param string is matched against a known variant string.",
+      "enum": [
+        "exact",
+        "like"
+      ],
+      "title": "MatchStrategy",
+      "type": "string"
+    },
+    "RevenueSource": {
+      "description": "Where revenue/transactions are read from on the revenue event.\nECOMMERCE (default): GA4's ecommerce block -- ecommerce.purchase_revenue,\necommerce.transaction_id, ecommerce.total_item_quantity -- populated by a\nstandard GA4 ecommerce implementation. EVENT_PARAM: a numeric\nevent_params value (revenue_param, GA4's convention is 'value'), for\nsites that send revenue without the ecommerce block (common for SaaS\nand lead-gen); each revenue event then counts as one transaction and\nitem quantity is unavailable (NULL).",
+      "enum": [
+        "ecommerce",
+        "event_param"
+      ],
+      "title": "RevenueSource",
+      "type": "string"
+    },
+    "UserFilterType": {
+      "description": "Scopes an extraction to a subset of users. CONTAINS/REGEX match a\npage_view's page_location; EVENT matches users who fired a named event\nat least once during the date range -- more robust than a URL match\nwhenever the URL itself can't differentiate page types.",
+      "enum": [
+        "contains",
+        "regex",
+        "event"
+      ],
+      "title": "UserFilterType",
+      "type": "string"
+    },
+    "VariantPair": {
+      "description": "Maps a human-readable variant label ('A', 'B', ...) to its raw GA4 variant string.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "string": {
+          "minLength": 1,
+          "title": "String",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "string"
+      ],
+      "title": "VariantPair",
+      "type": "object"
+    }
+  },
+  "description": "Settings for a continuous-metric (revenue/AOV) experiment export.",
+  "properties": {
+    "connection": {
+      "$ref": "#/$defs/BQConnectionConfig"
+    },
+    "country_filter": {
+      "default": "all",
+      "description": "Restrict to one country, matched case-insensitively against GA4's geo.country -- an English country name such as 'Netherlands' or 'United States', not an ISO code. 'all' (default) applies no filter. Applied per user, on the user's first experiment exposure -- a pre-treatment attribute, so a user exposed on one device/country who converts on another keeps that conversion.",
+      "title": "Country Filter",
+      "type": "string"
+    },
+    "date_range": {
+      "$ref": "#/$defs/DateRange"
+    },
+    "device_filter": {
+      "$ref": "#/$defs/DeviceFilter",
+      "default": "all",
+      "description": "Restrict to one device category ('desktop' or 'mobile'). 'all' (default) applies no filter. Applied per user on their primary device (whichever of desktop/mobile they fired more events on across the date range) -- unlike the other experiment exports, which use the device of the first exposure."
+    },
+    "experiments": {
+      "items": {
+        "$ref": "#/$defs/ExperimentDefinition"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "title": "Experiments",
+      "type": "array"
+    },
+    "filter_type": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UserFilterType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "filter_value": {
+      "default": "",
+      "title": "Filter Value",
+      "type": "string"
+    },
+    "match_strategy": {
+      "$ref": "#/$defs/MatchStrategy"
+    },
+    "param_key": {
+      "minLength": 1,
+      "title": "Param Key",
+      "type": "string"
+    },
+    "post_exposure_filter": {
+      "default": true,
+      "title": "Post Exposure Filter",
+      "type": "boolean"
+    },
+    "query_mode": {
+      "$ref": "#/$defs/ContinuousQueryMode",
+      "default": "all_users"
+    },
+    "revenue_event": {
+      "default": "purchase",
+      "description": "Event that carries transactions and revenue (default 'purchase'). E.g. 'subscribe' for a SaaS site that only sends revenue on subscription start.",
+      "minLength": 1,
+      "title": "Revenue Event",
+      "type": "string"
+    },
+    "revenue_param": {
+      "default": "value",
+      "description": "event_params key holding revenue when revenue_source='event_param' (GA4 convention: 'value').",
+      "pattern": "^[A-Za-z0-9_]+$",
+      "title": "Revenue Param",
+      "type": "string"
+    },
+    "revenue_source": {
+      "$ref": "#/$defs/RevenueSource",
+      "default": "ecommerce",
+      "description": "Where revenue is read from on revenue_event -- see RevenueSource."
+    }
+  },
+  "required": [
+    "connection",
+    "date_range",
+    "param_key",
+    "match_strategy",
+    "experiments"
+  ],
+  "title": "ContinuousExtractionParams",
+  "type": "object"
+}
