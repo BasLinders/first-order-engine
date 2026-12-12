@@ -364,7 +364,7 @@ Actions only the maintainer can take. Tick them off here; the item they unblock 
 - [ ] Review the [relative-lift derivation note](derivations/relative-lift-intervals.md), §7 in
       particular. [C1.5]
 
-## 11. Progress log
+## 11. Progress log { #progress-log }
 
 One row per PR, newest first.
 
