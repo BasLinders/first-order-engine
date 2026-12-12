@@ -11,6 +11,7 @@ from foe.core.models import (
     AnalysisUnit,
     ContinuousApproach,
     ContinuousMetricConfig,
+    RiskFlag,
 )
 
 GROUP_COL = "experience_variant_label"
@@ -175,6 +176,7 @@ def test_heuristic_small_sample_keeps_rank_test_with_warning(engine):
     assert result.test_name == "Mann-Whitney U"
     assert result.distribution_test_name is None
     assert any("Too few rows to test normality" in w for w in result.warnings)
+    assert result.risk_flags == [RiskFlag.RANK_TEST_FALLBACK]
 
 
 def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
@@ -184,6 +186,7 @@ def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
     assert result.test_name == "Mann-Whitney U"
     assert any("Welch's ANOVA could not be computed" in w for w in result.warnings)
+    assert result.risk_flags == [RiskFlag.RANK_TEST_FALLBACK]
 
 
 def test_heuristic_summary_stats_shape(engine):
@@ -360,6 +363,7 @@ def test_gamma_three_groups_significant_without_control_label_warns(engine):
 
     assert result.posthoc_results is None
     assert any("no control_label" in w for w in result.warnings)
+    assert RiskFlag.POSTHOC_NOT_RUN in result.risk_flags
 
 
 # --------------------------------------------------------------------- #
@@ -520,6 +524,7 @@ def test_gamma_poor_fit_warns(engine):
     ))
     assert set(result.gof_p_values) == {"A", "B"}
     assert any("fits the positive values poorly" in w for w in result.warnings)
+    assert result.risk_flags == [RiskFlag.POOR_DISTRIBUTION_FIT]
 
 
 def test_monetary_conclusion_never_significant_when_range_includes_zero():
@@ -621,6 +626,7 @@ def test_negbin_three_groups_significant_without_control_label_warns(engine):
     )
     assert result.posthoc_results is None
     assert any("no control_label" in w for w in result.warnings)
+    assert result.risk_flags == [RiskFlag.POSTHOC_NOT_RUN]
 
 
 def test_negbin_gate_skips_metrics_with_negative_values(engine):
@@ -1538,6 +1544,7 @@ def test_negbin_global_test_unfittable_treated_as_non_significant(engine):
     out = engine._run_negbin_path(df, "items", GROUP_COL, 2, 0.05, None)
     assert out.p_value == 1.0
     assert any("could not be fit" in w for w in out.extra_warnings)
+    assert out.flags == [RiskFlag.PRIMARY_TEST_FAILED]
 
 
 def test_negbin_posthoc_unfittable_pair_reports_non_significant(engine):
@@ -1935,4 +1942,5 @@ def test_two_part_spend_test_not_computable_warns(engine):
     assert tp is not None
     assert tp.spend_p_value is None and tp.spend_is_significant is None
     assert any("spend-per-buyer test" in w for w in result.warnings)
+    assert result.risk_flags == [RiskFlag.SECONDARY_TEST_FAILED]
     assert "per buyer could not be tested" in result.conclusion

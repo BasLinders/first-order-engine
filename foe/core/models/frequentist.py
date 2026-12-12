@@ -4,6 +4,7 @@ from typing import Optional, Tuple
 from pydantic import BaseModel, Field, ConfigDict
 
 from foe.core.models.common import AlternativeHypothesis
+from foe.core.models.flags import RiskFlags
 
 
 class FrequentistResult(BaseModel):
@@ -62,6 +63,7 @@ class FrequentistResult(BaseModel):
             "0% or 100% conversion, where the unpooled standard error is zero."
         ),
     )
+    risk_flags: RiskFlags
 
 
 class BoschlooResult(BaseModel):
@@ -115,6 +117,7 @@ class BoschlooResult(BaseModel):
     test_method: str = "boschloo_exact"
     ci_method: str = "newcombe_hybrid_score"
     conclusion: str
+    risk_flags: RiskFlags
 
 
 class DecisionRiskResult(BaseModel):
@@ -155,3 +158,4 @@ class DecisionRiskResult(BaseModel):
             "when the result is not significant."
         ),
     )
+    risk_flags: RiskFlags

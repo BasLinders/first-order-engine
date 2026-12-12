@@ -31,7 +31,7 @@ from foe.interaction import InteractionEngine
 TOL = dict(rel=1e-8, abs=1e-12)
 KEYS = {
     "term", "raw_term", "is_interaction", "coefficient", "std_err",
-    "z_score", "p_value", "is_significant", "conclusion",
+    "z_score", "p_value", "is_significant", "conclusion", "risk_flags",
 }
 SEPARATION = (
     "Perfect separation detected — one or more variant combinations may have a 0% or "
@@ -137,6 +137,7 @@ class TestContract:
         assert [r["raw_term"] for r in results] == [e[0] for e in expected]
         for r, (raw, term, coef, se, z, p, sig, conclusion) in zip(results, expected):
             assert set(r) == KEYS
+            assert r["risk_flags"] == []
             assert r["term"] == term
             assert r["is_interaction"] is (":" in raw)
             assert r["coefficient"] == pytest.approx(coef, **TOL)
@@ -189,6 +190,7 @@ class TestSeparation:
         df = two().assign(conversions=[0, 810, 830, 960])
         results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
         assert warnings == [SEPARATION]
+        assert all(r["risk_flags"] == ["separation"] for r in results)
         r_coef = [-31.819830032397935, 28.444259434467934, 28.431471924230678, -28.272274020950761]
         assert [r["coefficient"] for r in results] == pytest.approx(r_coef, rel=1e-6)
         assert all(r["std_err"] > 1e4 and r["p_value"] > 0.999 for r in results)
@@ -206,8 +208,9 @@ class TestSeparation:
         # Rows are summed per combination before the check: two rows for A/A,
         # each with conversions, are not a 0% combination.
         df = pd.concat([two(), two().iloc[[0]].assign(conversions=0)])
-        _, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
+        results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
         assert warnings == []
+        assert all(r["risk_flags"] == [] for r in results)
 
 
 class TestNotEstimable:
@@ -233,6 +236,8 @@ class TestNotEstimable:
         assert last["is_significant"] is False
         assert last["conclusion"].startswith("Not estimable")
         assert len(warnings) == 1 and warnings[0].startswith("Not estimable: t1 (B) & t2 (B) & t3 (B)")
+        assert last["risk_flags"] == ["term_not_estimable"]
+        assert all(r["risk_flags"] == [] for r in results[:-1])
 
     def test_confounded_terms_without_zero_columns(self, engine):
         # Only A/A and B/B: t2's effect and the interaction are confounded

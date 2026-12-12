@@ -244,7 +244,7 @@ def test_assess_risk_serializes_for_exports():
     assert dumped["alternative"] == "less"
     assert set(dumped) == {
         "p_value", "alternative", "alpha", "power", "prior",
-        "is_significant", "fpr", "fndr", "fpr_at_p",
+        "is_significant", "fpr", "fndr", "fpr_at_p", "risk_flags",
     }
 
 

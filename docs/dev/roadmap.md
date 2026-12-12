@@ -89,7 +89,11 @@ commits and pushes; the PR title and body come with the change.
 
 ## 4. Part A — Result contract
 
-### A1. Structured risk flags ☐
+### A1. Structured risk flags ☑
+
+Done: [design note](design/risk-flags.md) and user-facing [reference](../risk-flags.md). The note
+narrows the codes below to those with a check today; the rest enter with their items. Forecasting
+results are out of scope (not inference results), and the negative binomial route gets no flag.
 
 - A `RiskFlag` str-enum and a `risk_flags: list[RiskFlag]` field, always present on every result.
 - **Gating flags:** `srm_detected`, `stratum_srm_detected`, `duplicate_units`, `cross_arm_units`,
@@ -516,6 +520,8 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `contract/risk-flags` | A1 | Implemented with all five recommendations: `RiskFlag` and `GATING_FLAGS` in `foe.core.models`, `risk_flags` on five result models and five dict results, 17 codes, user-facing page `docs/risk-flags.md` (checked by a test). |
+| 2026-12-12 | `contract/risk-flags` | A1 (note) | Design note for structured risk flags: one `RiskFlag` enum with fixed severities, 17 codes with detectors today, mapping of the existing warning texts, codes reserved for later items. Five decisions for the maintainer. Also a missed tool reference in `foe/continuous/paths.py`. |
 | 2026-12-12 | `docs/neutral-references` | Rule 2 | Removed other tools as references from docstrings, comments, the changelog, the README and the design notes; cited the literature instead (Wilson 1927, Newcombe 1998, McCullagh & Nelder 1989, Kramer 1956, Benjamini & Hochberg 1995). FOE's own current and removed dependencies are still named where the text is about FOE's dependency list. Tests and `r_validation/` keep their oracle names. |
 | 2026-12-12 | `methods/relative-lift-intervals` | C1.5, A1, A3 | Kept the change additive: `warning` no longer mentions relative intervals, and the forest-plot caption keeps its old wording (only the % level follows `alpha`). Missing or unbounded intervals are added to A1 as flags; JSON encoding of infinite bounds is added to A3 (a test pins today's `null`). Katz log-ratio interval: still one open source. |
 | 2026-12-12 | `methods/relative-lift-intervals` | C1.5 | Implemented: `ci_relative` / `ci_relative_method` on frequentist and Boschloo results and Lin's adjustment (Fieller; MOVER with Wilson limits for Boschloo and degenerate counts). R check in notebook 08 (55 checks, base R), calibration test, forest plot takes relative intervals. |

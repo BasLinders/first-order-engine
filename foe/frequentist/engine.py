@@ -5,7 +5,7 @@ run_synthesis, the high-level entry point.
 
 from typing import List
 
-from foe.core.models import ExperimentInput, FrequentistResult
+from foe.core.models import ExperimentInput, FrequentistResult, RiskFlag
 from foe.frequentist.confidence import (
     RELATIVE_CI_FIELLER,
     RELATIVE_CI_MOVER,
@@ -15,6 +15,7 @@ from foe.frequentist.confidence import (
     compute_relative_interval,
 )
 from foe.frequentist.inference import apply_sidak, run_ztest
+from foe.frequentist.flags import is_sparse, relative_interval_flags
 from foe.frequentist.conclusions import generate_conclusion_statement
 from foe.frequentist import adjustment as _adjustment
 from foe.frequentist import conclusions as _conclusions
@@ -54,14 +55,19 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
       * Challenger rate 0 (control > 0): ci_relative is None, since Fieller's
         set collapses to a point at -100%.
       * Control rate too imprecise to bound a ratio: ci_relative is
-        (-inf, inf). Neither case sets `warning`.
+        (-inf, inf). Neither case sets `warning`; risk_flags gets
+        relative_interval_undefined or relative_interval_unbounded.
       * Both arms at 0% or 100% (unpooled SE = 0): the test falls back to
         the pooled SE (the textbook SE under H0, still φ-scaled) and the
         interval to Newcombe's score interval (no φ), and `warning` is set.
         Identical degenerate arms then give p = 1; opposite ones (0% vs
         100%) are correctly significant instead of reported as flat.
         ci_relative then uses MOVER with Wilson limits (no φ), the relative
-        counterpart of Newcombe's interval.
+        counterpart of Newcombe's interval. risk_flags gets
+        insufficient_variance.
+      * Fewer than 5 conversions or 5 non-conversions in either arm:
+        risk_flags gets sparse_conversions (normal approximation suspect;
+        BoschlooEngine is exact).
     """
     labels = data.labels or [f"Variant {i}" for i in range(len(data.visitors))]
     c_ctrl = data.conversions[0]
@@ -84,6 +90,9 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
         ) ** 0.5
 
         warning = None
+        flags = []
+        if is_sparse(c_ctrl, n_ctrl) or is_sparse(c_chal, n_chal):
+            flags.append(RiskFlag.SPARSE_CONVERSIONS)
         if se_diff > 0:
             p_value = run_ztest(diff, se_diff, data.alternative)
             ci = compute_interval_difference(diff, se_diff, alpha, data.alternative)
@@ -115,6 +124,8 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 "the interval is Newcombe's score interval. Counts this extreme "
                 "are better analysed with an exact test (Boschloo)."
             )
+            flags.append(RiskFlag.INSUFFICIENT_VARIANCE)
+        flags += relative_interval_flags(uplift, ci_rel)
 
         is_sig = bool(p_value < alpha)
         conclusion = generate_conclusion_statement(
@@ -135,6 +146,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 ci_relative_method=rel_method if ci_rel is not None else None,
                 conclusion=conclusion,
                 warning=warning,
+                risk_flags=flags,
             )
         )
 

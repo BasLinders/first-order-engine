@@ -8,7 +8,7 @@ from scipy.stats import normaltest, levene, kruskal, mannwhitneyu
 
 from foe.stats import distributions as dist
 from foe.stats import oneway
-from foe.core.models import AnalysisUnit
+from foe.core.models import AnalysisUnit, RiskFlag
 from foe.continuous._types import _PathOutcome
 from foe.continuous.posthoc import (
     dunn_test,
@@ -49,6 +49,7 @@ def _run_gamma_path(
         means = gamma_means_test(labels, groups, unit)
     except ValueError as exc:
         means = None
+        outcome.flags.append(RiskFlag.PRIMARY_TEST_FAILED)
         outcome.extra_warnings.append(
             f"The Gamma test of means could not be computed ({exc}); the "
             "global test was treated as non-significant."
@@ -65,6 +66,7 @@ def _run_gamma_path(
     ll_null, n_params = fit_unit_model(work[kpi], unit)
     ll_alt = sum(fit_unit_model(grp, unit)[0] for grp in groups)
     if np.isnan(ll_null) or np.isnan(ll_alt):
+        outcome.flags.append(RiskFlag.SECONDARY_TEST_FAILED)
         outcome.extra_warnings.append(
             "The likelihood model could not be fit on all groups; the "
             "distribution test was not computed."
@@ -82,6 +84,7 @@ def _run_gamma_path(
     poor = {lbl: p for lbl, p in gof.items() if p < 0.05}
     if poor:
         detail = ", ".join(f"'{lbl}' p={p:.3g}" for lbl, p in poor.items())
+        outcome.flags.append(RiskFlag.POOR_DISTRIBUTION_FIT)
         outcome.extra_warnings.append(
             "The Gamma distribution fits the positive values poorly "
             f"(Kolmogorov-Smirnov: {detail}; zeros are not part of this "
@@ -95,6 +98,8 @@ def _run_gamma_path(
             labels, groups, alpha, spend_test="gamma"
         )
         outcome.extra_warnings.extend(tp_warnings)
+        if tp_warnings:
+            outcome.flags.append(RiskFlag.SECONDARY_TEST_FAILED)
 
     # 4. Post-hoc on the means test.
     if means is not None and means.p_value < alpha and num_groups > 2:
@@ -106,6 +111,7 @@ def _run_gamma_path(
                 else "Gamma GLM Wald test of means vs control (Bonferroni)"
             )
         else:
+            outcome.flags.append(RiskFlag.POSTHOC_NOT_RUN)
             outcome.extra_warnings.append(
                 "Global Gamma test is significant with 3+ groups, but no "
                 "control_label was provided for post-hoc comparisons."
@@ -186,6 +192,8 @@ def _run_heuristic_path(
             labels, groups, alpha, spend_test="welch"
         )
         outcome.extra_warnings.extend(tp_warnings)
+        if tp_warnings:
+            outcome.flags.append(RiskFlag.SECONDARY_TEST_FAILED)
 
     if is_normal and is_homogeneous:
         aov = oneway.anova(groups)
@@ -213,6 +221,7 @@ def _run_heuristic_path(
         rank = _rank_test(groups, num_groups)
         welch = None
         if normality_p is None:
+            outcome.flags.append(RiskFlag.RANK_TEST_FALLBACK)
             outcome.extra_warnings.append(
                 "Too few rows to test normality, so a rank test "
                 f"({rank['name']}) was used. It compares typical values, "
@@ -226,6 +235,7 @@ def _run_heuristic_path(
             try:
                 welch = welch_anova(groups)
             except ValueError as exc:
+                outcome.flags.append(RiskFlag.RANK_TEST_FALLBACK)
                 outcome.extra_warnings.append(
                     f"Welch's ANOVA could not be computed ({exc}), so a rank "
                     f"test ({rank['name']}) was used. It compares typical "
@@ -282,6 +292,7 @@ def _run_heuristic_path(
             outcome.posthoc = posthoc_fn(labels, groups, alpha)
             outcome.posthoc_test_name = posthoc_name
         except Exception as exc:  # keep the global result usable
+            outcome.flags.append(RiskFlag.SECONDARY_TEST_FAILED)
             outcome.extra_warnings.append(
                 f"The {posthoc_name} post-hoc could not be computed: {exc}"
             )
@@ -296,8 +307,8 @@ def _rank_test(groups, num_groups) -> dict:
         n_total = sum(len(g) for g in groups)
         eff = None
         if n_total > num_groups:
-            # Clamped to [0, 1] like rstatix::kruskal_effsize: the raw
-            # formula dips below 0 when H < k - 1 (no effect at all).
+            # Clamped to [0, 1]: the raw formula dips below 0 when
+            # H < k - 1 (no effect at all).
             eta_h = (h_stat - num_groups + 1) / (n_total - num_groups)
             eff = float(min(max(eta_h, 0.0), 1.0))
         return dict(
@@ -332,6 +343,7 @@ def _run_negbin_path(
                 "The Negative Binomial model could not be fit on all groups; "
                 "the global test was treated as non-significant."
             ],
+            flags=[RiskFlag.PRIMARY_TEST_FAILED],
         )
 
     outcome = _PathOutcome(
@@ -349,6 +361,7 @@ def _run_negbin_path(
                 "Negative Binomial LRT vs control (Bonferroni)"
             )
         else:
+            outcome.flags.append(RiskFlag.POSTHOC_NOT_RUN)
             outcome.extra_warnings.append(
                 "Global Negative Binomial test is significant with 3+ groups, "
                 "but no control_label was provided for post-hoc comparisons."

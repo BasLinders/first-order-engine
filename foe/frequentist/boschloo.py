@@ -37,6 +37,7 @@ from foe.frequentist.confidence import (
     compute_mover_relative_interval,
     compute_newcombe_interval,
 )
+from foe.frequentist.flags import relative_interval_flags
 from foe.frequentist.inference import apply_sidak
 
 DEFAULT_MAX_VISITORS_PER_ARM = 1000
@@ -162,6 +163,10 @@ class BoschlooEngine:
         Compares each challenger against the control (index 0). For three or
         more variants alpha is Šidák-adjusted, as in run_synthesis.
 
+        risk_flags: relative_interval_undefined when the challenger has no
+        conversions (control > 0). sparse_conversions is never set: the test
+        is exact.
+
         Raises ValueError if data.reduction_factor != 1.0 or any arm exceeds
         max_visitors_per_arm.
         """
@@ -219,6 +224,7 @@ class BoschlooEngine:
                     conclusion=self.generate_conclusion_statement(
                         labels[i], is_sig, diff, uplift
                     ),
+                    risk_flags=relative_interval_flags(uplift, ci_rel),
                 )
             )
         return results

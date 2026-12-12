@@ -6,13 +6,15 @@ from typing import List, Dict, Any, Optional
 import numpy as np
 import pandas as pd
 
-from foe.core.models import AlternativeHypothesis
+from foe.core.models import AlternativeHypothesis, RiskFlag
+from foe.core.models.flags import flag_codes
 from foe.stats.regression import ols_hc3
 from foe.frequentist.confidence import (
     RELATIVE_CI_FIELLER,
     compute_interval_difference,
     compute_relative_interval,
 )
+from foe.frequentist.flags import relative_interval_flags
 from foe.frequentist.inference import apply_sidak, run_ztest
 
 
@@ -83,6 +85,11 @@ def run_lin_adjustment(
     excludes 0 exactly when is_significant. None when relative_lift is None
     or the standard error is nan; (-inf, inf) when the control mean is too
     imprecise to bound a ratio. "ci_relative_method" is "fieller" or None.
+
+    "risk_flags" lists code strings (see foe.core.models.RiskFlag):
+    control_inferred when control_label is omitted;
+    relative_interval_undefined / relative_interval_unbounded as for
+    run_synthesis.
 
     The covariate is centered on its mean over all rows with a covariate
     value; the fit then uses the rows complete in outcome, covariate and
@@ -155,6 +162,10 @@ def run_lin_adjustment(
             if all(map(math.isfinite, (se, var_ctrl, var_chal, cov_arms)))
             else None
         )
+        relative_lift = ate / control_mean if control_mean != 0 else None
+        flags = relative_interval_flags(relative_lift, ci_rel)
+        if control_label is None:
+            flags.append(RiskFlag.CONTROL_INFERRED)
 
         results.append(
             {
@@ -164,9 +175,7 @@ def run_lin_adjustment(
                 "alpha": float(adj_alpha),
                 "is_significant": bool(p_val < adj_alpha),
                 "absolute_lift": ate,
-                "relative_lift": (
-                    ate / control_mean if control_mean != 0 else None
-                ),
+                "relative_lift": relative_lift,
                 "ci": list(
                     compute_interval_difference(ate, se, adj_alpha, alternative)
                 ),
@@ -175,6 +184,7 @@ def run_lin_adjustment(
                 "ci_relative_method": (
                     RELATIVE_CI_FIELLER if ci_rel is not None else None
                 ),
+                "risk_flags": flag_codes(flags),
             }
         )
 

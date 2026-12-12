@@ -4,6 +4,8 @@ from foe.stats.distributions import chi2
 import numpy as np
 from typing import Dict, List, Any
 
+from foe.core.models.flags import RiskFlag
+
 
 class SRMEngine:
     """
@@ -32,14 +34,20 @@ class SRMEngine:
     def calculate_chi_squared(
         observed: List[int], expected: List[float], alpha: float = 0.01
     ) -> Dict[str, Any]:
-        """Standard Chi-Squared Goodness of Fit."""
+        """
+        Standard Chi-Squared Goodness of Fit.
+
+        "risk_flags" is ["srm_detected"] (a gating flag) when is_mismatch,
+        otherwise empty.
+        """
         total = sum(observed)
         if total == 0 or sum(expected) == 0:
             return {
                 "p_value": 1.0,
                 "is_mismatch": False,
                 "severity": 0.0,
-                "conclusion": "Invalid data: Total visitors or expected weights sum to zero."
+                "conclusion": "Invalid data: Total visitors or expected weights sum to zero.",
+                "risk_flags": [],
             }
 
         expected_counts = [total * (p / sum(expected)) for p in expected]
@@ -58,7 +66,8 @@ class SRMEngine:
             "severity": float(severity),
             "conclusion": SRMEngine.generate_srm_conclusion(
                 is_mismatch, float(p_val), float(severity)
-            )
+            ),
+            "risk_flags": [RiskFlag.SRM_DETECTED.value] if is_mismatch else [],
         }
 
     def diagnose_segments(
@@ -78,6 +87,10 @@ class SRMEngine:
         variant in df[variant_col]. A variant with no visitors in a segment
         counts as 0 there, so a segment missing a variant entirely is tested
         (and flagged) rather than skipped.
+
+        Each row's "risk_flags" is ["segment_srm_detected"] when that segment
+        fails. It is diagnostic, not gating: segments are tested at alpha
+        each, without a multiple-testing correction, so some fail by chance.
 
         Raises:
             ValueError: If expected_ratio does not have one weight per variant.
@@ -117,7 +130,11 @@ class SRMEngine:
                             "p_value": res["p_value"],
                             "severity": res["severity"],
                             "status": "FAIL (SRM)" if res["is_mismatch"] else "PASS",
-                            "conclusion": f"Segment '{seg}' in '{dim}' {'failed' if res['is_mismatch'] else 'passed'} SRM check."
+                            "conclusion": f"Segment '{seg}' in '{dim}' {'failed' if res['is_mismatch'] else 'passed'} SRM check.",
+                            "risk_flags": (
+                                [RiskFlag.SEGMENT_SRM_DETECTED.value]
+                                if res["is_mismatch"] else []
+                            ),
                         }
                     )
 
