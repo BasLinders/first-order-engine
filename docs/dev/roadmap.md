@@ -353,7 +353,149 @@ For every item:
   estimate without C6 sensitivity output.
 - This roadmap updated: item status, and a progress-log row.
 
-## 10. Maintainer to-do
+## 10. Reading list { #reading-list }
+
+The primary sources each item is implemented from, and whether they must be bought. Every
+derivation note cites its sources from this list or adds to it.
+
+**Access** says where a copy is expected to be:
+
+- **Buy**: paywalled, no open version known. Bought with work funds when the stage starts.
+- **Open**: a free copy is expected on arXiv, a working-paper series, an open journal or the
+  author's page.
+- **Book**: a textbook to buy.
+
+Access was judged from general knowledge and has not been checked for every source. Before buying,
+check for an open copy (the author's page, arXiv, working-paper series); before relying on an open
+copy, check that it matches the published version. A source turns ☑ once its derivation note has
+been checked against it.
+
+### C1.5 (now)
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Fieller (1954), *Some problems in interval estimation*, JRSS B 16(2) | Fieller interval | Buy | ☐ |
+| Katz, Baptista, Azen & Pike (1978), *Obtaining confidence intervals for the risk ratio in cohort studies*, Biometrics 34 | Log-ratio interval | Buy | ☐ |
+| Zou & Donner (2008), *Construction of confidence limits about effect measures*, Stat Med 27(10) | MOVER for small counts | Open (author's page) | ☑ |
+| Franz (2007), *Ratios: a short guide to confidence limits and proper use*, arXiv:0710.2024 | Fieller cross-check | Open | ☑ |
+| Deng, Knoblich & Lu (2018), *Applying the delta method in metric analytics*, KDD | Delta method, Fieller cross-check | Open (arXiv) | ☑ |
+
+### Stage 3–4: trust and A/B core
+
+| Item | Source | Access |
+|---|---|---|
+| A6, B2 | Johari, Koomen, Pekelis & Walsh (2022), *Always valid inference*, Operations Research | Open (arXiv) |
+| A6, B2 | Howard, Ramdas, McAuliffe & Sekhon (2021), *Time-uniform, nonparametric, nonasymptotic confidence sequences*, Annals of Statistics | Open (arXiv) |
+| B1 | Deng, Knoblich & Lu (2018), see above | Open |
+| B2 | Gelman et al., *Bayesian Data Analysis*, 3rd ed. (conjugate normal models) | Open (authors' page) |
+| B3 | Holm (1979), *A simple sequentially rejective multiple test procedure*, Scand J Stat | Buy |
+| B3 | Benjamini & Hochberg (1995), *Controlling the false discovery rate*, JRSS B | Buy |
+| B3 | Wang & Ramdas (2022), *False discovery rate control with e-values*, JRSS B | Open (arXiv) |
+| B4 | Kruschke (2018), *Rejecting or accepting parameter values in Bayesian estimation*, AMPPS | Open (check) |
+| C2.1 | Dunnett (1955), *A multiple comparison procedure for comparing several treatments with a control*, JASA | Buy |
+| C2.2 | Bretz, Maurer, Brannath & Posch (2009), *A graphical approach to sequentially rejective multiple test procedures*, Stat Med | Buy |
+| C2.4 | Imbens & Angrist (1994), *Identification and estimation of local average treatment effects*, Econometrica | Buy |
+| C2.4 | Angrist, Imbens & Rubin (1996), *Identification of causal effects using instrumental variables*, JASA | Buy |
+| C2.4, C4.5 | Stock & Yogo (2005), *Testing for weak instruments in linear IV regression* | Open (working paper) |
+| C2.5 | Deng & Hu (2015), *Diluted treatment effect estimation for trigger analysis in online controlled experiments*, WSDM | Open (check) |
+
+### Stage 5: variance reduction
+
+| Item | Source | Access |
+|---|---|---|
+| B5, C3.1 | Deng, Xu, Kohavi & Walker (2013), *Improving the sensitivity of online controlled experiments by utilizing pre-experiment data*, WSDM | Open (check) |
+| C3.1 | Lin (2013), *Agnostic notes on regression adjustments to experimental data*, Annals of Applied Statistics | Open (arXiv) |
+| C3.1 | MacKinnon & White (1985), *Some heteroskedasticity-consistent covariance matrix estimators*, J Econometrics | Buy |
+| C3.2 | Guo et al. (2021), *Machine learning for variance reduction in online experiments*, NeurIPS | Open (arXiv) |
+| C3.3, C4.6 | Chernozhukov et al. (2018), *Double/debiased machine learning for treatment and structural parameters*, Econometrics Journal | Open (arXiv) |
+| C3.3, C4.6 | Robins, Rotnitzky & Zhao (1994), *Estimation of regression coefficients when some regressors are not always observed*, JASA | Buy |
+
+### Stage 6–7: looks, data quality and A/B breadth
+
+| Item | Source | Access |
+|---|---|---|
+| A7 | Wilson (1927), *Probable inference, the law of succession, and statistical inference*, JASA | Buy |
+| B6 | Cochran (1954), *The combination of estimates from different experiments*, Biometrics | Buy |
+| B10 | Eldridge, Ashby & Kerry (2006), *Sample size for cluster randomized trials: effect of coefficient of variation of cluster size*, Int J Epidemiol | Open (check) |
+| C2.3 | Schuirmann (1987), *A comparison of the two one-sided tests procedure and the power approach*, J Pharmacokinet Biopharm | Buy |
+| C2.6 | Lee (2009), *Training, wages, and sample selection: estimating sharp bounds on treatment effects*, Rev Econ Stud | Open (working paper) |
+| C2.8 | Grünwald, de Heide & Koolen (2024), *Safe testing*, JRSS B | Open (arXiv) |
+| C2.9 | Kaplan & Meier (1958), *Nonparametric estimation from incomplete observations*, JASA | Buy |
+| C2.9 | Cox (1972), *Regression models and life-tables*, JRSS B | Buy |
+| C2.9 | Lin & Wei (1989), *The robust inference for the Cox proportional hazards model*, JASA | Buy |
+| C2.9 | Royston & Parmar (2013), *Restricted mean survival time*, BMC Med Res Methodol | Open |
+| C2.10 | McCullagh (1980), *Regression models for ordinal data*, JRSS B | Buy |
+| C2.10 | Brant (1990), *Assessing proportionality in the proportional odds model*, Biometrics | Buy |
+| C2.12 | Bell & McCaffrey (2002), *Bias reduction in standard errors for linear regression with multi-stage samples*, Survey Methodology | Open |
+| C2.12 | Pustejovsky & Tipton (2018), *Small-sample methods for cluster-robust variance estimation*, JBES | Open (arXiv) |
+| C2.12 | Bojinov, Simchi-Levi & Zhao (2023), *Design and analysis of switchback experiments*, Management Science | Open (arXiv) |
+
+### Stage 8: quasi-experimental designs and sensitivity
+
+| Item | Source | Access |
+|---|---|---|
+| C4.1 | Callaway & Sant'Anna (2021), *Difference-in-differences with multiple time periods*, J Econometrics | Open (arXiv) |
+| C4.1 | Sun & Abraham (2021), *Estimating dynamic treatment effects in event studies with heterogeneous treatment effects*, J Econometrics | Open (arXiv) |
+| C4.1 | Borusyak, Jaravel & Spiess (2024), *Revisiting event-study designs*, Rev Econ Stud | Open (arXiv) |
+| C4.1 | Goodman-Bacon (2021), *Difference-in-differences with variation in treatment timing*, J Econometrics | Open (working paper) |
+| C4.1 | de Chaisemartin & D'Haultfœuille (2020), *Two-way fixed effects estimators with heterogeneous treatment effects*, AER | Open (arXiv) |
+| C4.1 | Rambachan & Roth (2023), *A more credible approach to parallel trends*, Rev Econ Stud | Open (authors' page) |
+| C4.2 | Abadie, Diamond & Hainmueller (2010), *Synthetic control methods for comparative case studies*, JASA | Open (working paper) |
+| C4.2 | Ben-Michael, Feller & Rothstein (2021), *The augmented synthetic control method*, JASA | Open (arXiv) |
+| C4.2 | Arkhangelsky et al. (2021), *Synthetic difference-in-differences*, AER | Open (arXiv) |
+| C4.2 | Chernozhukov, Wüthrich & Zhu (2021), *An exact and robust conformal inference method for counterfactual and synthetic controls*, JASA | Open (arXiv) |
+| C4.3 | Brodersen et al. (2015), *Inferring causal impact using Bayesian structural time-series models*, Annals of Applied Statistics | Open |
+| C4.3 | Durbin & Koopman, *Time Series Analysis by State Space Methods*, 2nd ed. | Book |
+| C4.4 | Calonico, Cattaneo & Titiunik (2014), *Robust nonparametric confidence intervals for regression-discontinuity designs*, Econometrica | Buy (check for an open copy) |
+| C4.4 | Cattaneo, Jansson & Ma (2020), *Simple local polynomial density estimators*, JASA | Open (arXiv) |
+| C4.5 | Anderson & Rubin (1949), *Estimation of the parameters of a single equation in a complete system of stochastic equations*, Ann Math Stat | Open |
+| C4.6 | Rosenbaum & Rubin (1983), *The central role of the propensity score*, Biometrika | Buy |
+| C4.6 | Crump, Hotz, Imbens & Mitnik (2009), *Dealing with limited overlap*, Biometrika | Open (working paper) |
+| C4.6 | Hainmueller (2012), *Entropy balancing for causal effects*, Political Analysis | Buy (check for an open copy) |
+| C4.6 | Imai & Ratkovic (2014), *Covariate balancing propensity score*, JRSS B | Buy (check for an open copy) |
+| C6.1 | Cinelli & Hazlett (2020), *Making sense of sensitivity*, JRSS B | Open (authors' page) |
+| C6.2 | VanderWeele & Ding (2017), *Sensitivity analysis in observational research: introducing the E-value*, Ann Intern Med | Buy (check for an open copy) |
+| C6.3 | Rosenbaum, *Observational Studies*, 2nd ed. | Book |
+| C6.4 | Lipsitch, Tchetgen Tchetgen & Cohen (2010), *Negative controls*, Epidemiology | Open (check) |
+
+### Stage 9: heterogeneous effects and policy
+
+| Item | Source | Access |
+|---|---|---|
+| C5.1 | Künzel, Sekhon, Bickel & Yu (2019), *Metalearners for estimating heterogeneous treatment effects*, PNAS | Open |
+| C5.1 | Nie & Wager (2021), *Quasi-oracle estimation of heterogeneous treatment effects*, Biometrika | Open (arXiv) |
+| C5.1 | Kennedy (2023), *Towards optimal doubly robust estimation of heterogeneous causal effects*, EJS | Open |
+| C5.1 | Wager & Athey (2018), *Estimation and inference of heterogeneous treatment effects using random forests*, JASA | Open (arXiv) |
+| C5.1 | Athey, Tibshirani & Wager (2019), *Generalized random forests*, Annals of Statistics | Open (arXiv) |
+| C5.2 | Chernozhukov, Demirer, Duflo & Fernández-Val, *Generic machine learning inference on heterogeneous treatment effects in randomized experiments* | Open (arXiv) |
+| C5.2 | Yadlowsky et al., *Evaluating treatment prioritization rules via rank-weighted average treatment effects* | Open (arXiv) |
+| C5.3 | Gelman et al., *Bayesian Data Analysis*, see above | Open |
+| C5.4 | Athey & Wager (2021), *Policy learning with observational data*, Econometrica | Open (arXiv) |
+| C5.5 | Lei & Candès (2021), *Conformal inference of counterfactuals and individual treatment effects*, JRSS B | Open (arXiv) |
+
+### Stage 10: learning across experiments
+
+| Item | Source | Access |
+|---|---|---|
+| C7.1 | DerSimonian & Laird (1986), *Meta-analysis in clinical trials*, Controlled Clinical Trials | Buy (check for an open copy) |
+| C7.1 | Hartung & Knapp (2001), *A refined method for the meta-analysis of controlled clinical trials with binary outcome*, Stat Med | Buy |
+| C7.1 | IntHout, Ioannidis & Borm (2014), *The Hartung-Knapp-Sidik-Jonkman method for random effects meta-analysis*, BMC Med Res Methodol | Open |
+| C7.2 | Efron (2011), *Tweedie's formula and selection bias*, JASA | Open (author's page) |
+| C7.2 | Andrews, Kitagawa & McCloskey (2024), *Inference on winners*, QJE | Open (arXiv) |
+| C7.4 | Athey, Chetty, Imbens & Kang, *The surrogate index* | Open (working paper) |
+
+### To buy, by stage
+
+| Stage | Papers | Books |
+|---|---|---|
+| Now (C1.5) | Fieller 1954; Katz et al. 1978 | — |
+| 3–4 | Holm 1979; Benjamini & Hochberg 1995; Dunnett 1955; Bretz et al. 2009; Imbens & Angrist 1994; Angrist, Imbens & Rubin 1996 | — |
+| 5 | MacKinnon & White 1985; Robins, Rotnitzky & Zhao 1994 | — |
+| 6–7 | Wilson 1927; Cochran 1954; Schuirmann 1987; Kaplan & Meier 1958; Cox 1972; Lin & Wei 1989; McCullagh 1980; Brant 1990 | — |
+| 8 | Calonico, Cattaneo & Titiunik 2014; Rosenbaum & Rubin 1983; Hainmueller 2012; Imai & Ratkovic 2014; VanderWeele & Ding 2017 | Durbin & Koopman; Rosenbaum |
+| 10 | DerSimonian & Laird 1986; Hartung & Knapp 2001 | — |
+
+## 11. Maintainer to-do
 
 Actions only the maintainer can take. Tick them off here; the item they unblock is in brackets.
 
@@ -361,15 +503,18 @@ Actions only the maintainer can take. Tick them off here; the item they unblock 
       funds, and check the derivation note's §3.1 against it. [C1.5]
 - [ ] **Buy Katz et al. (1978)**, doi:10.2307/2530610, with work funds, and check the derivation
       note's §3.2 against it. [C1.5]
+- [ ] At the start of each stage, check the [reading list](#reading-list) rows marked Buy for an
+      open copy, and buy the rest with work funds.
 - [ ] Review the [relative-lift derivation note](derivations/relative-lift-intervals.md), §7 in
       particular. [C1.5]
 
-## 11. Progress log { #progress-log }
+## 12. Progress log { #progress-log }
 
 One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | All | Reading list: primary sources per item, with access (open or buy), and a to-buy list per stage. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Deng et al. (2018) added to the literature check; its Fieller centre for independent arms differs from the quadratic's (to confirm against the published version). Low-count and log-normal simulation added; both join the calibration grid. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | C1.5 (note) | Derivation note checked against open literature (Franz 2007; Zou & Donner 2008 full text): formulas agree; the zero-count fallback reopened. Papers to buy added to the maintainer to-do. |
 | 2026-12-12 | `setup/ground-rules-roadmap-relative-lift` | Setup, C1.5 (note) | This roadmap replaces the gap analysis; C1.5 audit and derivation note, awaiting review. |
