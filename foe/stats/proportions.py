@@ -1,10 +1,10 @@
 """
 Confidence intervals for binomial proportions.
 
-Conventions match statsmodels' ``proportion_confint(method="wilson")`` and
-``confint_proportions_2indep(method="newcomb", compare="diff")``, which FOE
-used before, and R's ``DescTools::BinomDiffCI(method="score")``, which
-r_validation checks against.
+One proportion: Wilson's score interval (Wilson 1927, JASA 22, 209-212).
+Difference of two independent proportions: Newcombe's hybrid score interval,
+built from the two Wilson intervals (Newcombe 1998, Stat Med 17, 873-890,
+method 10). r_validation checks both against an independent implementation.
 """
 
 import math

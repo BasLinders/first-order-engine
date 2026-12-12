@@ -59,8 +59,7 @@ def run_lin_adjustment(
     Inference follows run_synthesis: z-based p-value for `alternative`,
     Šidák-adjusted alpha for 3+ variants, and a matching (1 - alpha)
     interval from compute_interval_difference (one-sided -> one bound
-    unbounded). HC3 inference is normal-based (z, not t), so the
-    two-sided p-value matches statsmodels' HC3 p-value.
+    unbounded). HC3 inference is normal-based (z, not t).
 
     Args:
         df:              User-level DataFrame.
@@ -87,10 +86,10 @@ def run_lin_adjustment(
 
     The covariate is centered on its mean over all rows with a covariate
     value; the fit then uses the rows complete in outcome, covariate and
-    variant. Both match the earlier statsmodels formula version.
+    variant. Both match the earlier formula-based version.
 
     Point of interest (fixed in the native rewrite, dependency-reduction
-    step 3): the earlier version built a patsy formula from the column
+    step 3): the earlier version built a model formula from the column
     names and labels, so it failed for column names with spaces or other
     non-identifier characters, for labels containing quotes, and when
     the variant column had missing values. The design matrix is now
@@ -99,8 +98,8 @@ def run_lin_adjustment(
     Point of interest (same step): a variant whose rows are fit exactly
     (e.g. a stray label with 2 users, which has its own intercept and
     slope) now gets nan std_err, p_value and ci bounds, and is_significant
-    False. statsmodels reported a finite standard error there that was
-    round-off noise. Other variants' results are unaffected.
+    False. The earlier version reported a finite standard error there
+    that was round-off noise. Other variants' results are unaffected.
     """
     df = df.copy()
     df["cov_centered"] = df[pre_period_kpi] - df[pre_period_kpi].mean()

@@ -35,12 +35,12 @@ the sample size.
 
 ### Fixed
 
-- **`VizEngine.get_interaction_forest_plot`** works again. It still expected a statsmodels
-  model (`params`, `conf_int()`), which no engine has returned since statsmodels was
-  removed. It now takes the per-term list from `InteractionEngine.run_interaction_analysis`
-  plus an `alpha` (default 0.05), draws Wald intervals (coefficient ± z · std_err), and
-  skips the intercept and terms the data can't estimate. Each point also carries the
-  readable `label` next to `raw_label`.
+- **`VizEngine.get_interaction_forest_plot`** works again. It still expected the fitted-model
+  object of the removed GLM dependency (`params`, `conf_int()`), which no engine has
+  returned since the native rewrite. It now takes the per-term list from
+  `InteractionEngine.run_interaction_analysis` plus an `alpha` (default 0.05), draws Wald
+  intervals (coefficient ± z · std_err), and skips the intercept and terms the data can't
+  estimate. Each point also carries the readable `label` next to `raw_label`.
 - **`VizEngine.get_sequential_chart_data`** no longer raises `KeyError` on one-sample
   trajectories, which have no `max_visitors` column (`max_visitors` is then `None`). Each
   trajectory record now includes `visitors`, as the code always meant to.
@@ -84,7 +84,7 @@ config field, default `0.5`), the result carries a new `two_part` field (`TwoPar
 | Field | Meaning |
 |---|---|
 | `zero_share` | share of zero rows over all variants |
-| `conversion_*`, `conversion_rates` | Pearson's χ² test of equal conversion rates (variants − 1 df; R's `chisq.test(correct = FALSE)`) |
+| `conversion_*`, `conversion_rates` | Pearson's χ² test of equal conversion rates (variants − 1 df; no continuity correction) |
 | `spend_*`, `spend_means` | test of means on the positive values only: Welch's ANOVA (`F`) on the heuristic route, Gamma GLM Wald test (`Wald`) on the Gamma route; `None`, with a warning, when a variant has fewer than two buyers or constant spend |
 
 - The primary result (`p_value`, `is_significant`, the winner) is unchanged: the test of
@@ -112,27 +112,26 @@ results. On the heuristic route, expect `distribution_p_value` to be `None` for 
 ### Removed: statsmodels and patsy dependencies
 
 `InteractionEngine.run_interaction_analysis` now fits its binomial GLM with FOE's own IRLS
-(`foe/stats/glm.py`, following R's `glm.fit(family = binomial)`) and builds the design matrix
-itself (`foe/interaction/design.py`, the same columns and names as patsy's
-`~ C(t1) * C(t2) * ...`). This was the last use of both packages, so **`statsmodels` and
-`patsy` are no longer dependencies of FOE**. Callers that import them directly need to list
-them as their own dependencies.
+(`foe/stats/glm.py`) and builds the design matrix itself (`foe/interaction/design.py`, the
+same columns and names as before for `~ C(t1) * C(t2) * ...`). This was the last use of both
+packages, so **`statsmodels` and `patsy` are no longer dependencies of FOE**. Callers that
+import them directly need to list them as their own dependencies.
 
 Results callers may notice:
 
 - **Coefficients and standard errors** are those of the maximum-likelihood fit to ~1e-11
-  relative (statsmodels stopped at its convergence tolerance, ~1e-6 to 1e-7). Term names
+  relative (the earlier fit stopped at its convergence tolerance, ~1e-6 to 1e-7). Term names
   (`raw_term`) are unchanged.
-- **Separation warning:** a clean fit no longer reports perfect separation. statsmodels flagged
-  every saturated fit, and added a divide-by-zero warning, which is also gone. Real separation
-  (a variant combination with a 0% or 100% rate) is still reported.
+- **Separation warning:** a clean fit no longer reports perfect separation. The earlier fit
+  flagged every saturated fit, and added a divide-by-zero warning, which is also gone. Real
+  separation (a variant combination with a 0% or 100% rate) is still reported.
 - **Missing variant combinations:** a term the data can't estimate now has a `nan` coefficient
   and standard error, plus a "not estimable" warning. Before, it was reported as coefficient 0
   with standard error 0.
 - **Non-convergence:** reported as a warning, with the number of iterations.
 
-Validation: `r_validation/07_interaction_glm.ipynb` compares against R's
-`glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)`; all 93 checks pass.
+Validation: `r_validation/07_interaction_glm.ipynb` compares against an independent binomial
+GLM fit in R; all 93 checks pass.
 
 **Consumers:** an app that uses statsmodels or patsy itself should add them to its own requirements. Any page that shows interaction coefficients
 should handle `nan` for terms that can't be estimated.
@@ -170,8 +169,8 @@ and reported as the distribution test, which never names a winner.
 On the A/B export from the Gamma bug report, the result is unchanged: not significant (per
 visitor p = 0.89, per transaction p = 0.22; before, Mann-Whitney gave 0.06 and 0.32).
 
-Validation: notebook 04 re-implements the new decision tree in R (`oneway.test`, with
-`wilcox.test` / `kruskal.test` as the distribution test). It now has 317 checks, all passing.
+Validation: notebook 04 re-implements the new decision tree in R (Welch's ANOVA, with the
+rank tests as the distribution test). It now has 317 checks, all passing.
 
 **Consumers:** for most revenue KPIs, `test_name` changes from Mann-Whitney U to Welch's ANOVA.
 Show `distribution_p_value` alongside, as on the Gamma route, and update any page text that
@@ -187,7 +186,7 @@ be reported as a significant winner.
 
 `p_value`, `is_significant` and `test_statistic` on the Gamma route now come from a **Wald test
 of equal means** in a Gamma GLM with log link and one shared dispersion. The dispersion is the
-Pearson estimate, as in R's `glm(family = Gamma(link = "log"))` and statsmodels' GLM.
+Pearson estimate (McCullagh & Nelder 1989).
 
 - `per_transaction` tests the mean order value per variant.
 - `per_visitor` tests the mean per visitor (conversion × spend, the two-part hurdle mean),

@@ -131,8 +131,8 @@ class PairwiseComparisonResult(BaseModel):
       ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal
       data), Dunn (after Kruskal-Wallis, the fallback when normality could
       not be tested or Welch failed; Bonferroni-adjusted). group_a is the
-      later label in sort order, group_b the earlier one (R's ``TukeyHSD``
-      "B-A" convention).
+      later label in sort order, group_b the earlier one (the "B-A"
+      convention).
 
     ``mean_diff`` is always mean(group_a) - mean(group_b), populated for
     Tukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /

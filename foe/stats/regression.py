@@ -3,16 +3,15 @@ Ordinary least squares with heteroskedasticity-consistent (HC3) standard
 errors.
 
 The fit uses the SVD pseudoinverse of the design matrix, singular values at
-or below 1e-15 times the largest are treated as zero, as statsmodels' OLS
-does. A rank-deficient design (e.g. a covariate that is constant, so its
+or below 1e-15 times the largest are treated as zero. A rank-deficient design (e.g. a covariate that is constant, so its
 centered column is all zeros) therefore still fits: the coefficients are the
 minimum-norm solution and the identified ones are unaffected.
 
 HC3 (MacKinnon & White 1985):
     Cov(b) = X^+ diag(e_i^2 / (1 - h_i)^2) X^+'
 with X^+ the pseudoinverse and h_i the leverages. Inference is normal-based.
-Matches R's sandwich::vcovHC(lm(...), type = "HC3") and statsmodels'
-OLS(...).fit(cov_type="HC3").
+tests/test_stats_regression.py pins values from an independent
+implementation.
 """
 
 from dataclasses import dataclass
@@ -44,9 +43,10 @@ def ols_hc3(X, y) -> OLSResult:
     Rows with leverage 1 (e.g. a group of two rows with its own intercept
     and slope, which it fits exactly) have an undefined HC3 weight, 0/0.
     Coefficients that depend on such rows get nan standard errors; the other
-    coefficients are unaffected. Point of interest: statsmodels instead
-    returns round-off noise here as a finite, falsely precise standard error
-    for the dependent coefficients (e.g. 2.18 for a 2-user variant).
+    coefficients are unaffected. Point of interest: computed naively, this
+    case returns round-off noise as a finite, falsely precise standard error
+    for the dependent coefficients (the earlier implementation reported 2.18
+    for a 2-user variant).
     """
     X = np.asarray(X, dtype=float)
     y = np.asarray(y, dtype=float)
