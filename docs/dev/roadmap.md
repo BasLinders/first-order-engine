@@ -523,6 +523,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `docs/readme-2.2` | Docs | README brought up to 2.2.0: docs-site links, a section on risk flags, JSON and schemas, relative-lift intervals and decision risk in the pillars, the current file tree, install pinned to a release tag. Removed two claims the code does not support (Simpson's-paradox protection, a combined Bayesian-frequentist verdict). |
 | 2026-12-13 | `chore/remove-poetry-lock` | Setup | Removed the unused `poetry.lock`: the build uses setuptools and the lock was last updated in #8 (it still listed statsmodels and patsy). |
 | 2026-12-12 | `release/2.2.0` | Release | Version 2.2.0: C1.5, A1, A3 and the documentation and fixes since 2.1.0. Changelog split into version sections (2.2.0, 2.1.0). |
 | 2026-12-12 | `contract/schemas` | A3 | Implemented with all five recommendations: `FoeModel` base with non-finite values as JSON strings, `foe.schemas` (41 schemas, `to_json` / `from_json`), committed snapshot in `docs/schemas/` with a contract-level test, `schema_version` "1", `TypedDict`s for the dict results, `docs/stability.md`. `pydantic>=2.8`. |
