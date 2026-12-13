@@ -5,6 +5,71 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.0.0 (2026-12-13)
+
+A major release that changes how results come back. Every engine now returns a model with a JSON
+schema: the Lin adjustment, SRM and interaction results were dicts, and the sequential and
+group-sequential trajectories were DataFrames. Python code that indexes those results or reads
+the trajectory columns needs small edits; "Migrating from 2.x to 3.0" in `docs/stability.md` maps
+every change. No numbers change, and JSON written by 2.x still validates: the row results keep
+their keys, and `schema_version` stays "1". FOE now needs Python 3.11 or later and numpy 2.3.1,
+scipy 1.15.3 and pandas 2.3.0 or later. On Python 3.10, or with older pins, stay on v2.4.0.
+
+### Breaking: every result is a model: row results and trajectories
+
+The five results that were plain dicts, and the two that were DataFrames, are now Pydantic models
+with JSON schemas, like every other FOE result. See "Migrating from 2.x to 3.0" in
+`docs/stability.md` for the full mapping.
+
+#### Row results
+
+`run_lin_adjustment`, `SRMEngine.calculate_chi_squared`, `SRMEngine.diagnose_segments`,
+`run_interaction_analysis` and `screen_pairwise_interactions` return `LinAdjustmentRow`,
+`SrmCheck`, `SrmSegmentRow`, `InteractionTerm` and `InteractionScreenTerm` models. The field names
+are the old keys, and the JSON is unchanged. Read `row.p_value` instead of `row["p_value"]`, and
+serialize with `foe.schemas.to_json` instead of `json.dumps`. `analysis_settings` is an
+`AnalysisSettings` model, and `risk_flags` holds `RiskFlag` values, which compare equal to their
+codes.
+
+#### Trajectories
+
+`SequentialEngine.process_test_trajectory` and `GSDEngine.process_test_trajectory` return one
+`SequentialTrajectory` or `GroupSequentialTrajectory` per challenger, with one look per date,
+instead of one DataFrame for all challengers. `to_frame()` and `to_arrays()` give a challenger's
+looks as a DataFrame or as NumPy arrays, and `final` gives the last look. Renamed fields:
+
+| 2.x column | 3.0 field |
+|---|---|
+| `visitors_var`, `conversions_var` | `visitors`, `conversions` |
+| `visitors_ctrl`, `conversions_ctrl` | `control_visitors`, `control_conversions` |
+| `info_fraction_t` | `information_fraction` |
+| `marginal_z_bound` | `z_bound` |
+| `max_visitors` (on every row) | `analysis_settings.max_visitors` |
+
+Both trajectories now carry `analysis_settings`: alpha before and after correction (Bonferroni for
+the sequential test, Šidák for the group-sequential test), τ, the type II error, the visitor cap,
+the spending function, the one-sample baseline, `input_hash`, and a `look_id` you can pass in. Input
+that used to give an empty DataFrame (no rows, no challenger, no control rows, `max_visitors <= 0`)
+raises `ValueError`. `VizEngine.get_sequential_chart_data` takes the list of trajectories, and
+`get_interaction_forest_plot` the list of `InteractionTerm` models. `GSDSpendingMethod` moved to
+`foe.core.models`; `foe.sequential` still exports it.
+
+### Breaking: Python 3.10 no longer supported
+
+FOE now requires Python 3.11 or later (`requires-python = ">=3.11"`). Python 3.10 reached end of
+life in October 2026, and current releases of numpy, scipy and pandas no longer support it. On
+Python 3.10, keep the v2.4.0 pin. CI tests Python 3.11 to 3.14.
+`docs/stability.md` now says when a Python version is dropped: only in a major release, after its
+end of life, and announced in the release before.
+
+### Breaking: numpy 2.3.1, scipy 1.15.3 and pandas 2.3.0 are the minimum versions
+
+FOE now requires numpy >= 2.3.1, scipy >= 1.15.3 and pandas >= 2.3.0 (before: numpy >= 1.21,
+scipy >= 1.7, pandas >= 1.3). The old floors were never tested, and versions that old no longer
+install on the Python versions FOE supports. CI now runs the full test suite on exactly these
+minimum versions as well as on the newest ones, so the declared floors are tested floors. If
+your environment pins older versions, upgrade them before upgrading FOE.
+
 ## 2.4.0 (2026-12-13)
 
 A fix that changes results: the group-sequential test (`GSDEngine`) overstated significance,
