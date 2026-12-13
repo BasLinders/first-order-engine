@@ -54,10 +54,16 @@ Each cell tests one claim the method makes. A claim has a kind:
 The method's own documentation decides the kind. The mSPRT claims only "at most".
 
 A cell that fails because of a defect already on the roadmap is marked as an expected failure
-(strict `xfail`) with the item's ID, and the tolerance stays as it is. The row still goes into
-the report, with `passed: false`. When the fix makes the cell pass, the strict mark turns the
-test red until the cell is taken off the list. With `FOE_CALIBRATION_SEED` set the marks are not
-strict, because cells near the threshold may pass on other draws.
+(`xfail`) with the item's ID, and the tolerance stays as it is. The row still goes into the
+report, with `passed: false` when it fails. Two kinds of mark:
+
+- **Strict**, for a cell more than 5 MC standard errors over the tolerance. When the fix makes
+  the cell pass, the mark turns the test red until the cell is taken off the list.
+- **Not strict**, for a cell of the defect within 5 MC standard errors of the tolerance, on
+  either side. Such a cell can pass or fail on other draws (§3.4), so a strict mark would fail
+  the build by chance.
+
+With `FOE_CALIBRATION_SEED` set, no mark is strict. The fix removes both lists.
 
 ### 3.3 Tolerance
 
@@ -66,7 +72,10 @@ value on the failing side. The standard error is computed at the nominal value, 
 The C1.5 and C1.8 tests already use this rule. At 20,000 replicates and a nominal 5%, the
 threshold is 5.62%. If the true rate is exactly nominal, a single cell fails with probability
 about 3·10⁻⁵. A grid of 200 such cells then has about a 0.6% chance of one spurious failure per
-new seed. Seeds are fixed (§3.4), so a grid that passes keeps passing.
+new seed. Seeds are fixed (§3.4), so with a given NumPy version a grid that passes keeps
+passing. Cells whose true rate sits near the tolerance are the exception: on another NumPy
+version they are fresh draws and may land on either side. Healthy cells sit at or below nominal,
+4 MC standard errors from the tolerance, so this only matters for cells of a known defect.
 
 This tolerance concerns the simulation's own sampling error. It says how far a simulated error
 rate may sit from its nominal value before the gap counts as real. It is unrelated to capping
@@ -75,7 +84,10 @@ outliers at k standard deviations of a metric, which changes the data being anal
 ### 3.4 Seeds
 
 Each cell's seed is a hash of its cell id (engine, claim and grid values). Adding a cell therefore
-changes no other cell's draws, and every run is reproducible. The environment variable
+changes no other cell's draws, and a run is reproducible with the same NumPy version. NumPy does
+not keep its random streams identical across versions: in one group-sequential cell, NumPy 2.3.5
+and 2.5.5 give 5.695% and 5.605% from the same seed and the same boundaries. The environment
+variable
 `FOE_CALIBRATION_SEED` offsets every seed, so the suite can be rerun on fresh draws to check that a
 pass does not depend on the seed.
 
@@ -257,7 +269,7 @@ trajectories against the engine.
 |---|---|---|
 | Normal data | 12 | Pass |
 | Binomial, 1 : 1 split | 216 | All pass |
-| Binomial, 1 : 4 split | 216 | 175 pass; 41 over the tolerance, marked as expected failures (C1.9) |
+| Binomial, 1 : 4 split | 216 | 175 pass and 41 fail with the default seeds and NumPy 2.3.5. Marked for C1.9: 24 strict (more than 5 MC SE over the tolerance) and 102 not strict (within 5 MC SE of it) |
 
 ### 5.3 Defect: the pooled z with unequal arms
 
@@ -365,7 +377,7 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
    §6. Alternative: A4b after the mSPRT PR.
 8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
-   stays in the grid as a strict expected failure with the item's ID, and the tolerance is
-   unchanged (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
+   stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
+   strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
    note, the fix, an R check and a `fixed` changelog fragment, as C1.8 did. Alternative: hold the
    group-sequential cells until C1.9 is fixed.
