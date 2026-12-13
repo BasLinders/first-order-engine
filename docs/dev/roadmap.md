@@ -142,6 +142,9 @@ results stay dicts with `TypedDict` schemas until A4 turns them into models.
 
 ### A4. One `analyze()` facade for experiments ☐
 
+In review: [design note](design/analyze-facade.md).
+
+
 - Runs SRM, then the chosen method (fixed / sequential / group-sequential / Bayesian), then
   guardrails and secondary metrics.
 - Returns one `AnalysisResult`: `srm`, `comparisons`, `bayesian_arms`, `guardrails`,
@@ -276,6 +279,7 @@ Done in full as C4.1.
 | C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Additive: `warning` is unchanged; missing or unbounded intervals get flags with A1. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
 | C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
 | C1.7 | **Calibrated statements.** (a) Reported probabilities are calibrated: data simulated from the prior in use, results binned by `prob_beat_control` / `prob_being_best`, and the share where the challenger truly is better (or best) matches each bin, as a reliability table on the A10 page. With a lift prior, calibration holds only when the data come from that prior; the table says so. (b) Conclusion texts are tested against their fields: no winner, direction, significance or probability wording that the fields do not support, in every engine. | ☐ |
+| C1.8 | **Group-sequential boundaries.** `GSDEngine` tests each look at the normal quantile of the *cumulative* alpha spent, so its `status` is anti-conservative: under the null at a nominal 5%, 4 equally spaced looks give 5.9% false positives (O'Brien–Fleming-type) and 9.0% (Pocock-type), 10 looks 6.9% and 12.0%. Replaced by boundaries that spend only the increment given no earlier crossing (recursive numerical integration); also the published two-sided O'Brien–Fleming-type function, Šidák across challengers, and one-sided tests. R check in notebook 09 (117 checks, base R). [Derivation note](derivations/group-sequential-boundaries.md). Found while drafting the [A4 note](design/analyze-facade.md); done before A4 (stage 2), released as a fix in 2.x. | ☑ |
 
 ### C2. A/B/n inference completeness
 
@@ -362,7 +366,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | Stage | Items | Status |
 |---|---|---|
 | 1. Setup | This roadmap, then C1.5 | ☑ |
-| 2. Contract | A1 → A3 → A5 → A4 → A2 | ☐ |
+| 2. Contract | A1 → A3 → A5 → C1.8 ☑ → A4 → A2 (C1.8 is a fix to a shipped method, pulled forward) | ☐ |
 | 3. Trust | C1.3 → C1.7 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
@@ -418,6 +422,16 @@ the published version. A source turns ☑ once its derivation note has been chec
 | Zou & Donner (2008), *Construction of confidence limits about effect measures*, Stat Med 27(10) | MOVER for small counts | Open (author's page) | ☑ |
 | Franz (2007), *Ratios: a short guide to confidence limits and proper use*, arXiv:0710.2024 | Fieller cross-check | Open | ☑ |
 | Deng, Knoblich & Lu (2018), *Applying the delta method in metric analytics*, KDD | Delta method, Fieller cross-check | Open (arXiv) | ☑ |
+
+### C1.8 (now)
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Lan & DeMets (1983), *Discrete sequential boundaries for clinical trials*, Biometrika 70(3) | Error spending | Paywalled; tier 2 via Kim & Tsiatis (2020), Lewis (2023) and Reboussin et al. (1996) | ☐ |
+| Armitage, McPherson & Rowe (1969), *Repeated significance tests on accumulating data*, JRSS A 132(2) | Recursion | Paywalled; tier 2 via Kim & Tsiatis (2020) and Reboussin et al. (1996) | ☐ |
+| Kim & Tsiatis (2020), *Independent increments in group sequential tests: a review*, SORT 44(2) | Joint distribution, boundary, recursion, spending functions | Open | ☑ |
+| Reboussin, DeMets, Kim & Lan (1996), *Programs for computing group sequential boundaries using the Lan-DeMets method*, UW-Madison | Recursion, spending functions, published boundary tables | Open (department site) | ☑ |
+| Lewis (2023), *An introduction to group sequential methods: planning and multi-aspect optimization*, arXiv:2303.01040 | Joint distribution, boundary (independent of the other two) | Open | ☑ |
 
 ### Stage 3–4: trust and A/B core
 
@@ -539,6 +553,9 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `methods/gsd-boundaries` | C1.8 | Implemented, signed off with all recommendations plus one-sided tests (`alternative`) and a base R oracle: `foe/stats/group_sequential.py` (error-spending boundaries by recursion on a Simpson grid), `GSDEngine` (published two-sided O'Brien–Fleming-type spending, Šidák across challengers, information n₁n₀/(n₁+n₀), 0.1% minimum growth per look, final look and stopping rules). `tests/test_gsd_boundaries.py` (45 tests, incl. calibration), R notebook 09 (117 checks). Changelog: `fixed` and `added` fragments. |
+| 2026-12-13 | `docs/facade-and-gsd-notes` | C1.8 (note) | Derivation note for group-sequential boundaries: error spending by recursive integration (tier 2: Kim & Tsiatis 2020, Lewis 2023, Reboussin et al. 1996), the published two-sided O'Brien–Fleming-type function, Šidák across challengers, final-look and stopping rules. Audit adds two defects (non-standard two-sided O'Brien–Fleming-type function; no correction across challengers: 12.4% for three). A prototype reproduces the published tables to 0.0001. C1.8 moved before A4. Seven decisions for the maintainer. |
+| 2026-12-13 | `contract/analyze-facade` | A4 (note), C1.8 | Design note for the facade: trajectory and dict results become models (breaking, 3.0.0), then an additive `analyze()` returning one `AnalysisResult` (SRM plus one method). Seven decisions for the maintainer. New item C1.8: group-sequential `status` uses the cumulative alpha spent at every look (up to 12% false positives at a nominal 5% in simulation); done before A4 and released as a 2.x fix. |
 | 2026-12-13 | `release/2.3.0` | Release | Version 2.3.0: A5 (settings echo, input hash, `look_id`, `fixed_horizon_peeking`, per-call Bayesian seed). First release built from `changes/` fragments. |
 | 2026-12-13 | `contract/settings-echo` | Workflow, C1.7 | Conventional PR titles and changelog fragments in `changes/` (`tools/changelog.py`: check and build; CI workflow on every pull request; `tests/test_changelog.py`). The A5 changelog entry moved into two fragments. New item C1.7: calibrated Bayesian probabilities and conclusion texts tested against their fields; added to stage 3 after C1.3 and to A10. |
 | 2026-12-13 | `contract/settings-echo` | A5 | Implemented with all six recommendations: `AnalysisSettings` on five result models and five dict results, a data-only `input_hash` (format 1, pinned by test vectors), `look_id` on `ExperimentInput`, `run_lin_adjustment` and `run_comparison_suite`, the `fixed_horizon_peeking` flag, a per-call Bayesian `seed`, `foe_version`. Seeded Bayesian draws change once (changelog). |
