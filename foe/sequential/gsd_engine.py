@@ -210,6 +210,11 @@ class GSDEngine:
                 (challenger and look index with the cumulative counts, in date order). The same
                 on every trajectory.
 
+        Known issue (roadmap C1.9): with unequal arms, the pooled z is skewed at low counts, so
+        a one-sided test that the smaller arm converts better exceeds alpha (up to 12% at a nominal 5% with a
+        1:4 split and three challengers, in simulation) and the other direction falls short. Equal
+        arms keep alpha. Calibration: tests/calibration/test_gsd.py.
+
         Raises:
             ValueError: If max_visitors <= 0, df is empty or has no challenger, a two-sample
                 df has no control rows, a one-sample test has no baseline_cr, or cumulative

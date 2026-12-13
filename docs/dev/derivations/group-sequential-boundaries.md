@@ -173,7 +173,8 @@ group-sequential analyses: earlier releases overstated significance").
 ## 7. Validation plan
 
 Done: `tests/test_gsd_boundaries.py` (45 tests) and `r_validation/09_group_sequential_boundaries.ipynb`
-(117 checks, base R only).
+(117 checks, base R only). The false-positive checks have since moved to the calibration suite,
+`tests/calibration/test_gsd.py` (C1.3), with a wider grid.
 
 - **Published values** (worked cases, C1.6): every table in Reboussin et al. (1996), to 2e-4:
   two-sided O'Brien–Fleming-type, 5 equal looks (4.8769, 3.3569, 2.6803, 2.2898, 2.0310); 4 unequal
