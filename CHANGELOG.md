@@ -5,6 +5,43 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 2.3.0 (2026-12-13)
+
+Additive: every experiment result now says how it was computed and from which data
+(`analysis_settings`, with `input_hash`, `look_id` and the FOE version). Two things to check when
+upgrading: seeded Bayesian numbers change once (first entry), and the dict results gain an
+`analysis_settings` key, so code that requires an exact set of keys needs it added. Field names,
+flag codes and `schema_version` ("1") are unchanged.
+
+### Changed: seeded Bayesian draws
+
+`run_probability_analysis` now draws from a generator of its own for each call, seeded with the
+call's `seed`. Without a `seed`, it first draws one from the engine's generator. An engine created
+with a seed is still deterministic over a sequence of calls, but its numbers differ from earlier
+releases: re-pin any exact Bayesian values you compare against a fixed seed. Before, a seed
+reproduced only the first call on an engine.
+
+### Added: settings echo and input hash
+
+- **`analysis_settings`** on every experiment result: a field of `FrequentistResult`,
+  `BoschlooResult`, `BayesianResult`, `ContinuousMetricResult` and `DecisionRiskResult`, and a key
+  of the dicts of `run_lin_adjustment`, both SRM checks and both interaction methods. It holds
+  `foe.core.models.AnalysisSettings`: the settings as used (alpha before and after correction,
+  the correction, the alternative, φ, the priors, `n_samples`, `seed`, the continuous engine's
+  thresholds, the SRM weights), `input_hash`, `look_id` and `foe_version`. `null` marks a setting
+  the method does not use.
+- **`input_hash`**: the SHA-256 of the data analysed. Variant labels and column names are
+  excluded, so renaming them leaves the hash unchanged. The format is in `docs/stability.md`.
+- **`look_id`** on `ExperimentInput`, and as an argument of `run_lin_adjustment` and
+  `run_comparison_suite`: your identifier for this look at the data, echoed in
+  `analysis_settings`.
+- **New flag `fixed_horizon_peeking`** (diagnostic) on fixed-horizon results given a `look_id`:
+  `FrequentistResult`, `BoschlooResult`, Lin rows and `ContinuousMetricResult`.
+- **`seed`** argument of `BayesianEngine.run_probability_analysis`. The seed used is echoed, and
+  passing it back reproduces the result exactly.
+- New public models `AnalysisSettings`, `BetaPriorSettings`, `LiftPriorSettings` and the
+  `Correction` enum in `foe.core.models`, with JSON schemas.
+
 ## 2.2.0 (2026-12-12)
 
 Additive for Python callers: relative-lift intervals, structured risk flags, published JSON

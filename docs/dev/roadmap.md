@@ -539,6 +539,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `release/2.3.0` | Release | Version 2.3.0: A5 (settings echo, input hash, `look_id`, `fixed_horizon_peeking`, per-call Bayesian seed). First release built from `changes/` fragments. |
 | 2026-12-13 | `contract/settings-echo` | Workflow, C1.7 | Conventional PR titles and changelog fragments in `changes/` (`tools/changelog.py`: check and build; CI workflow on every pull request; `tests/test_changelog.py`). The A5 changelog entry moved into two fragments. New item C1.7: calibrated Bayesian probabilities and conclusion texts tested against their fields; added to stage 3 after C1.3 and to A10. |
 | 2026-12-13 | `contract/settings-echo` | A5 | Implemented with all six recommendations: `AnalysisSettings` on five result models and five dict results, a data-only `input_hash` (format 1, pinned by test vectors), `look_id` on `ExperimentInput`, `run_lin_adjustment` and `run_comparison_suite`, the `fixed_horizon_peeking` flag, a per-call Bayesian `seed`, `foe_version`. Seeded Bayesian draws change once (changelog). |
 | 2026-12-13 | `contract/settings-echo` | A5 (note) | Design note for the settings echo: one flat `AnalysisSettings` on every experiment result, a data-only `input_hash` (labels and names excluded, float64 table with a JSON header), a per-call Bayesian seed, `look_id` adding `fixed_horizon_peeking` to fixed-horizon results. Fields for later items (τ, folds, ROPE, margin, estimand, plan hash) arrive with them. Six decisions for the maintainer. |
