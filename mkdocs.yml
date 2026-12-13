@@ -51,6 +51,7 @@ nav:
       - Derivations:
           - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
           - Group-sequential boundaries: dev/derivations/group-sequential-boundaries.md
+          - Skewness-corrected score: dev/derivations/two-proportion-skewness.md
   - Changelog: changelog.md
 
 plugins:

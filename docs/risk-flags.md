@@ -23,7 +23,7 @@ Each code has one fixed severity:
 |---|---|---|---|---|
 | `srm_detected` | gating | `SRMEngine.calculate_chi_squared` | the observed traffic split differs from the expected one (χ² goodness of fit, p < alpha, default 0.01) | Find and fix the cause of the mismatch before reading any metric of the test. |
 | `insufficient_variance` | diagnostic | `FrequentistResult` | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the pooled standard error and Newcombe's interval are used instead | Prefer `BoschlooEngine` (exact) for counts this extreme. |
-| `sparse_conversions` | diagnostic | `FrequentistResult` | an arm has fewer than 5 conversions or 5 non-conversions, where the z-test's normal approximation is suspect | Prefer `BoschlooEngine`, or collect more data. |
+| `sparse_conversions` | diagnostic | `FrequentistResult`, `GroupSequentialTrajectory` | an arm has fewer than 5 conversions or 5 non-conversions (for a trajectory: at its last look), where the normal approximation is suspect | Prefer `BoschlooEngine` for a fixed-horizon test, or collect more data. |
 | `relative_interval_undefined` | diagnostic | `FrequentistResult`, `BoschlooResult`, Lin's adjustment | the relative lift exists but has no interval (`ci_relative` is None): the challenger has no conversions, or Lin's standard error is undefined | Report the absolute difference and `ci_diff`. |
 | `relative_interval_unbounded` | diagnostic | same | `ci_relative` is (-inf, inf): the control rate is too imprecise to bound a ratio | Report the absolute difference, or collect more control data. |
 | `control_inferred` | diagnostic | Lin's adjustment | `control_label` was omitted, so the alphabetically first label was used as the control | Pass `control_label` explicitly. |

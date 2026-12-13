@@ -20,11 +20,14 @@ from foe.sequential.engine import (
     look_counts,
     trajectory_hash,
 )
+from foe.frequentist.flags import is_sparse
+from foe.core.models.flags import RiskFlag
 from foe.stats.group_sequential import (
     ErrorSpendingBoundary,
     obrien_fleming_spent,
     pocock_spent,
 )
+from foe.stats.score import one_sample_score_z, two_sample_score_z
 
 # A row is a new look only when the information has grown by at least this fraction since the
 # last look (or when it is the final look). Smaller steps add almost no information and would
@@ -74,31 +77,21 @@ class GSDEngine:
         fixed_baseline_cr: Optional[float] = None
     ) -> np.ndarray:
         """
-        Vectorized standard Z-score calculation for GSD boundaries.
-        Expects raw numpy arrays of cumulative counts.
+        The test statistic at each look: the skewness-corrected score Z of Laud (2017),
+        eq. (3), for cumulative counts (foe.stats.score).
+
+        Two samples (challenger minus control): the rate-difference score at H0: equal rates,
+        with the pooled rate and the factor N / (N - 1) in the variance (Laud, Appendix A.1).
+        One sample (``fixed_baseline_cr``): the single-rate score at H0: p = baseline
+        (Appendix A.4). The correction removes the skew of the binomial score, which made
+        one-sided tests with unequal arms, and one-sample tests, exceed alpha (roadmap C1.9).
+        An empty arm, or no variance (rate 0 or 1), gives 0.
         """
-        with np.errstate(divide="ignore", invalid="ignore"):
-            p_var = x_var / np.maximum(n_var, 1)
-
-            if fixed_baseline_cr is not None:
-                # ONE-SAMPLE LOGIC
-                p_base = fixed_baseline_cr
-                se = np.sqrt((p_base * (1 - p_base)) / np.maximum(n_var, 1))
-                z_score = (p_var - p_base) / se
-            else:
-                # MULTI-SAMPLE LOGIC
-                if n_ctrl is None or x_ctrl is None:
-                    raise ValueError("Multi-sample test requires Control arrays.")
-
-                p_ctrl = x_ctrl / np.maximum(n_ctrl, 1)
-                p_pool = (x_var + x_ctrl) / np.maximum(n_var + n_ctrl, 1)
-
-                se = np.sqrt(
-                    p_pool * (1 - p_pool) * (1.0 / np.maximum(n_var, 1) + 1.0 / np.maximum(n_ctrl, 1))
-                )
-                z_score = (p_var - p_ctrl) / se
-
-        return np.where(np.isnan(z_score) | np.isinf(z_score), 0.0, z_score)
+        if fixed_baseline_cr is not None:
+            return one_sample_score_z(x_var, n_var, fixed_baseline_cr)
+        if n_ctrl is None or x_ctrl is None:
+            raise ValueError("Multi-sample test requires Control arrays.")
+        return two_sample_score_z(x_var, n_var, x_ctrl, n_ctrl)
 
     def _evaluate(
         self,
@@ -196,7 +189,8 @@ class GSDEngine:
                 the cumulative counts (control_* None in a one-sample test) and:
 
                 - information_fraction: spending time t.
-                - z_score: pooled two-proportion z (challenger minus control or baseline).
+                - z_score: skewness-corrected score Z (challenger minus control or baseline),
+                  the statistic compared with z_bound.
                 - alpha_spent: cumulative alpha spent by the last look (both sides together for
                   a two-sided test).
                 - z_bound: the look's boundary c on the z scale: reject when |z| >= c
@@ -205,15 +199,20 @@ class GSDEngine:
                 - status: significant (final once reached), cap_reached (the final look did not
                   cross) or continue.
 
+                risk_flags: sparse_conversions when, at the last look, an arm (or the
+                challenger of a one-sample test) has fewer than 5 conversions or 5
+                non-conversions; the normal approximation is then least reliable.
+
                 analysis_settings: alpha, alpha_per_comparison (Sidak level), correction,
                 alternative, max_visitors, spending_function, baseline_rate and input_hash
                 (challenger and look index with the cumulative counts, in date order). The same
                 on every trajectory.
 
-        Known issue (roadmap C1.9): with unequal arms, the pooled z is skewed at low counts, so
-        a one-sided test that the smaller arm converts better exceeds alpha (up to 12% at a nominal 5% with a
-        1:4 split and three challengers, in simulation) and the other direction falls short. Equal
-        arms keep alpha. Calibration: tests/calibration/test_gsd.py.
+        The statistic is the skewness-corrected score (``calculate_gsd_z_score_vectorized``,
+        roadmap C1.9), so one-sided tests keep alpha with unequal arms. One-sample tests keep it on
+        average; with few expected conversions their rate swings around alpha as the sample size
+        changes (docs/dev/derivations/two-proportion-skewness.md, sections 4-5).
+        Calibration: tests/calibration/test_gsd.py.
 
         Raises:
             ValueError: If max_visitors <= 0, df is empty or has no challenger, a two-sample
@@ -277,7 +276,18 @@ class GSDEngine:
                 control_name=control_group_name if two_sample else None,
                 baseline_cr=None if two_sample else float(baseline_cr),
                 looks=looks,
-                risk_flags=[],
+                risk_flags=_sparse_flags(looks[-1]),
                 analysis_settings=settings,
             ))
         return results
+
+
+def _sparse_flags(look: GroupSequentialLook) -> List[RiskFlag]:
+    """sparse_conversions when an arm at this look has fewer than 5 conversions or 5
+    non-conversions (the rule of foe.frequentist.flags)."""
+    arms = [(look.conversions, look.visitors)]
+    if look.control_visitors is not None:
+        arms.append((look.control_conversions, look.control_visitors))
+    if any(is_sparse(c, n) for c, n in arms):
+        return [RiskFlag.SPARSE_CONVERSIONS]
+    return []

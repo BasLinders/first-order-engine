@@ -1,6 +1,7 @@
 # Calibration gate (roadmap item C1.3), first engine: mSPRT
 
-Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**; decisions in §10.
+Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
+fixed by C1.9; decisions in §10.
 The other engines follow, one PR each (§6).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
@@ -242,8 +243,8 @@ recursion of the [derivation note](../derivations/group-sequential-boundaries.md
    boundaries spend exactly α by the final look. The cells simulate Brownian motion at 4, 10 and
    28 equally spaced looks, for both spending functions, one- and two-sided, at 200,000
    replicates, and gate the rate two-sided. These cells check the recursion itself.
-2. **Binomial counts: at most α.** With conversion counts the statistic is the pooled
-   two-proportion z, which is only approximately normal. The cells measure how often any look
+2. **Binomial counts: at most α.** With conversion counts the statistic (since C1.9 the
+   skewness-corrected score, before it the pooled z) is only approximately normal. The cells measure how often any look
    crosses its boundary under the null, family-wise over K challengers (Šidák). Whole-number
    counts make small-count cells conservative (in an audit of the same grid, 133 of 432 cells
    were below the lower 4-SE band), so these cells are "at most", not "exactly".
@@ -269,7 +270,8 @@ trajectories against the engine.
 |---|---|---|
 | Normal data | 12 | Pass |
 | Binomial, 1 : 1 split | 216 | All pass |
-| Binomial, 1 : 4 split | 216 | 175 pass and 41 fail with the default seeds and NumPy 2.3.5. Marked for C1.9: 24 strict (more than 5 MC SE over the tolerance) and 102 not strict (within 5 MC SE of it) |
+| Binomial, 1 : 4 split | 216 | With the pooled z: 175 pass and 41 fail (§5.3). With the corrected score (C1.9): all pass |
+| One-sample (added with C1.9) | 108 | All pass but six cells with 20 visitors a day and "less", non-strict expected failures (two of them above the tolerance). Exact rates show why: with one arm the rate swings around α as the sample size changes, right on average but up to 6.6% at a single size when 10–40 conversions are expected ([C1.9 note](../derivations/two-proportion-skewness.md) §4–5). A 4-SE cell at 20,000 replicates cannot see swings of half a point |
 
 ### 5.3 Defect: the pooled z with unequal arms
 
@@ -283,7 +285,7 @@ notebook 09) equal FOE's to four decimals for the designs checked. The cause is 
 With unequal arms the pooled z is skewed in its far tail, where the boundaries are: the smaller
 arm's rate has a heavy right tail at low counts. Error spending makes it worse, because it tests
 at the early looks, where counts are smallest. The fixed-horizon z-test has the same defect with
-a single look. Exact null probabilities in base R, by summing binomial probabilities over every
+a single look when it uses the pooled z. Exact null probabilities in base R, by summing binomial probabilities over every
 outcome, at a 1 : 4 split (1,400 and 5,600 visitors, 1% base rate) give:
 
 | Nominal | "greater" | "less" |
@@ -300,8 +302,10 @@ Three changes were tried, and none removes the defect:
 - The unpooled z, which moves the excess to "less" (7.6% at 5%).
 - An arcsine transform, which also leans to one side (2.39% for "less" at 1.67%).
 
-The fix needs a different test statistic, with its own derivation note: roadmap item C1.9. Until
-then, the cells stay in the grid as expected failures.
+The fix is a different test statistic, the skewness-corrected score of roadmap item C1.9
+([derivation note](../derivations/two-proportion-skewness.md)). With it, all 432 two-sample cells
+pass and the expected-failure lists are gone. One-sample tests are right on average but swing
+around α at small counts (C1.9 note, §4).
 
 ## 6. Order for the other engines
 
@@ -329,7 +333,7 @@ C1.3 and C1.7 both come before A4b.
   approximation. Their accuracy can be reported later; it is not a claim about errors.
 - Confidence sequences for the mSPRT (A6).
 - Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
-- The fix for the group-sequential defect (§5.3), which is C1.9.
+- The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
 
 ## 8. Sources
 
