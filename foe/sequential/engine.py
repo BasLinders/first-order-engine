@@ -18,6 +18,14 @@ class TestType(str, Enum):
 class SequentialEngine:
     """
     Core engine for Mixture Sequential Probability Ratio Testing (mSPRT).
+
+    The statistic is the mixture likelihood ratio of Johari, Pekelis & Walsh,
+    *Always valid inference: bringing sequential analysis to A/B testing*
+    (arXiv:1512.04922), eq. (7), with a normal mixing distribution of variance tau on the
+    difference, and the upper boundary 1/alpha of their eq. (8). For binomial data the
+    variance is plugged in, so the false-positive guarantee is approximate; the calibration
+    suite (tests/calibration/test_msprt.py) measures it. The lower (futility) boundary
+    log(beta) is FOE's own addition and has no error guarantee below the MDE.
     """
 
     # ------------------------------------------------------------------ #
@@ -256,6 +264,12 @@ class SequentialEngine:
         `observed_diff` column) sets the direction. Without it, the conclusion
         reports significance but does not claim a winner. As in the trajectory
         status, a winner needs a positive difference.
+
+        The lower (futility) boundary log(beta) means only that the data favour no
+        difference over the mixture by a factor 1/beta. It does not rule out an effect
+        smaller than the MDE: in simulation, with a true gain of a quarter of the MDE, up to
+        40% of trajectories stop there first (calibration suite, roadmap C1.3). The text
+        says so.
         """
         if current_llr >= upper_bound:
             if observed_diff is None:
@@ -278,8 +292,9 @@ class SequentialEngine:
         elif current_llr <= lower_bound:
             return (
                 f"Futility Reached: '{variant_name}' has crossed the lower boundary after "
-                f"{days_elapsed} days. The variant is highly unlikely to result in a positive "
-                "impact. The test should be stopped to prevent further loss."
+                f"{days_elapsed} days. The data favour no difference over a difference of the "
+                "size the test was set up to detect (its MDE). A smaller effect, positive or "
+                "negative, is not ruled out; stopping now gives up on detecting it."
             )
         else:
             return (

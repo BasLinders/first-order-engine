@@ -119,6 +119,16 @@ def test_remaining_time_is_zero_once_significant():
     assert out == {"est_visitors_needed": 0, "est_days_needed": 0.0}
 
 
+def test_futility_conclusion_does_not_rule_out_a_smaller_effect():
+    # The lower boundary does not rule out effects below the MDE (calibration suite, C1.3).
+    text = SequentialEngine.generate_sequential_conclusion(
+        "B", current_llr=-2.0, upper_bound=3.0, lower_bound=-1.6, days_elapsed=21,
+    )
+    assert text.startswith("Futility Reached")
+    assert "not ruled out" in text
+    assert "highly unlikely" not in text
+
+
 def test_conclusion_needs_positive_difference_for_a_winner():
     # Matches _assign_status: a winner needs observed_diff > 0.
     text = SequentialEngine.generate_sequential_conclusion(

@@ -1,0 +1,284 @@
+# Calibration gate (roadmap item C1.3), first engine: mSPRT
+
+Status: **suite and mSPRT cells implemented 2026-12-13**; decisions in §9. The other engines
+follow, one PR each (§5).
+
+C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
+false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
+build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
+fills it for the first engine, the mixture sequential test (mSPRT, §4).
+
+## 1. Goal
+
+A user who reads a FOE status or interval should be able to look up, for that method, how often it
+is wrong when nothing is going on and how often its interval misses. Before C1.3 that answer
+existed for two methods, in two test files, in two formats. After C1.3 it exists for every method,
+in one suite and one format, and the A10 validation page is generated from it.
+
+## 2. Before C1.3
+
+Two engines already had Monte Carlo checks, each written for its own item:
+
+| File | Method | What it checks | Replicates |
+|---|---|---|---|
+| `tests/test_calibration_relative_lift.py` | Fieller, MOVER (C1.5) | Coverage of the relative lift, two-sided, 4 MC SE | 20,000 per cell |
+| `tests/test_gsd_boundaries.py` | Group-sequential (C1.8) | False-positive rate, Brownian and binomial, 4 MC SE | 200,000 / 20,000 |
+
+The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its tests
+(`tests/test_sequential.py`) checked only direction, shapes and input errors.
+
+## 3. The suite
+
+### 3.1 Layout
+
+- `tests/calibration/` has one module per engine (`test_msprt.py` first), plus `_cells.py` with the
+  shared pieces: the cell id, the seed, the Monte Carlo standard error, the pass rule (§3.3) and
+  the report row.
+- Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
+  `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
+- The two existing calibration files move into the suite when their engine's turn comes (§5).
+
+### 3.2 Claims
+
+Each cell tests one claim the method makes. A claim has a kind:
+
+- **At most** (one-sided). The method promises to keep an error rate at or below a nominal value:
+  a false-positive rate at or below α, or a futility error at or below β. The cell fails if the
+  estimate is too high. A conservative result passes and is reported.
+- **Exactly** (two-sided). The method claims nominal coverage for an interval, such as a
+  fixed-horizon Wald interval. The cell fails if the estimate is too high or too low.
+- **Reference**: a row that is measured and reported but not gated. A10 uses these rows for
+  comparisons, such as a fixed-horizon test checked at every look.
+
+The method's own documentation decides the kind. The mSPRT claims only "at most".
+
+### 3.3 Tolerance
+
+A cell fails when its estimate is more than **4 Monte Carlo standard errors** past the nominal
+value on the failing side. The standard error is computed at the nominal value, √(p(1 − p)/R).
+The C1.5 and C1.8 tests already use this rule. At 20,000 replicates and a nominal 5%, the
+threshold is 5.62%. If the true rate is exactly nominal, a single cell fails with probability
+about 3·10⁻⁵. A grid of 200 such cells then has about a 0.6% chance of one spurious failure per
+new seed. Seeds are fixed (§3.4), so a grid that passes keeps passing.
+
+This tolerance concerns the simulation's own sampling error. It says how far a simulated error
+rate may sit from its nominal value before the gap counts as real. It is unrelated to capping
+outliers at k standard deviations of a metric, which changes the data being analysed (§5, item 5).
+
+### 3.4 Seeds
+
+Each cell's seed is a hash of its cell id (engine, claim and grid values). Adding a cell therefore
+changes no other cell's draws, and every run is reproducible. The environment variable
+`FOE_CALIBRATION_SEED` offsets every seed, so the suite can be rerun on fresh draws to check that a
+pass does not depend on the seed.
+
+### 3.5 Report
+
+Every cell yields one row: cell id, engine, claim, kind, nominal value, estimate, MC standard
+error, replicates, seed and pass (null for reference rows). With
+`pytest -m calibration --calibration-report=PATH`, the suite writes the rows to `PATH` as JSON. A
+normal test run writes nothing. In CI the file can be kept as a job artifact. A10 turns it into
+`docs/validation.md`, a page committed at release time. The suite stores no results anywhere else
+and needs no database: it runs when the tests run, on every pull request and push, and never in a
+caller's environment.
+
+### 3.6 Cost
+
+The mSPRT cells are vectorised over replicates. The 252 cells run in 51 s on the maintainer's
+laptop, inside the normal test run.
+
+## 4. mSPRT
+
+### 4.1 What the engine computes
+
+For each challenger and date, the engine works from cumulative counts. It takes:
+
+- the observed difference Δ̂: challenger rate minus control rate, or minus `baseline_cr` in a
+  one-sample test;
+- its variance V, from the pooled rate (or from `baseline_cr`);
+- the log of the mixture likelihood ratio,
+
+  log Λ = ½ [ log(V / (V + τ)) + Δ̂² τ / (V (V + τ)) ],
+
+  with mixing variance τ (`tau`, by convention MDE²).
+
+The formula follows from the mixture likelihood ratio of Johari, Pekelis & Walsh, eq. (7): the
+likelihood of Δ̂ integrated over the mixing distribution, divided by its likelihood under the null.
+With Δ̂ ~ N(θ, V) and θ ~ N(0, τ), the numerator is the N(0, V + τ) density at Δ̂ and the
+denominator is the N(0, V) density, so
+
+  Λ = √(V / (V + τ)) · exp(Δ̂² τ / (2V(V + τ))).
+
+The paper's normal example uses unit variance and gives no closed form with V, so this step is
+derived here.
+
+The status at each look:
+
+- `winner`: log Λ ≥ log(K/α) and Δ̂ > 0, where K is the number of challengers (Bonferroni);
+- `significant_loss`: the same boundary is crossed with Δ̂ ≤ 0;
+- `loser`: log Λ ≤ log β;
+- otherwise `continue`, or `cap_reached` once the visitor cap is hit.
+
+### 4.2 Claims
+
+1. **False positives: at most α.** The test rejects when Λ ≥ 1/α (eq. (8)). Section 5.2 of the
+   paper says this threshold "ensures Type I error is controlled at level α, via standard martingale
+   techniques", at any stopping time. That holds exactly for normal data with known variance. For
+   binary data FOE plugs in an estimated variance, and the paper calls the resulting control
+   approximate (Section 6.1, read in summary; to be confirmed against the full text). The guarantee
+   is therefore not exact for FOE's use, and the simulation is the evidence. The cell measures how
+   often any look crosses the upper boundary under the null. With K challengers it counts a
+   crossing by any of them (family-wise).
+2. **Futility error at the MDE: at most β.** The paper defines no lower boundary. The futility
+   boundary log β is FOE's own addition, and no source gives it an error rate. The cell measures
+   how often the first boundary a trajectory crosses is the futility boundary when the true
+   difference equals the MDE (√τ). It is gated against β.
+
+Coverage does not apply yet, because the mSPRT reports no interval. Confidence sequences come with
+A6.
+
+### 4.3 Audit
+
+The audit used the engine's own `calculate_llr_vectorized` and `calculate_boundaries`. Setup:
+
+- two arms of equal size, with binomial daily counts;
+- a look every day;
+- α = 0.05, β = 0.2, one challenger;
+- 20,000 replicates for the null rows (MC SE 0.15 percentage points at 5%) and 10,000 for the rows
+  below the MDE.
+
+**Null, two-sample.** "Upper crossed" is the share of trajectories that ever cross the upper
+boundary. "`winner` first" is the share whose first boundary crossing is a `winner`.
+
+| Base rate | Visitors per arm per day | Days | τ (MDE) | Upper crossed | `winner` first |
+|---|---|---|---|---|---|
+| 5% | 1,000 | 28 | 0.0004 (2 pp) | 1.54% | 0.76% |
+| 5% | 1,000 | 28 | 0.0001 (1 pp) | 1.63% | 0.84% |
+| 2% | 500 | 28 | 0.0004 (2 pp) | 1.33% | 0.65% |
+| 5% | 200 | 56 | 0.0004 (2 pp) | 1.86% | 0.90% |
+| 1% | 5,000 | 28 | 0.00004 (0.63 pp) | 1.20% | 0.52% |
+| 5% | 1,000 | 28 | 0.01 (10 pp, `SequentialConfig` default) | 0.43% | 0.09% |
+| 10% | 100 | 28 | 0.0004 (2 pp) | 1.06% | 0.51% |
+| 1% | 10 | 60 | 0.0004 (2 pp) | 0.24% | 0.09% |
+
+**Null, one-sample:**
+
+- 1.37% (5% base rate, 1,000 a day, 28 days);
+- 1.97% (2%, 100 a day);
+- 2.59% (1%, 20 a day, 56 days, τ = 0.0001).
+
+The false-positive rate is below α in every cell, by a factor of about 2 to 20. Daily looks and the
+plug-in variance make the test conservative, not anti-conservative. There is nothing to fix here:
+the conservatism is the price of the always-valid guarantee, and it is reported, not gated.
+
+**Futility.** The share of trajectories whose first boundary crossing is `loser`, by the true
+difference as a fraction of the MDE:
+
+| Base rate | Visitors per arm per day | Days | MDE | δ = ¼ MDE | ½ MDE | ¾ MDE | MDE |
+|---|---|---|---|---|---|---|---|
+| 5% | 1,000 | 28 | 1 pp | 18.8% | 1.9% | 0.03% | 0.0% |
+| 5% | 200 | 56 | 2 pp | 33.6% | 2.7% | 0.03% | 0.0% |
+| 5% | 50 | 28 | 2 pp | 0.0% | 0.0% | 0.0% | 0.0% |
+
+At the MDE the futility error is 0, well within β. Below the MDE it is not small. With a true gain
+of a quarter of the MDE, between one trajectory in five and one in three stops at `loser`. The
+conclusion text said such a variant was "highly unlikely to result in a positive impact". The
+boundary supports less than that: the data favour "no difference" over the mixture by a factor
+1/β, which does not rule out a smaller positive effect. The text claimed more than the numbers
+support (ground rule "prose follows the numbers"), so it now says what the boundary means
+(decision 5).
+
+### 4.4 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Base rate | 1%, 5%, 20% |
+| Control visitors per day | 20, 200, 2,000 |
+| Days (one look a day) | 14, 56 |
+| MDE (τ = MDE²) | 10% and 30% of the base rate |
+| Split (challenger : control visitors) | 1 : 1, 1 : 4 |
+| Challengers | 1, 3 (family-wise, Bonferroni) |
+
+The cells:
+
+| Cells | Claim | Kind | Count | Result |
+|---|---|---|---|---|
+| Two-sample, full grid | False-positive rate ≤ α | At most | 144 | 0.0% to 2.25%; all pass |
+| One-sample (base rate, visitors, days, MDE) | False-positive rate ≤ α | At most | 36 | Included in the range above; all pass |
+| Two-sample, 1 : 1, one challenger | Futility at the MDE ≤ β | At most | 36 | 0.0% in every cell |
+| The same | Futility at ¼ MDE | Reference | 36 | Up to 40% |
+| Two-sample, one challenger | Fixed-horizon z-test checked every day | Reference | 72 | 9% to 34% |
+
+A further test checks that `process_test_trajectory` gives the same statistic and statuses as the
+vectorised path on simulated data, so the gate measures what callers get.
+
+## 5. Order for the other engines
+
+One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
+
+1. mSPRT (this note).
+2. Group-sequential: move the C1.8 checks into the suite and widen the grid (splits, K).
+3. Fixed-horizon z-test and relative lift: move the C1.5 checks, and add `ci_diff` coverage and
+   the one-sided tests.
+4. Boschloo: an exact test, so the claim is "at most α", on small n.
+5. Continuous metrics: Welch, negative binomial and hurdle models, with tail heaviness (lognormal
+   shape) as a grid dimension. FOE's outlier helpers (`detect_outliers`, `winsorize_series`)
+   change the estimand: the analysis then estimates the mean of the capped metric, not of the
+   metric. Their cells measure two things: coverage of the capped-metric difference, and the
+   false-positive rate when the cap is chosen from the pooled data of both arms.
+6. Lin's adjustment.
+7. Bayesian decision rules: the false-positive rate of the default decision threshold under the
+   null. The calibration of reported probabilities is C1.7, which follows C1.3.
+
+C1.3 and C1.7 both come before A4b.
+
+## 6. Not in scope
+
+- The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
+  approximation. Their accuracy can be reported later; it is not a claim about errors.
+- Confidence sequences for the mSPRT (A6).
+- Changes to the boundaries or the statistic. The audit found nothing to fix in them.
+
+## 7. Sources
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Johari, Pekelis & Walsh, *Always valid inference: bringing sequential analysis to A/B testing*, arXiv:1512.04922 (v3, 2019) | Mixture likelihood ratio (eq. 7), threshold 1/α and type I error control (eq. 8, Section 5.2); no lower boundary | Open | ☑ eqs. 7–8 and Section 5.2; Section 6.1 (binary data, plug-in rates) to confirm |
+
+The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3 reading list
+cites a 2022 journal version with a fourth author; that version was not checked. The
+closed form in §4.1 is derived from eq. (7) and can be checked by hand.
+
+## 8. Tests and release
+
+- `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
+  `tests/calibration/test_msprt.py`.
+- The `--calibration-report` option in `tests/conftest.py`, and the `calibration` marker in
+  `pyproject.toml`.
+- The `loser` conclusion text in `generate_sequential_conclusion`, with a test in
+  `tests/test_sequential.py`, and the fragment `changes/msprt-futility-wording.fixed.md`.
+- Released with the next version.
+
+## 9. Decisions
+
+1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
+   run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
+   report (decision 6). Alternative: a separate CI job or a nightly schedule. Revisit this per
+   engine if a later one (Bayesian sampling, Boschloo) is slow.
+2. **Tolerance.** 4 MC SE at the nominal value: one-sided for "at most" claims, two-sided for
+   "exactly" claims. Conservative results pass and are reported (§3.2–3.3). This keeps the rule of
+   the C1.5 and C1.8 checks. Alternative: 3 MC SE, which is tighter but gives more spurious
+   failures on new seeds, or an exact binomial test per cell.
+3. **Seeds.** Fixed per cell from the cell id, with `FOE_CALIBRATION_SEED` to rerun on fresh draws
+   (§3.4). Alternative: a scheduled CI run on a rotating seed.
+4. **mSPRT grid.** As in §4.4, including uneven splits, three challengers, one-sample tests and
+   ungated reference rows. Alternative: a smaller first grid.
+5. **Futility wording.** The futility error at the MDE is gated against β. The `loser`
+   conclusion now says the data favour no difference over a difference of the MDE's size, and that
+   a smaller effect is not ruled out. This is a `fixed` change in this PR. The status code `loser`
+   stays, because renaming it would break callers. Alternative: measure only, and leave the text to
+   C1.7(b).
+6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
+   Alternative: no report until A10.
+7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
+   §5. Alternative: A4b after the mSPRT PR.

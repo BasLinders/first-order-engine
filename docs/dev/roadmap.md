@@ -277,7 +277,7 @@ Done in full as C4.1.
 |---|---|---|
 | C1.1 | **One primary analysis**, named before data is seen. The other engines are reported as sensitivity checks, and `methods_disagree` is flagged when their conclusions differ. | ☐ |
 | C1.2 | **Pre-registered analysis plan object**: metrics and roles, estimand, method, alpha, MDE, correction, looks, planned n, covariates. Hashed; each analysis checks itself against the plan and flags `metric_added_post_hoc`, `alpha_changed`, `stopped_before_plan`, `covariates_changed`. | ☐ |
-| C1.3 | **Calibration as a CI gate**: Monte Carlo false-positive rate and coverage for every estimator on a fixed grid (base rates, n, splits, tail heaviness). The build fails outside tolerance. Feeds A10. | ☐ |
+| C1.3 | **Calibration as a CI gate**: Monte Carlo false-positive rate and coverage for every estimator on a fixed grid (base rates, n, splits, tail heaviness). The build fails outside tolerance. Feeds A10. Done for every existing engine before A4b, starting with the mSPRT (done: 252 cells, false positives at most 2.3% at a nominal 5%; the futility text no longer rules out effects below the MDE). [Design note](design/calibration-gate.md). | ◐ |
 | C1.4 | **Property-based tests**: scale and shift invariance, invariance to relabelling arms, degenerate and extreme inputs (0%, 100%, n = 2, values around 1e12). | ☐ |
 | C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Additive: `warning` is unchanged; missing or unbounded intervals get flags with A1. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
 | C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
@@ -370,7 +370,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 |---|---|---|
 | 1. Setup | This roadmap, then C1.5 | ☑ |
 | 2. Contract | A1 → A3 → A5 → C1.8 ☑ → A4 → A2 (C1.8 is a fix to a shipped method, pulled forward) | ☐ |
-| 3. Trust | C1.3 → C1.7 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
+| 3. Trust | C1.3 ◐ → C1.7 → C1.1 → C1.2 → C1.4 → C1.6 (C1.3 for the existing engines and C1.7 come before A4b) | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
@@ -425,6 +425,12 @@ the published version. A source turns ☑ once its derivation note has been chec
 | Zou & Donner (2008), *Construction of confidence limits about effect measures*, Stat Med 27(10) | MOVER for small counts | Open (author's page) | ☑ |
 | Franz (2007), *Ratios: a short guide to confidence limits and proper use*, arXiv:0710.2024 | Fieller cross-check | Open | ☑ |
 | Deng, Knoblich & Lu (2018), *Applying the delta method in metric analytics*, KDD | Delta method, Fieller cross-check | Open (arXiv) | ☑ |
+
+### C1.3 (now)
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Johari, Pekelis & Walsh, *Always valid inference: bringing sequential analysis to A/B testing*, arXiv:1512.04922 (v3) | mSPRT statistic (eq. 7), threshold and type I error control (eq. 8, Section 5.2) | Open | ☑ (Section 6.1, binary data, to confirm) |
 
 ### C1.8 (now)
 
@@ -556,6 +562,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `calibration/msprt` | C1.3 (mSPRT) | Implemented: calibration suite in `tests/calibration/` (marker `calibration`, claims "at most" / "exactly" / reference, 4 MC SE, seeds from cell ids plus `FOE_CALIBRATION_SEED`, JSON report via `--calibration-report` for A10) and 252 mSPRT cells. False positives 0.0–2.3% at a nominal 5% (conservative; nothing to fix); futility error at the MDE 0%, but up to 40% at a quarter of the MDE, so the `loser` conclusion no longer says a positive impact is "highly unlikely" (`fixed` fragment). Source checked at tier 1 (arXiv version, three authors); the lower boundary has no source. C1.3 for every existing engine, then C1.7, before A4b. [Design note](design/calibration-gate.md). |
 | 2026-12-13 | `release/3.0.0` | Release | Version 3.0.0: every result is a model (A4a; `schema_version` stays "1"), Python 3.10 dropped, numpy / scipy / pandas floors raised to 2.3.1 / 1.15.3 / 2.3.0. Changelog built from three fragments with a summary paragraph. Next: A4b (`analyze()`, additive, 3.1.0). |
 | 2026-12-13 | `build/dependency-floors` | Setup | Dependency floors raised for 3.0.0: numpy >= 2.3.1, scipy >= 1.15.3, pandas >= 2.3.0 (were 1.21 / 1.7 / 1.3, untested). The consumer-pins CI job becomes the minimum-versions job (`.github/minimum-versions.txt`, kept equal to the floors by `tests/test_dependency_floors.py`). `docs/stability.md`: floors are tested and rise only in a major release. |
 | 2026-12-13 | `contract/result-models` | A4a | Every result is a model (breaking, 3.0.0). The five dict results become `FoeModel`s with the same fields (`foe/core/models/rows.py`); `schema_version` stays "1" (no JSON shape breaks). The sequential and group-sequential DataFrames become one `SequentialTrajectory` / `GroupSequentialTrajectory` per challenger with a look per date, `to_frame()` / `to_arrays()`, renamed columns and `analysis_settings` (new fields `tau`, `type_ii_error`, `max_visitors`, `spending_function`, `baseline_rate`; `input_hash` over the looks). Bad input raises instead of returning an empty frame. Migration table in `docs/stability.md`. |
