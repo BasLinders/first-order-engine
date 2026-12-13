@@ -1,9 +1,7 @@
 # Group-sequential boundaries (roadmap item C1.8)
 
-Status: **implemented.** The maintainer signed off on 2026-12-13 with the recommendation for
-each decision in §9, except two: decision 2 adds one-sided tests (`greater` / `less`), and
-decision 6 uses base R as the oracle. The method is checked at tier 2 (§8). Settled during
-implementation:
+Status: **implemented 2026-12-13**; decisions in §9. The method is checked at tier 2 (§8). Settled
+during implementation:
 
 - Information for two samples is n_var·n_ctrl / (n_var + n_ctrl), the inverse of the variance
   factor of the difference, not the total visitors (§3.1); with equal arms the two are
@@ -220,31 +218,29 @@ Open copies:
 - Lewis (2023), *An introduction to group sequential methods: planning and multi-aspect
   optimization*, arXiv:2303.01040. Open.
 
-## 9. Decisions from the maintainer
+## 9. Decisions
 
-Signed off on 2026-12-13. The original recommendations, with the outcome:
+Decided on 2026-12-13.
 
-1. **Fix the boundary** as in §3.2–§3.4. Recommended. There is no alternative that keeps the
+1. **Fix the boundary** as in §3.2–§3.4. There is no alternative that keeps the
    method valid; the only choice is how (decisions 2–6).
-2. **O'Brien–Fleming-type function.** Recommended: the published two-sided form, per side at α/2
-   (§3.3). It changes the first look's boundary too, and makes FOE match the published tables.
-   Alternative: keep FOE's function (still a valid spending function once the boundary is fixed),
-   but then no published table checks it. **Agreed, and extended:** one-sided tests
-   (`alternative = greater / less`), since most experiments ask only whether the variant is
-   better.
-3. **Rows past the cap.** Recommended: the first row at t = 1 is the final look; later rows keep
+2. **O'Brien–Fleming-type function.** The published two-sided form, per side at α/2 (§3.3). It
+   changes the first look's boundary too, and makes FOE match the published tables. One-sided
+   tests (`alternative = greater / less`) are added, since most experiments ask only whether the
+   variant is better. Alternative: keep FOE's function (still a valid spending function once the
+   boundary is fixed), but then no published table checks it.
+3. **Rows past the cap.** The first row at t = 1 is the final look; later rows keep
    its boundary and status (§4). Alternative: let later rows re-test with no alpha (they can never
    cross), which shows the same thing less clearly.
-4. **Stopping is final.** Recommended: after a crossing, later rows keep `significant`.
+4. **Stopping is final.** After a crossing, later rows keep `significant`.
    Alternative: keep recomputing each row, which lets a crossed test fall back to `continue`, the
    flip-flopping the method is meant to prevent. (A6 makes this hold across calls.)
-5. **Correction across challengers.** Recommended: Šidák, as in the fixed-horizon engine (§5).
+5. **Correction across challengers.** Šidák, as in the fixed-horizon engine (§5).
    Alternatives: Bonferroni, as in the sequential engine (slightly more conservative); or none, and
    a flag.
-6. **Oracle.** Recommended: published tables plus a Python multivariate-normal oracle, since R on
-   this machine has no package for it and packages are not installed without asking. Alternative:
-   also an R notebook with an R package for group-sequential boundaries, once you install one.
-   **Changed:** a base R notebook, which the maintainer considers stronger evidence than a
-   package; the Python multivariate-normal check stays as a test.
-7. **Release.** Recommended: 2.4.0 with a `fixed` fragment, before A4 (as agreed). The A4a
+6. **Oracle.** Published tables and a base R notebook, which is stronger evidence than a
+   package; the Python multivariate-normal check stays as a test. Alternatives: a Python
+   multivariate-normal oracle only, or an R notebook using an R package for group-sequential
+   boundaries.
+7. **Release.** 2.4.0 with a `fixed` fragment, before A4. The A4a
    trajectory model then takes these fields.

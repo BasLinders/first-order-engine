@@ -1,8 +1,7 @@
 # Settings echo and input hash (roadmap item A5)
 
-Status: **implemented.** The maintainer signed off on 2026-12-13 with the recommendation for each
-decision in §9. The user-facing description is in [Stability and JSON](../../stability.md#analysis_settings).
-Settled during implementation:
+Status: **implemented 2026-12-13**; decisions in §9. The user-facing description is in [Stability
+and JSON](../../stability.md#analysis_settings). Settled during implementation:
 
 - Dict results hold `analysis_settings` as a plain JSON-ready dict; their `TypedDict`s type the key
   so that `foe.schemas.from_json` validates it as `AnalysisSettings` and returns it as a dict again.
@@ -250,7 +249,7 @@ seeded-draw change listed under *Changed*. `schema_version` stays `"1"`.
 
 No estimator changes, so no derivation note, oracle or calibration entry applies.
 
-## 9. Decisions from the maintainer
+## 9. Decisions
 
 1. **Shape.** One flat `AnalysisSettings` model with optional fields, each new field
    added with the item that gives it a value (§3). Alternatives: one settings model per method
@@ -265,9 +264,9 @@ No estimator changes, so no derivation note, oracle or calibration entry applies
 4. **Seed.** A per-call seed, drawn and echoed when not given, at the cost of a
    one-time change in seeded Bayesian numbers (§5). Alternative: echo the engine's seed only, with
    no change in numbers, but the echoed value then reproduces only the first call on an engine.
-5. **When `look_id` flags peeking.** Recommended: any `look_id` on a fixed-horizon result (§6).
+5. **When `look_id` flags peeking.** Any `look_id` on a fixed-horizon result (§6).
    Alternative: also accept `final_look=True` to exempt the pre-planned final analysis. That is
    more permissive and still trusts the caller's word.
-6. **`foe_version` in the echo.** Recommended: yes. With `input_hash`, the settings and the seed, it
+6. **`foe_version` in the echo.** Included. With `input_hash`, the settings and the seed, it
    is what a caller needs to reproduce a result. Alternative: leave it out to keep the echo to
    settings only.

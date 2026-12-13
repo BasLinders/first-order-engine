@@ -1,9 +1,9 @@
 # Relative-lift confidence intervals (roadmap item C1.5)
 
-Status: **implemented.** The Fieller interval (§3.1, tier 2) and the MOVER interval (§3.3, tier 1)
-were signed off by the maintainer on 2026-12-12 and are implemented as described in §5 and validated
-as in §6. The log-ratio interval (§3.2) is deferred until it has a second open source. §7 records
-what has been checked and what is still open.
+Status: **implemented 2026-12-12.** The Fieller interval (§3.1, tier 2) and the MOVER interval
+(§3.3, tier 1) are implemented as described in §5 and validated as in §6. The log-ratio interval
+(§3.2) is deferred until it has a second open source. §7 records what has been checked and what is
+still open.
 
 ## 1. Audit: how FOE reports relative lift today
 

@@ -1,8 +1,7 @@
 # One `analyze()` facade for experiments (roadmap item A4)
 
-Status: **accepted 2026-12-13** with the recommended answers to §9, except decision 5
-(`schema_version` stays `"1"`). A4a (the models, §3) is
-implemented for 3.0.0; A4b (the facade) is next.
+Status: **accepted 2026-12-13**; decisions in §9. A4a (the models, §3) is implemented for 3.0.0; A4b
+(the facade) is next.
 
 ## 1. Goal
 
@@ -232,29 +231,29 @@ Two PRs keep each reviewable; A4b depends on A4a for its `comparisons` types.
 
 No estimator changes, so no derivation note, oracle or calibration entry applies.
 
-## 9. Decisions from the maintainer
+## 9. Decisions
 
-1. **Split.** Recommended (2.3.0 is released): C1.8 as 2.4.0, then A4a (models, breaking,
+1. **Split.** C1.8 as 2.4.0, then A4a (models, breaking,
    3.0.0) and A4b (facade, additive) as two PRs (§6). Alternative: one PR and one release for
    A4a and A4b.
-2. **Trajectory shape.** Recommended: one model per challenger with a list of look rows, plus
+2. **Trajectory shape.** One model per challenger with a list of look rows, plus
    `to_arrays()` and `to_frame()` (§3.1). Alternative: columnar models (one list per field), closer
    to NumPy but harder to read and to validate per look.
-3. **Renames while breaking.** Recommended: rename the `_var` / `_ctrl`, `info_fraction_t` and
+3. **Renames while breaking.** Rename the `_var` / `_ctrl`, `info_fraction_t` and
    `marginal_z_bound` columns now (§3.1), since the change breaks callers anyway. Alternative: keep
    today's names as field names.
-4. **SRM in the facade.** Recommended: always run it; a mismatch adds `srm_detected` and the
+4. **SRM in the facade.** Always run it; a mismatch adds `srm_detected` and the
    analysis still runs, so the caller sees both (A2 then turns the gating flag into
    `investigate_data_quality`). Alternative: stop after a mismatch and return no comparisons.
-5. *(Settled 2026-12-13: stays `"1"`. No JSON shape A4a touches breaks: the row results keep their
-   keys and the trajectories had no schema before, and `docs/stability.md` moves the version only
-   when an output schema breaks.)* **Schema version for changed models.** Recommended then: keep one global `schema_version` and move
-   it to `"2"` with 3.0.0, since A3 defined it as one version for all results. Alternative: keep
-   `"1"`, because the unchanged models did not change.
-6. *(Settled 2026-12-13.)* C1.8 is done before A4, so the facade offers `group_sequential` from the
-   start, with the corrected boundary. The A4a trajectory model takes C1.8's fields.
-7. **Guardrails and secondary metrics.** The roadmap puts them in A4. Recommended: the fields exist
-   but stay empty until B3, which defines metric roles, corrections across metrics and the
+5. **Schema version for changed models.** Stays `"1"`. No JSON shape A4a touches breaks: the row
+   results keep their keys and the trajectories had no schema before, and `docs/stability.md`
+   moves the version only when an output schema breaks. Alternative: move it to `"2"` with 3.0.0,
+   since A3 defined it as one version for all results.
+6. **Group-sequential in the facade.** C1.8 is done before A4, so the facade offers
+   `group_sequential` from the start, with the corrected boundary. The A4a trajectory model takes
+   C1.8's fields.
+7. **Guardrails and secondary metrics.** The roadmap puts them in A4. The fields exist but stay
+   empty until B3, which defines metric roles, corrections across metrics and the
    guardrail outcome. A guardrail run now as a plain two-sided test would invite reading "not
    significant" as "safe". Alternative: run secondary conversion metrics now with the primary
    method and no correction across metrics.

@@ -1,7 +1,7 @@
 # Structured risk flags (roadmap item A1)
 
-Status: **implemented.** The maintainer signed off on 2026-12-12 with the recommendation for each
-decision in §9. The user-facing reference is [Risk flags](../../risk-flags.md).
+Status: **implemented 2026-12-12**; decisions in §9. The user-facing reference is [Risk
+flags](../../risk-flags.md).
 
 ## 1. Goal
 
@@ -137,23 +137,23 @@ validated from JSON written before A1 still load (the field defaults to empty). 
 - JSON round trip of each model with flags set; dict results contain plain strings.
 - The docs page lists exactly the enum's members; `GATING_FLAGS` matches the severities.
 
-## 9. Decisions for the maintainer
+## 9. Decisions
 
-1. **Codes only, or codes with detail?** Recommended: codes only, as the roadmap says. Detail
-   stays in the text and fields, and `list[RiskFlag]` is the simplest stable contract. The
-   alternative is a list of objects (`code`, `severity`, `subject`, `detail`). That is richer for
-   agents, but every detail becomes part of the contract.
-2. **`sparse_conversions` threshold.** Recommended: fewer than 5 conversions or 5 non-conversions in
-   either arm, the usual large-sample rule of thumb, reviewed against the calibration grid in
+1. **Codes only, or codes with detail?** Codes only, as the roadmap says. Detail stays in the
+   text and fields, and `list[RiskFlag]` is the simplest stable contract. Alternative: a list of
+   objects (`code`, `severity`, `subject`, `detail`). That is richer for agents, but every detail
+   becomes part of the contract.
+2. **`sparse_conversions` threshold.** Fewer than 5 conversions or 5 non-conversions in either
+   arm, the usual large-sample rule of thumb, to be reviewed against the calibration grid in
    C1.3. A source-backed threshold would need the C1.3 results first.
-3. **Forecasting.** Recommended: out of A1. It is not an experiment result, and its two notices
+3. **Forecasting.** Out of A1. It is not an experiment result, and its two notices
    (short history for yearly seasonality, holidays on weekly or monthly data) would add codes
-   outside the experiment contract. The roadmap says "every result"; narrowing that to every
-   inference result is the change.
+   outside the experiment contract. The roadmap says "every result"; this narrows it to every
+   inference result.
 4. **The negative binomial dispersion gate.** The count gate routes a count KPI to the Negative
-   Binomial model, and `test_name` and `dispersion_alpha` already show it. Recommended: no flag,
-   because the route is not a risk. If the intent was a flag for overdispersion that a Poisson or
-   normal model would miss, it needs its own definition first.
+   Binomial model, and `test_name` and `dispersion_alpha` already show it. No flag, because
+   the route is not a risk. A flag for overdispersion that a Poisson or normal model would miss
+   needs its own definition first.
 5. **Segment SRM severity.** `diagnose_segments` tests every segment at alpha without a
-   multiplicity correction, so some segments fail by chance. Recommended: `segment_srm_detected`
-   as diagnostic, and the gating `stratum_srm_detected` kept for stratified designs.
+   multiplicity correction, so some segments fail by chance. `segment_srm_detected` is
+   diagnostic, and the gating `stratum_srm_detected` kept for stratified designs.
