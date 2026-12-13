@@ -45,8 +45,11 @@ nav:
       - Roadmap: dev/roadmap.md
       - Risk flags (A1): dev/design/risk-flags.md
       - Schemas and versioning (A3): dev/design/schemas.md
+      - Settings echo (A5): dev/design/settings-echo.md
+      - Analyze facade (A4): dev/design/analyze-facade.md
       - Derivations:
           - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
+          - Group-sequential boundaries: dev/derivations/group-sequential-boundaries.md
   - Changelog: changelog.md
 
 plugins:
