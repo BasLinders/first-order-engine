@@ -7,7 +7,7 @@ name = "foe"
 version = "2.4.0"
 description = "A comprehensive UI-agnostic library for A/B testing and statistical inference"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [
     {name = "Bas Linders", email = "bas_linders@hotmail.com"}
@@ -90,4 +90,4 @@ omit = [
 
 [tool.black]
 line-length = 88
-target-version = ['py310']
+target-version = ['py311']

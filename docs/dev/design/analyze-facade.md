@@ -190,8 +190,8 @@ summaries are already in each `BayesianResult`.
   boundary as 2.4.0, so the last 2.x has a correct method and A4a converts a correct engine.
 - **A4a, breaking (3.0.0):** §3, trajectory and dict results become models, with `to_frame()` for
   migration. `changes/*.breaking.md` with a migration table (old key or column → new field).
-- **Python 3.10 dropped in 3.0.0** (agreed 2026-12-13), in its own PR before A4a and released
-  with it:
+- **Python 3.10 dropped in 3.0.0** (agreed 2026-12-13; done on branch `build/drop-python-3.10`,
+  announced in 2.4.0), in its own PR before A4a and released with it:
   - `requires-python = ">=3.11"`; the unit-test matrix becomes 3.11–3.14; the format, lint and
     pull-request jobs move from 3.10 to 3.11.
   - Python 3.10 reached end of life in October 2026, and numpy 2.3, scipy 1.16 and pandas 3.0

@@ -30,6 +30,12 @@ Not covered by these promises:
 - **Numbers after a method fix**: when a statistical method is corrected, results change in the
   release that fixes it. The changelog says what changed and why.
 
+## Supported Python versions
+
+FOE supports the Python versions that are still maintained upstream, from 3.11 on, and CI tests
+each of them. A Python version is dropped only in a major release, only after it has reached its
+end of life, and the release before announces it.
+
 ## `schema_version`
 
 Every top-level result carries `schema_version`, currently `"1"`: `FrequentistResult`,
