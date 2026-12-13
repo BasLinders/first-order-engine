@@ -1,5 +1,0 @@
-# Exact versions pinned by FOE's downstream consumer, installed as pip constraints by the
-# "consumer pins" job in .github/workflows/test.yml. Update them when the consumer moves.
-numpy==2.3.1
-scipy==1.15.3
-pandas==2.3.0
