@@ -555,6 +555,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `release/2.4.0` | Release | Version 2.4.0: C1.8 (group-sequential boundaries fixed, one-sided group-sequential tests). Advance notice that 3.0.0 drops Python 3.10. |
 | 2026-12-13 | `ci/python-3.14` | CI | Unit tests also run on Python 3.14. Python 3.10 is dropped in 3.0.0 (planned with A4). |
 | 2026-12-13 | `methods/gsd-boundaries` | C1.8 | Implemented, signed off with all recommendations plus one-sided tests (`alternative`) and a base R oracle: `foe/stats/group_sequential.py` (error-spending boundaries by recursion on a Simpson grid), `GSDEngine` (published two-sided O'Brien–Fleming-type spending, Šidák across challengers, information n₁n₀/(n₁+n₀), 0.1% minimum growth per look, final look and stopping rules). `tests/test_gsd_boundaries.py` (45 tests, incl. calibration), R notebook 09 (117 checks). Changelog: `fixed` and `added` fragments. |
 | 2026-12-13 | `docs/facade-and-gsd-notes` | C1.8 (note) | Derivation note for group-sequential boundaries: error spending by recursive integration (tier 2: Kim & Tsiatis 2020, Lewis 2023, Reboussin et al. 1996), the published two-sided O'Brien–Fleming-type function, Šidák across challengers, final-look and stopping rules. Audit adds two defects (non-standard two-sided O'Brien–Fleming-type function; no correction across challengers: 12.4% for three). A prototype reproduces the published tables to 0.0001. C1.8 moved before A4. Seven decisions for the maintainer. |

@@ -3,4 +3,4 @@
 Kept equal to ``version`` in pyproject.toml; a test checks it.
 """
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"
