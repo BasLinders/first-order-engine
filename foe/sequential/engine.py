@@ -1,7 +1,11 @@
 import numpy as np
 import pandas as pd
+from foe.core.input_hash import Column, input_hash, numeric
+from foe.core.models.common import AlternativeHypothesis
+from foe.core.models.settings import Correction, echo
+from foe.core.models.trajectory import SequentialLook, SequentialTrajectory
 from foe.stats.distributions import norm
-from typing import Tuple, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 from enum import Enum
 
 
@@ -335,130 +339,207 @@ class SequentialEngine:
         num_variants: int = 1,
         baseline_cr: Optional[float] = None,
         max_visitors: Optional[int] = None,
-        control_group_name: str = "Control"
-    ) -> pd.DataFrame:
+        control_group_name: str = "Control",
+        look_id: Optional[str] = None,
+    ) -> List[SequentialTrajectory]:
         """
-        Orchestrates LLR and power calculation across a DataFrame.
+        Mixture sequential test (mSPRT) of each challenger at every date.
 
-        Assumes input df has columns:
-            ['measurement_date', 'variant_name', 'visitors', 'conversions']
-        Assumes data is already cumulative.
+        Expects columns ['measurement_date', 'variant_name', 'visitors', 'conversions'], with
+        cumulative counts. Each challenger is compared with the control (or with
+        ``baseline_cr`` in a one-sample test). ``look_id`` is echoed in analysis_settings;
+        an always-valid test may be looked at any number of times, so it adds no flag.
 
-        Output columns added per row:
-            llr          — Log-Likelihood Ratio at that data point
-            upper_bound  — Success boundary (Bonferroni-corrected for num_variants)
-            lower_bound  — Futility boundary
-            observed_diff — variant CR minus control CR (or minus baseline_cr
-                            for One-Sample); its sign gives the direction
-            status       — 'winner' | 'significant_loss' | 'loser' (futility)
-                           | 'continue' | 'cap_reached'
-            power        — Estimated power (fixed-horizon approximation, optimistic)
-            est_beta     — Estimated false negative risk (1 - power)
-            max_visitors — The visitor cap, NaN when None (Multi-Sample only)
+        Returns:
+            trajectories (list[SequentialTrajectory]): One per challenger, in order of
+                first appearance, with one look per date (date order). Each look has the
+                cumulative counts (control_* None in a one-sample test) and:
+
+                - llr: log of the mixture likelihood ratio.
+                - upper_bound: success boundary log(num_variants / alpha) (Bonferroni).
+                - lower_bound: futility boundary log(beta).
+                - observed_diff: challenger rate minus control rate (or minus baseline_cr); its
+                  sign gives the direction.
+                - power: approximate power (fixed-horizon approximation, optimistic).
+                - est_beta: 1 - power.
+                - status: winner, significant_loss, loser (futility), continue or cap_reached
+                  (max_visitors reached, challenger visitors).
+
+                analysis_settings: alpha, alpha_per_comparison (alpha / num_variants),
+                correction, alternative (two-sided: the statistic depends on the squared
+                difference), tau, type_ii_error (beta), max_visitors, baseline_rate and
+                input_hash (challenger and look index with the cumulative counts, in date
+                order). The same on every trajectory.
+
+        Raises:
+            ValueError: If df is empty or has no challenger, a two-sample df has no control
+                rows, or a one-sample test has no baseline_cr.
         """
-        if df.empty:
-            return pd.DataFrame()
+        frames = challenger_frames(df, test_type, control_group_name, baseline_cr)
+        two_sample = TestType(test_type) == TestType.MULTI_SAMPLE
 
         # MDE is derived from tau via the calibration convention tau = MDE².
         # This inversion ensures the power estimate is always consistent with
         # the sensitivity the test was configured for.
         mde = float(np.sqrt(tau))
-
         upper, lower = self.calculate_boundaries(alpha, beta, num_variants)
-
-        # Defend against duplicate dates; sort for consistent forward-fill
-        df = df.groupby(["variant_name", "measurement_date"]).last().reset_index()
-        df = df.sort_values("measurement_date")
-
-        variants_to_test = [
-            v for v in df["variant_name"].unique() if v != control_group_name
-        ]
+        settings = echo(
+            trajectory_hash(frames),
+            look_id=look_id,
+            alpha=float(alpha),
+            alpha_per_comparison=float(alpha) / num_variants,
+            correction=Correction.BONFERRONI if num_variants > 1 else Correction.NONE,
+            alternative=AlternativeHypothesis.TWO_SIDED,
+            tau=float(tau),
+            type_ii_error=float(beta),
+            max_visitors=max_visitors,
+            baseline_rate=None if two_sample else float(baseline_cr),
+        )
 
         results = []
-
-        if test_type == TestType.MULTI_SAMPLE:
-            if control_group_name not in df["variant_name"].values:
-                return pd.DataFrame()
-
-            ctrl_df = df[df["variant_name"] == control_group_name].set_index(
-                "measurement_date"
-            )
-
-            for variant in variants_to_test:
-                var_df = df[df["variant_name"] == variant].set_index("measurement_date")
-
-                # Outer join aligns dates; forward-fill handles staggered starts
-                merged = var_df.join(
-                    ctrl_df, how="outer", lsuffix="_var", rsuffix="_ctrl"
+        for variant, frame in frames:
+            n_var = frame["visitors"].to_numpy(dtype=float)
+            x_var = frame["conversions"].to_numpy(dtype=float)
+            if two_sample:
+                n_ctrl = frame["control_visitors"].to_numpy(dtype=float)
+                x_ctrl = frame["control_conversions"].to_numpy(dtype=float)
+                llr = self.calculate_llr_vectorized(
+                    n_var=n_var, x_var=x_var, n_ctrl=n_ctrl, x_ctrl=x_ctrl, tau=tau
                 )
-                merged = merged.ffill().fillna(0).reset_index()
-                merged["variant_name"] = variant
-
-                n_var = merged["visitors_var"].values
-                x_var = merged["conversions_var"].values
-                n_ctrl = merged["visitors_ctrl"].values
-                x_ctrl = merged["conversions_ctrl"].values
-
-                merged["llr"] = self.calculate_llr_vectorized(
-                    n_var=n_var, x_var=x_var,
-                    n_ctrl=n_ctrl, x_ctrl=x_ctrl,
-                    tau=tau
-                )
-                merged["observed_diff"] = np.where(
+                observed_diff = np.where(
                     (n_var > 0) & (n_ctrl > 0),
                     x_var / np.maximum(n_var, 1) - x_ctrl / np.maximum(n_ctrl, 1),
                     0.0,
                 )
-
                 # Per-row baseline: observed control CR at each date
-                p0_arr = np.where(
-                    n_ctrl > 0,
-                    x_ctrl / np.maximum(n_ctrl, 1),
-                    0.1
+                p0 = np.where(n_ctrl > 0, x_ctrl / np.maximum(n_ctrl, 1), 0.1)
+                power = self.calculate_instantaneous_power_vectorized(
+                    n_var=n_var, p0=p0, mde=mde, alpha=alpha, n_ctrl=n_ctrl
                 )
-                merged["power"] = self.calculate_instantaneous_power_vectorized(
-                    n_var=n_var, p0=p0_arr, mde=mde, alpha=alpha, n_ctrl=n_ctrl
+            else:
+                llr = self.calculate_llr_vectorized(
+                    n_var=n_var, x_var=x_var, tau=tau, fixed_baseline_cr=baseline_cr
                 )
-
-                merged["upper_bound"] = upper
-                merged["lower_bound"] = lower
-                merged["max_visitors"] = max_visitors if max_visitors is not None else np.nan
-                merged["est_beta"] = 1.0 - merged["power"]
-                merged["status"] = self._assign_status(
-                    merged, upper, lower, "visitors_var", max_visitors
-                )
-
-                results.append(merged)
-
-        elif test_type == TestType.ONE_SAMPLE:
-            if baseline_cr is None:
-                raise ValueError("baseline_cr must be provided for One-Sample tests.")
-
-            for variant in variants_to_test:
-                merged = df[df["variant_name"] == variant].copy()
-
-                n_var = merged["visitors"].values
-                x_var = merged["conversions"].values
-
-                merged["llr"] = self.calculate_llr_vectorized(
-                    n_var=n_var, x_var=x_var,
-                    tau=tau, fixed_baseline_cr=baseline_cr
-                )
-                merged["observed_diff"] = np.where(
+                observed_diff = np.where(
                     n_var > 0, x_var / np.maximum(n_var, 1) - baseline_cr, 0.0
                 )
-
-                merged["power"] = self.calculate_instantaneous_power_vectorized(
+                power = self.calculate_instantaneous_power_vectorized(
                     n_var=n_var, p0=baseline_cr, mde=mde, alpha=alpha, n_ctrl=None
                 )
-
-                merged["upper_bound"] = upper
-                merged["lower_bound"] = lower
-                merged["est_beta"] = 1.0 - merged["power"]
-                merged["status"] = self._assign_status(
-                    merged, upper, lower, "visitors", max_visitors
+            status = self._assign_status(
+                pd.DataFrame(
+                    {"llr": llr, "observed_diff": observed_diff, "visitors": n_var}
+                ),
+                upper, lower, "visitors", max_visitors,
+            )
+            looks = [
+                SequentialLook(
+                    **counts,
+                    llr=float(llr[i]),
+                    upper_bound=float(upper),
+                    lower_bound=float(lower),
+                    observed_diff=float(observed_diff[i]),
+                    power=float(power[i]),
+                    est_beta=float(1.0 - power[i]),
+                    status=status[i],
                 )
+                for i, counts in enumerate(look_counts(frame))
+            ]
+            results.append(SequentialTrajectory(
+                variant_name=variant,
+                control_name=control_group_name if two_sample else None,
+                baseline_cr=None if two_sample else float(baseline_cr),
+                looks=looks,
+                risk_flags=[],
+                analysis_settings=settings,
+            ))
+        return results
 
-                results.append(merged)
 
-        return pd.concat(results, ignore_index=True) if results else pd.DataFrame()
+_COUNT_COLUMNS = ("visitors", "conversions", "control_visitors", "control_conversions")
+
+
+def challenger_frames(
+    df: pd.DataFrame,
+    test_type: "TestType",
+    control_group_name: str,
+    baseline_cr: Optional[float],
+) -> List[Tuple[Any, pd.DataFrame]]:
+    """
+    The cumulative counts of each challenger, one row per date in date order: columns
+    measurement_date, visitors, conversions and, in a two-sample test, control_visitors and
+    control_conversions (dates the challenger or control has not reached yet are filled
+    forward, then with 0). Challengers in order of first appearance.
+
+    Raises:
+        ValueError: If df is empty, a two-sample df has no control rows, or a one-sample
+            test has no baseline_cr.
+    """
+    if df.empty:
+        raise ValueError("df is empty: a trajectory needs at least one date.")
+    test_type = TestType(test_type)
+    if test_type == TestType.ONE_SAMPLE and baseline_cr is None:
+        raise ValueError("baseline_cr must be provided for One-Sample tests.")
+    df = df.groupby(["variant_name", "measurement_date"]).last().reset_index()
+    df = df.sort_values("measurement_date", kind="stable")
+    variants = [v for v in df["variant_name"].unique() if v != control_group_name]
+    if not variants:
+        raise ValueError("df has no challenger: every row is the control.")
+
+    frames = []
+    if test_type == TestType.MULTI_SAMPLE:
+        if control_group_name not in df["variant_name"].values:
+            raise ValueError(
+                f"Control {control_group_name!r} not found in variant_name."
+            )
+        ctrl = df[df["variant_name"] == control_group_name].set_index("measurement_date")
+        ctrl = ctrl[["visitors", "conversions"]].rename(
+            columns={"visitors": "control_visitors", "conversions": "control_conversions"}
+        )
+        for variant in variants:
+            var = df[df["variant_name"] == variant].set_index("measurement_date")
+            merged = var[["visitors", "conversions"]].join(ctrl, how="outer")
+            merged = merged.sort_index().ffill().fillna(0).reset_index()
+            frames.append((variant, merged))
+    else:
+        for variant in variants:
+            merged = df[df["variant_name"] == variant][
+                ["measurement_date", "visitors", "conversions"]
+            ].reset_index(drop=True)
+            frames.append((variant, merged))
+    return frames
+
+
+def trajectory_hash(frames: List[Tuple[Any, pd.DataFrame]]) -> str:
+    """
+    input_hash of a trajectory call: one row per challenger and look (challenger index,
+    look index, the cumulative counts), in challenger and date order. Labels and dates are
+    excluded; their order is kept.
+    """
+    arm, look = [], []
+    counts: Dict[str, List[float]] = {c: [] for c in _COUNT_COLUMNS}
+    for k, (_, frame) in enumerate(frames):
+        arm += [k] * len(frame)
+        look += list(range(len(frame)))
+        for c in _COUNT_COLUMNS:
+            counts[c] += (frame[c].tolist() if c in frame else [np.nan] * len(frame))
+    columns: List[Column] = [numeric("arm", arm), numeric("look", look)]
+    columns += [numeric(c, counts[c]) for c in _COUNT_COLUMNS]
+    return input_hash(columns, sort_rows=False)
+
+
+def look_counts(frame: pd.DataFrame) -> List[Dict[str, Any]]:
+    """The date and counts of each row, as look fields."""
+    two_sample = "control_visitors" in frame
+    out = []
+    for row in frame.to_dict("records"):
+        look = {
+            "measurement_date": row["measurement_date"],
+            "visitors": row["visitors"],
+            "conversions": row["conversions"],
+        }
+        if two_sample:
+            look["control_visitors"] = row["control_visitors"]
+            look["control_conversions"] = row["control_conversions"]
+        out.append(look)
+    return out

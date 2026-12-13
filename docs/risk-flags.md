@@ -1,10 +1,8 @@
 # Risk flags
 
 Every experiment result carries `risk_flags`: a list of codes for conditions that change how the
-result should be read. Model results (`FrequentistResult`, `BoschlooResult`, `BayesianResult`,
-`ContinuousMetricResult`, `DecisionRiskResult`) have a `risk_flags` field of
-`foe.core.models.RiskFlag` values. Dict results (Lin's adjustment, the SRM checks, the interaction
-engine) have a `"risk_flags"` key with the same codes as plain strings.
+result should be read, as a `risk_flags` field of `foe.core.models.RiskFlag` values. A `RiskFlag`
+compares equal to its code string.
 
 - The list is empty when nothing applies. It has no duplicates and follows the order of the table
   below, so equal results give equal lists.

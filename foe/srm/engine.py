@@ -2,22 +2,22 @@ import pandas as pd
 import scipy.stats as stats
 from foe.stats.distributions import chi2
 import numpy as np
-from typing import Dict, List, Any
+from typing import Any, Dict, List
 
 from foe.core.input_hash import coded, input_hash, numeric, segment
-from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import RiskFlag
-from foe.core.models.settings import Correction, echo, settings_dict
+from foe.core.models.rows import SrmCheck, SrmSegmentRow
+from foe.core.models.settings import AnalysisSettings, Correction, echo
 
 
-def _srm_settings(hash_: str, expected: List[float], alpha: float) -> Dict[str, Any]:
-    return settings_dict(echo(
+def _srm_settings(hash_: str, expected: List[float], alpha: float) -> AnalysisSettings:
+    return echo(
         hash_,
         alpha=float(alpha),
         alpha_per_comparison=float(alpha),
         correction=Correction.NONE,
         expected_ratio=[float(w) for w in expected],
-    ))
+    )
 
 
 class SRMEngine:
@@ -46,12 +46,12 @@ class SRMEngine:
     @staticmethod
     def calculate_chi_squared(
         observed: List[int], expected: List[float], alpha: float = 0.01
-    ) -> Dict[str, Any]:
+    ) -> SrmCheck:
         """
         Standard Chi-Squared Goodness of Fit.
 
-        "risk_flags" is ["srm_detected"] (a gating flag) when is_mismatch,
-        otherwise empty. "analysis_settings" echoes alpha and expected; its
+        risk_flags is [srm_detected] (a gating flag) when is_mismatch,
+        otherwise empty. analysis_settings echoes alpha and expected; its
         input_hash covers the observed counts, in the order given.
         """
         settings = _srm_settings(
@@ -61,15 +61,14 @@ class SRMEngine:
         )
         total = sum(observed)
         if total == 0 or sum(expected) == 0:
-            return {
-                "p_value": 1.0,
-                "is_mismatch": False,
-                "severity": 0.0,
-                "conclusion": "Invalid data: Total visitors or expected weights sum to zero.",
-                "risk_flags": [],
-                "analysis_settings": settings,
-                "schema_version": SCHEMA_VERSION,
-            }
+            return SrmCheck(
+                p_value=1.0,
+                is_mismatch=False,
+                severity=0.0,
+                conclusion="Invalid data: Total visitors or expected weights sum to zero.",
+                risk_flags=[],
+                analysis_settings=settings,
+            )
 
         expected_counts = [total * (p / sum(expected)) for p in expected]
 
@@ -81,17 +80,16 @@ class SRMEngine:
         severity = (observed[0] / total) - (expected[0] / sum(expected))
         is_mismatch = bool(p_val < alpha)
 
-        return {
-            "p_value": float(p_val),
-            "is_mismatch": is_mismatch,
-            "severity": float(severity),
-            "conclusion": SRMEngine.generate_srm_conclusion(
+        return SrmCheck(
+            p_value=float(p_val),
+            is_mismatch=is_mismatch,
+            severity=float(severity),
+            conclusion=SRMEngine.generate_srm_conclusion(
                 is_mismatch, float(p_val), float(severity)
             ),
-            "risk_flags": [RiskFlag.SRM_DETECTED.value] if is_mismatch else [],
-            "analysis_settings": settings,
-            "schema_version": SCHEMA_VERSION,
-        }
+            risk_flags=[RiskFlag.SRM_DETECTED] if is_mismatch else [],
+            analysis_settings=settings,
+        )
 
     def diagnose_segments(
         self,
@@ -100,10 +98,10 @@ class SRMEngine:
         variant_col: str,
         expected_ratio: List[float],
         alpha: float = 0.01
-    ) -> List[Dict[str, Any]]:
+    ) -> List[SrmSegmentRow]:
         """
         Runs SRM checks across multiple dimensions to find the root cause.
-        Returns a JSON-serializable list of dictionaries sorted by p-value,
+        Returns one SrmSegmentRow per segment, sorted by p-value,
         lowest (worst) first.
 
         expected_ratio is in sorted variant-label order, one weight per
@@ -111,7 +109,7 @@ class SRMEngine:
         counts as 0 there, so a segment missing a variant entirely is tested
         (and flagged) rather than skipped.
 
-        Each row's "risk_flags" is ["segment_srm_detected"] when that segment
+        Each row's risk_flags is [segment_srm_detected] when that segment
         fails. It is diagnostic, not gating: segments are tested at alpha
         each, without a multiple-testing correction, so some fail by chance.
 
@@ -162,26 +160,25 @@ class SRMEngine:
                     res = self.calculate_chi_squared(
                         counts, expected_ratio, alpha=alpha
                     )
+                    verdict = "failed" if res.is_mismatch else "passed"
                     report.append(
-                        {
-                            "dimension": str(dim),
-                            "segment": str(seg),
-                            "total_segment_visitors": sum(counts),
-                            "p_value": res["p_value"],
-                            "severity": res["severity"],
-                            "status": "FAIL (SRM)" if res["is_mismatch"] else "PASS",
-                            "conclusion": f"Segment '{seg}' in '{dim}' {'failed' if res['is_mismatch'] else 'passed'} SRM check.",
-                            "risk_flags": (
-                                [RiskFlag.SEGMENT_SRM_DETECTED.value]
-                                if res["is_mismatch"] else []
+                        SrmSegmentRow(
+                            dimension=str(dim),
+                            segment=str(seg),
+                            total_segment_visitors=int(sum(counts)),
+                            p_value=res.p_value,
+                            severity=res.severity,
+                            status="FAIL (SRM)" if res.is_mismatch else "PASS",
+                            conclusion=f"Segment '{seg}' in '{dim}' {verdict} SRM check.",
+                            risk_flags=(
+                                [RiskFlag.SEGMENT_SRM_DETECTED] if res.is_mismatch else []
                             ),
-                            "analysis_settings": settings,
-                            "schema_version": SCHEMA_VERSION,
-                        }
+                            analysis_settings=settings,
+                        )
                     )
 
         # Sort by lowest p-value to bubble the worst offenders to the top
-        return sorted(report, key=lambda x: x["p_value"])
+        return sorted(report, key=lambda x: x.p_value)
 
     @staticmethod
     def get_srm_thresholds(

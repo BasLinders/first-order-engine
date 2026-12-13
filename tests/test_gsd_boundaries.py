@@ -173,13 +173,19 @@ def _frame(arms, days, daily=1000):
     return pd.DataFrame(rows)
 
 
+def _looks(trajectories):
+    """All looks of all challengers as one frame (variant_name first)."""
+    return pd.concat([t.to_frame() for t in trajectories], ignore_index=True)
+
+
 def _run(df, max_visitors, **kw):
-    return GSDEngine().process_test_trajectory(df, SeqTestType.MULTI_SAMPLE, 0.05, max_visitors, **kw)
+    return _looks(GSDEngine().process_test_trajectory(
+        df, SeqTestType.MULTI_SAMPLE, 0.05, max_visitors, **kw))
 
 
 def test_equal_looks_give_the_published_boundaries():
     out = _run(_frame({"Control": 50, "B": 50}, 5), 10_000)
-    assert np.max(np.abs(out["marginal_z_bound"].values
+    assert np.max(np.abs(out["z_bound"].values
                          - [4.8769, 3.3569, 2.6803, 2.2898, 2.0310])) < 2e-4
     assert list(out["status"]) == ["continue"] * 4 + ["cap_reached"]
     assert out["alpha_spent"].iloc[-1] == pytest.approx(0.05)
@@ -190,7 +196,7 @@ def test_sidak_level_across_challengers():
     level = 1 - 0.95 ** (1 / 3)
     for _, g in out.groupby("variant_name"):
         assert g["alpha_spent"].iloc[-1] == pytest.approx(level)
-        assert g["marginal_z_bound"].iloc[-1] > 2.0310
+        assert g["z_bound"].iloc[-1] > 2.0310
 
 
 def test_stopping_is_final():
@@ -207,15 +213,15 @@ def test_stopping_is_final():
     assert first == 0
     assert all(s == "significant" for s in status[first:])
     later = out.iloc[first:]
-    assert (later["marginal_z_bound"] == later["marginal_z_bound"].iloc[0]).all()
-    assert abs(out["z_score"].iloc[-1]) < later["marginal_z_bound"].iloc[0]
+    assert (later["z_bound"] == later["z_bound"].iloc[0]).all()
+    assert abs(out["z_score"].iloc[-1]) < later["z_bound"].iloc[0]
 
 
 def test_final_look_and_rows_past_the_cap():
     out = _run(_frame({"Control": 50, "B": 50}, 7), 10_000)
     # t reaches 1 on day 5; days 6 and 7 repeat the final look.
     assert list(out["status"]) == ["continue"] * 4 + ["cap_reached"] * 3
-    assert out["marginal_z_bound"].iloc[4:].nunique() == 1
+    assert out["z_bound"].iloc[4:].nunique() == 1
     assert out["alpha_spent"].iloc[4:].tolist() == pytest.approx([0.05] * 3)
 
 
@@ -225,11 +231,11 @@ def test_row_without_new_information_is_not_a_look():
     repeat["measurement_date"] = pd.Timestamp(2026, 1, 2, 12)
     out = _run(pd.concat([df, repeat]), 10_000)
     assert len(out) == 5
-    assert out["marginal_z_bound"].iloc[2] == out["marginal_z_bound"].iloc[1]
+    assert out["z_bound"].iloc[2] == out["z_bound"].iloc[1]
     assert out["alpha_spent"].iloc[2] == out["alpha_spent"].iloc[1]
     # The next look's boundary is computed as if the repeated row were absent.
     ref = _run(df, 10_000)
-    assert out["marginal_z_bound"].iloc[3] == pytest.approx(ref["marginal_z_bound"].iloc[2])
+    assert out["z_bound"].iloc[3] == pytest.approx(ref["z_bound"].iloc[2])
 
 
 def test_tiny_information_growth_is_not_a_look():
@@ -238,7 +244,7 @@ def test_tiny_information_growth_is_not_a_look():
     extra["measurement_date"] = pd.Timestamp(2026, 1, 2, 12)
     extra["visitors"] += 1  # 0.05% more information
     out = _run(pd.concat([df, extra]), 10_000)
-    assert out["marginal_z_bound"].iloc[2] == out["marginal_z_bound"].iloc[1]
+    assert out["z_bound"].iloc[2] == out["z_bound"].iloc[1]
 
 
 def test_decreasing_counts_raise():
@@ -264,7 +270,7 @@ def test_one_sided_direction(alt, conv_b, expect):
 def test_one_sided_boundary_is_lower():
     two = _run(_frame({"Control": 50, "B": 50}, 5), 10_000)
     one = _run(_frame({"Control": 50, "B": 50}, 5), 10_000, alternative=GREATER)
-    assert (one["marginal_z_bound"].values[1:] < two["marginal_z_bound"].values[1:]).all()
+    assert (one["z_bound"].values[1:] < two["z_bound"].values[1:]).all()
 
 
 def test_one_sample():
@@ -272,23 +278,36 @@ def test_one_sample():
         return pd.DataFrame([dict(measurement_date=d, variant_name="B", visitors=1000 * d,
                                   conversions=conv * d) for d in range(1, 6)])
     engine = GSDEngine()
-    null = engine.process_test_trajectory(rows(50), SeqTestType.ONE_SAMPLE, 0.05, 5000,
-                                          baseline_cr=0.05)
-    assert np.max(np.abs(null["marginal_z_bound"].values
+    null = _looks(engine.process_test_trajectory(rows(50), SeqTestType.ONE_SAMPLE, 0.05, 5000,
+                                                 baseline_cr=0.05))
+    assert np.max(np.abs(null["z_bound"].values
                          - [4.8769, 3.3569, 2.6803, 2.2898, 2.0310])) < 2e-4
     assert null["status"].iloc[-1] == "cap_reached"
-    ahead = engine.process_test_trajectory(rows(70), SeqTestType.ONE_SAMPLE, 0.05, 5000,
-                                           baseline_cr=0.05)
+    ahead = _looks(engine.process_test_trajectory(rows(70), SeqTestType.ONE_SAMPLE, 0.05, 5000,
+                                                  baseline_cr=0.05))
     assert ahead["status"].iloc[-1] == "significant"
 
 
-def test_empty_and_control_less_input():
-    engine = GSDEngine()
-    assert engine.process_test_trajectory(pd.DataFrame(), SeqTestType.MULTI_SAMPLE, 0.05, 100).empty
-    df = _frame({"B": 50}, 3)
-    assert engine.process_test_trajectory(df, SeqTestType.MULTI_SAMPLE, 0.05, 10_000).empty
-    assert engine.process_test_trajectory(
-        _frame({"Control": 50, "B": 50}, 3), SeqTestType.MULTI_SAMPLE, 0.05, 0).empty
+@pytest.mark.parametrize("df, max_visitors, match", [
+    (pd.DataFrame(), 100, "empty"),
+    (_frame({"B": 50}, 3), 10_000, "Control"),
+    (_frame({"Control": 50}, 3), 10_000, "challenger"),
+    (_frame({"Control": 50, "B": 50}, 3), 0, "max_visitors"),
+])
+def test_bad_input_raises(df, max_visitors, match):
+    with pytest.raises(ValueError, match=match):
+        GSDEngine().process_test_trajectory(df, SeqTestType.MULTI_SAMPLE, 0.05, max_visitors)
+
+
+def test_trajectory_settings_and_counts():
+    df = _frame({"Control": 50, "B": 60}, 3)
+    (traj,) = GSDEngine().process_test_trajectory(
+        df, SeqTestType.MULTI_SAMPLE, 0.05, 10_000, spending_method=POC, alternative=GREATER)
+    s = traj.analysis_settings
+    assert (s.spending_function, s.alternative, s.max_visitors) == (POC, GREATER, 10_000)
+    assert traj.control_name == "Control" and traj.final is traj.looks[-1]
+    assert [look.control_visitors for look in traj.looks] == [1000, 2000, 3000]
+    assert [look.conversions for look in traj.looks] == [60, 120, 180]
 
 
 # --------------------------------------------------------------------------- #
@@ -315,7 +334,7 @@ def test_false_positive_rate_binomial_daily(spend):
     days, daily, p = 28, 500, 0.05
     grid = _run(_frame({"Control": 25, "B": 25}, days, daily), 2 * daily * days,
                 spending_method=spend)
-    c = grid["marginal_z_bound"].values
+    c = grid["z_bound"].values
     rng = np.random.default_rng(7)
     reps = 20_000
     n = daily * np.arange(1, days + 1)

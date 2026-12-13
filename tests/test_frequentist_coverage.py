@@ -436,7 +436,7 @@ def test_run_lin_adjustment_returns_per_challenger_results():
     res = Engine.run_lin_adjustment(df, "converted", "pre")
     assert len(res) == 1
     row = res[0]
-    assert row["variant"] == "Treatment"
+    assert row.variant == "Treatment"
     expected_keys = {
         "p_value",
         "is_significant",
@@ -445,7 +445,7 @@ def test_run_lin_adjustment_returns_per_challenger_results():
         "ci",
         "std_err",
     }
-    assert expected_keys.issubset(row)
+    assert expected_keys.issubset(row.model_dump())
 
 
 # --------------------------------------------------------------------- #

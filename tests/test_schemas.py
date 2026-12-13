@@ -5,7 +5,8 @@ Schemas, versioning and JSON encoding (roadmap item A3).
   names, required fields, types, enums; not titles or descriptions).
 - Every result round-trips through JSON, including infinite and NaN values,
   and the JSON is strict JSON (no bare Infinity / NaN).
-- Every dict result has exactly the keys of its TypedDict.
+- Row results (dicts before FOE 3.0) are models and keep their keys; trajectories
+  (DataFrames before FOE 3.0) round-trip with dates and infinite boundaries.
 """
 
 import inspect
@@ -13,7 +14,6 @@ import json
 import math
 import sys
 from pathlib import Path
-from typing import get_type_hints
 
 import numpy as np
 import pandas as pd
@@ -30,14 +30,17 @@ from foe.core.models import (
     ExperimentInput,
     FrequentistResult,
     InteractionScreenTerm,
+    GroupSequentialTrajectory,
     InteractionTerm,
     LinAdjustmentRow,
+    SequentialTrajectory,
     SrmCheck,
     SrmSegmentRow,
 )
 from foe.core.models.base import FoeModel
 from foe.frequentist import BoschlooEngine, FrequentistEngine, risk
 from foe.interaction import InteractionEngine
+from foe.sequential import GSDEngine, SequentialEngine, TestType
 from foe.srm import SRMEngine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,14 +81,16 @@ def round_trip(name, value):
 #  Registry and snapshot
 # --------------------------------------------------------------------- #
 
-def test_registry_covers_every_public_model_priors_and_dict_results():
+def test_registry_covers_every_public_model_and_the_priors():
     public_models = {
         n for n in models.__all__
         if inspect.isclass(getattr(models, n)) and issubclass(getattr(models, n), BaseModel)
     }
-    dict_results = {"LinAdjustmentRow", "SrmCheck", "SrmSegmentRow",
-                    "InteractionTerm", "InteractionScreenTerm"}
-    assert set(schemas.names()) == public_models | {"BetaPrior", "LiftPrior"} | dict_results
+    row_results = {"LinAdjustmentRow", "SrmCheck", "SrmSegmentRow",
+                   "InteractionTerm", "InteractionScreenTerm"}
+    trajectories = {"SequentialTrajectory", "GroupSequentialTrajectory"}
+    assert row_results | trajectories <= public_models
+    assert set(schemas.names()) == public_models | {"BetaPrior", "LiftPrior"}
     assert all(issubclass(getattr(models, n), FoeModel) for n in public_models)
 
 
@@ -208,11 +213,11 @@ def test_priors_round_trip():
 #  Dict results: exact keys, JSON round trip, NaN
 # --------------------------------------------------------------------- #
 
-def assert_keys(rows, typed_dict):
-    keys = set(get_type_hints(typed_dict))
+def assert_keys(rows, model):
     for row in rows:
-        assert set(row) == keys
-        assert row["schema_version"] == SCHEMA_VERSION
+        assert isinstance(row, model)
+        assert set(row.model_dump()) == set(model.model_fields)
+        assert row.schema_version == SCHEMA_VERSION
 
 
 def lin_frame():
@@ -227,12 +232,12 @@ def test_lin_rows_with_nan():
     rows = FrequentistEngine.run_lin_adjustment(
         lin_frame(), "y", "pre", "variant", control_label="control")
     assert_keys(rows, LinAdjustmentRow)
-    stray = next(r for r in rows if r["variant"] == "stray")
-    assert math.isnan(stray["std_err"])
+    stray = next(r for r in rows if r.variant == "stray")
+    assert math.isnan(stray.std_err)
     assert '"NaN"' in round_trip("LinAdjustmentRow", rows)
 
 
-def test_srm_dicts():
+def test_srm_rows():
     check = SRMEngine.calculate_chi_squared([5000, 5600], [0.5, 0.5])
     assert_keys([check], SrmCheck)
     round_trip("SrmCheck", check)
@@ -245,7 +250,7 @@ def test_srm_dicts():
     round_trip("SrmSegmentRow", report)
 
 
-def test_interaction_dicts_with_nan():
+def test_interaction_rows_with_nan():
     df = pd.DataFrame({"t1": ["A", "B"], "t2": ["A", "B"],
                        "visitors": [1000, 1000], "conversions": [100, 120]})
     terms, _ = InteractionEngine().run_interaction_analysis(df, ["t1", "t2"])
@@ -256,6 +261,42 @@ def test_interaction_dicts_with_nan():
     screen, _ = InteractionEngine().screen_pairwise_interactions(grid, ["t1", "t2"])
     assert_keys(screen, InteractionScreenTerm)
     round_trip("InteractionScreenTerm", screen)
+
+
+def trajectory_frame():
+    rows = []
+    for d in range(4):
+        date = pd.Timestamp("2026-01-01") + pd.Timedelta(days=d)
+        rows += [
+            {"measurement_date": date, "variant_name": "Control",
+             "visitors": 1000 * (d + 1), "conversions": 100 * (d + 1)},
+            {"measurement_date": date, "variant_name": "B",
+             "visitors": 1000 * (d + 1), "conversions": 110 * (d + 1)},
+        ]
+    return pd.DataFrame(rows)
+
+
+def test_trajectories_round_trip():
+    seq = SequentialEngine().process_test_trajectory(
+        trajectory_frame(), TestType.MULTI_SAMPLE, tau=0.0004, alpha=0.05, beta=0.2)
+    assert_keys(seq, SequentialTrajectory)
+    round_trip("SequentialTrajectory", seq)
+    gsd = GSDEngine().process_test_trajectory(
+        trajectory_frame(), TestType.MULTI_SAMPLE, alpha=0.05, max_visitors=100_000)
+    assert_keys(gsd, GroupSequentialTrajectory)
+    # The control starts a day late: no information at the first date, no alpha spent.
+    late = trajectory_frame().iloc[1:]
+    late_gsd = GSDEngine().process_test_trajectory(
+        late, TestType.MULTI_SAMPLE, alpha=0.05, max_visitors=100_000)
+    assert late_gsd[0].looks[0].z_bound == math.inf
+    assert '"Infinity"' in round_trip("GroupSequentialTrajectory", late_gsd)
+    one = GSDEngine().process_test_trajectory(
+        trajectory_frame(), TestType.ONE_SAMPLE, alpha=0.05, max_visitors=100_000,
+        baseline_cr=0.1)
+    assert one[0].looks[0].control_visitors is None
+    text = round_trip("GroupSequentialTrajectory", gsd + one)
+    again = schemas.from_json("GroupSequentialTrajectory", text)
+    assert again == gsd + one
 
 
 def test_to_json_converts_numpy_values():

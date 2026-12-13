@@ -1,9 +1,15 @@
+import datetime
 import string
 import numpy as np
 import pandas as pd
 from foe.stats.distributions import norm, beta
 from typing import List, Dict, Tuple, Any, Optional
-from foe.core.models import AlternativeHypothesis, SingleTargetForecast
+from foe.core.models import (
+    AlternativeHypothesis,
+    InteractionTerm,
+    SequentialTrajectory,
+    SingleTargetForecast,
+)
 
 
 class VizEngine:
@@ -202,12 +208,15 @@ class VizEngine:
     # --- Sequential ---
 
     @staticmethod
-    def get_sequential_chart_data(trajectory_df: pd.DataFrame) -> Dict[str, Any]:
+    def get_sequential_chart_data(
+        trajectories: List[SequentialTrajectory],
+    ) -> Dict[str, Any]:
         """
-        Takes the output from SequentialEngine.process_test_trajectory
-        and maps it to UI coordinates.
+        Maps the trajectories of SequentialEngine.process_test_trajectory to
+        UI coordinates: per challenger, date (dates as YYYY-MM-DD), llr,
+        status and visitors of each look.
         """
-        if trajectory_df.empty:
+        if not trajectories:
             return {
                 "trajectories": [],
                 "upper_bound": 0.0,
@@ -215,43 +224,37 @@ class VizEngine:
                 "chart_caption": "No sequential data available."
             }
 
-        # The boundaries and max_visitors are constant per test, so grab them from the first row
-        upper = float(trajectory_df['upper_bound'].iloc[0])
-        lower = float(trajectory_df['lower_bound'].iloc[0])
-        # One-sample trajectories have no visitor cap, so no max_visitors column.
-        max_visitors_out = None
-        if 'max_visitors' in trajectory_df.columns:
-            max_vis_val = trajectory_df['max_visitors'].iloc[0]
-            if not pd.isna(max_vis_val):
-                max_visitors_out = int(max_vis_val)
+        # The boundaries and max_visitors are constant per call.
+        first = trajectories[0]
+        upper = float(first.looks[0].upper_bound)
+        lower = float(first.looks[0].lower_bound)
+        max_visitors_out = first.analysis_settings.max_visitors
 
-        # Ensure dates are JSON serializable
-        df_safe = trajectory_df.copy()
-        if pd.api.types.is_datetime64_any_dtype(df_safe["measurement_date"]):
-            df_safe["measurement_date"] = df_safe["measurement_date"].dt.strftime(
-                "%Y-%m-%d"
-            )
+        def _date(value: Any) -> Any:
+            if isinstance(value, (datetime.date, datetime.datetime)):
+                return value.strftime("%Y-%m-%d")
+            return value
 
-        trajectories = []
-        for variant in df_safe['variant_name'].unique():
-            v_df = df_safe[df_safe['variant_name'] == variant]
-            # Multi-sample rows count the variant's visitors in visitors_var.
-            visitors_col = 'visitors_var' if 'visitors_var' in v_df.columns else 'visitors'
-            cols = ['measurement_date', 'llr', 'status']
-            if visitors_col in v_df.columns:
-                cols.append(visitors_col)
-            trajectories.append({
-                "variant": variant,
-                "data": v_df[cols].rename(
-                    columns={'measurement_date': 'date', visitors_col: 'visitors'}
-                ).to_dict(orient='records')
+        out = []
+        for trajectory in trajectories:
+            out.append({
+                "variant": trajectory.variant_name,
+                "data": [
+                    {
+                        "date": _date(look.measurement_date),
+                        "llr": look.llr,
+                        "status": look.status.value,
+                        "visitors": look.visitors,
+                    }
+                    for look in trajectory.looks
+                ],
             })
 
         return {
             "max_visitors": max_visitors_out,
             "upper_bound": upper,
             "lower_bound": lower,
-            "trajectories": trajectories,
+            "trajectories": out,
             "chart_caption": "Sequential Log-Likelihood Ratio (LLR) trajectory over time. Test stops when a trajectory crosses the upper or lower boundary."
         }
 
@@ -259,7 +262,7 @@ class VizEngine:
 
     @staticmethod
     def get_interaction_forest_plot(
-        results: List[Dict[str, Any]], alpha: float = 0.05
+        results: List[InteractionTerm], alpha: float = 0.05
     ) -> Dict[str, Any]:
         """
         Formats InteractionEngine.run_interaction_analysis results for a
@@ -279,20 +282,20 @@ class VizEngine:
         interaction_count = 0
 
         for row in results:
-            coef, se = row["coefficient"], row["std_err"]
-            if row["raw_term"] == "Intercept" or not (
+            coef, se = row.coefficient, row.std_err
+            if row.raw_term == "Intercept" or not (
                 np.isfinite(coef) and np.isfinite(se)
             ):
                 continue
             low, high = coef - z * se, coef + z * se
             is_significant = not (low <= 0 <= high)
-            if is_significant and row["is_interaction"]:
+            if is_significant and row.is_interaction:
                 interaction_count += 1
 
             forest_data.append(
                 {
-                    "label": row["term"],
-                    "raw_label": row["raw_term"],
+                    "label": row.term,
+                    "raw_label": row.raw_term,
                     "mean_effect": float(coef),
                     "error_minus": float(coef - low),
                     "error_plus": float(high - coef),

@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "GroupSequentialStatus": {
+      "description": "Decision of the group-sequential test at one look.",
+      "enum": [
+        "significant",
+        "continue",
+        "cap_reached"
+      ],
+      "title": "GroupSequentialStatus",
+      "type": "string"
+    }
+  },
+  "description": "One look (date) of a group-sequential test.",
+  "properties": {
+    "alpha_spent": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Cumulative alpha spent by the last look.",
+      "title": "Alpha Spent"
+    },
+    "control_conversions": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None in a one-sample test.",
+      "title": "Control Conversions"
+    },
+    "control_visitors": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None in a one-sample test.",
+      "title": "Control Visitors"
+    },
+    "conversions": {
+      "description": "Cumulative conversions of the challenger.",
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "information_fraction": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Spending time t = min(visitors / max_visitors, 1).",
+      "title": "Information Fraction"
+    },
+    "measurement_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The caller's measurement_date, as given. An ISO date string reads back from JSON as a date, and an ISO timestamp as a datetime.",
+      "title": "Measurement Date"
+    },
+    "status": {
+      "$ref": "#/$defs/GroupSequentialStatus"
+    },
+    "visitors": {
+      "description": "Cumulative visitors of the challenger.",
+      "title": "Visitors",
+      "type": "integer"
+    },
+    "z_bound": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Boundary c: reject when |z| >= c (two-sided), z >= c (greater) or z <= -c (less). Infinity before the first alpha is spent.",
+      "title": "Z Bound"
+    },
+    "z_score": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Pooled two-proportion z (or one-sample z).",
+      "title": "Z Score"
+    }
+  },
+  "required": [
+    "measurement_date",
+    "visitors",
+    "conversions",
+    "information_fraction",
+    "z_score",
+    "alpha_spent",
+    "z_bound",
+    "status"
+  ],
+  "title": "GroupSequentialLook",
+  "type": "object"
+}

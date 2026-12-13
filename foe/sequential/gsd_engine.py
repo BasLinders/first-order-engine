@@ -5,14 +5,21 @@ docs/dev/derivations/group-sequential-boundaries.md.
 """
 
 import math
-from enum import Enum
 from typing import List, Optional
 
 import numpy as np
 import pandas as pd
 
 from foe.core.models import AlternativeHypothesis
-from foe.sequential.engine import TestType
+from foe.core.models.sequential_options import GSDSpendingMethod
+from foe.core.models.settings import Correction, echo
+from foe.core.models.trajectory import GroupSequentialLook, GroupSequentialTrajectory
+from foe.sequential.engine import (
+    TestType,
+    challenger_frames,
+    look_counts,
+    trajectory_hash,
+)
 from foe.stats.group_sequential import (
     ErrorSpendingBoundary,
     obrien_fleming_spent,
@@ -23,11 +30,6 @@ from foe.stats.group_sequential import (
 # last look (or when it is the final look). Smaller steps add almost no information and would
 # need a very fine integration grid; such a row keeps the last look's boundary and status.
 MIN_INFORMATION_GROWTH = 1e-3
-
-
-class GSDSpendingMethod(str, Enum):
-    POCOCK = "pocock"
-    OBRIEN_FLEMING = "obrien_fleming"
 
 
 class GSDEngine:
@@ -155,9 +157,9 @@ class GSDEngine:
             bound_col.append(bound)
             status_col.append(status)
         return {
-            "info_fraction_t": t,
+            "information_fraction": t,
             "alpha_spent": spent_col,
-            "marginal_z_bound": bound_col,
+            "z_bound": bound_col,
             "status": status_col,
         }
 
@@ -171,14 +173,15 @@ class GSDEngine:
         baseline_cr: Optional[float] = None,
         control_group_name: str = "Control",
         alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
-    ) -> pd.DataFrame:
+        look_id: Optional[str] = None,
+    ) -> List[GroupSequentialTrajectory]:
         """
-        Group-sequential evaluation of cumulative counts, one row per variant and date.
+        Group-sequential evaluation of cumulative counts, one trajectory per challenger.
 
         Expects columns ['measurement_date', 'variant_name', 'visitors', 'conversions'], with
         cumulative counts. Each challenger is compared with the control (or with
         ``baseline_cr`` in a one-sample test) at the Sidak level 1 - (1 - alpha)^(1/m) for m
-        challengers.
+        challengers. ``look_id`` is echoed in analysis_settings.
 
         Looks and information. Every date is a look once its information has grown by at
         least 0.1% since the previous look: n_var * n_ctrl / (n_var + n_ctrl) for two samples,
@@ -187,76 +190,89 @@ class GSDEngine:
         and spends what is left. A row that is not a new look, and every row after the test has
         stopped, repeats the last look's boundary, alpha spent and status.
 
-        Output columns added per row:
-            info_fraction_t  -- spending time t
-            z_score          -- pooled two-proportion z (variant minus control or baseline)
-            alpha_spent      -- cumulative alpha spent by the last look (both sides together
-                                for a two-sided test)
-            marginal_z_bound -- the look's boundary c on the z scale: reject when |z| >= c
-                                (two-sided), z >= c ("greater") or z <= -c ("less"); inf
-                                before the first alpha is spent
-            status           -- 'significant' (final once reached), 'cap_reached' (the
-                                final look did not cross) or 'continue'
+        Returns:
+            trajectories (list[GroupSequentialTrajectory]): One per challenger, in order
+                of first appearance, with one look per date (date order). Each look has
+                the cumulative counts (control_* None in a one-sample test) and:
 
-        An empty frame, max_visitors <= 0, or a two-sample frame without the control returns
-        an empty DataFrame. Cumulative counts that decrease raise ValueError.
+                - information_fraction: spending time t.
+                - z_score: pooled two-proportion z (challenger minus control or baseline).
+                - alpha_spent: cumulative alpha spent by the last look (both sides together for
+                  a two-sided test).
+                - z_bound: the look's boundary c on the z scale: reject when |z| >= c
+                  (two-sided), z >= c ("greater") or z <= -c ("less"); inf before the first
+                  alpha is spent.
+                - status: significant (final once reached), cap_reached (the final look did not
+                  cross) or continue.
+
+                analysis_settings: alpha, alpha_per_comparison (Sidak level), correction,
+                alternative, max_visitors, spending_function, baseline_rate and input_hash
+                (challenger and look index with the cumulative counts, in date order). The same
+                on every trajectory.
+
+        Raises:
+            ValueError: If max_visitors <= 0, df is empty or has no challenger, a two-sample
+                df has no control rows, a one-sample test has no baseline_cr, or cumulative
+                counts decrease.
         """
-        if df.empty or max_visitors <= 0:
-            return pd.DataFrame()
+        if max_visitors <= 0:
+            raise ValueError("max_visitors must be positive.")
         alternative = AlternativeHypothesis(alternative)
-
-        df = df.groupby(["variant_name", "measurement_date"]).last().reset_index()
-        df = df.sort_values("measurement_date")
-        variants_to_test = [
-            v for v in df["variant_name"].unique() if v != control_group_name
-        ]
-        m = len(variants_to_test)
+        spending_method = GSDSpendingMethod(spending_method)
+        frames = challenger_frames(df, test_type, control_group_name, baseline_cr)
+        two_sample = TestType(test_type) == TestType.MULTI_SAMPLE
+        m = len(frames)
         level = 1.0 - (1.0 - alpha) ** (1.0 / m) if m > 1 else alpha
+        settings = echo(
+            trajectory_hash(frames),
+            look_id=look_id,
+            alpha=float(alpha),
+            alpha_per_comparison=float(level),
+            correction=Correction.SIDAK if m > 1 else Correction.NONE,
+            alternative=alternative,
+            max_visitors=int(max_visitors),
+            spending_function=spending_method,
+            baseline_rate=None if two_sample else float(baseline_cr),
+        )
 
         results = []
-        if test_type == TestType.MULTI_SAMPLE:
-            if control_group_name not in df["variant_name"].values:
-                return pd.DataFrame()
-            ctrl_df = df[df["variant_name"] == control_group_name].set_index("measurement_date")
-
-            for variant in variants_to_test:
-                var_df = df[df["variant_name"] == variant].set_index("measurement_date")
-                merged = var_df.join(ctrl_df, how="outer", lsuffix="_var", rsuffix="_ctrl")
-                merged = merged.sort_index().ffill().fillna(0).reset_index()
-                merged["variant_name"] = variant
-
-                merged["z_score"] = self.calculate_gsd_z_score_vectorized(
-                    n_var=merged["visitors_var"].values,
-                    x_var=merged["conversions_var"].values,
-                    n_ctrl=merged["visitors_ctrl"].values,
-                    x_ctrl=merged["conversions_ctrl"].values,
+        for variant, frame in frames:
+            n_var = frame["visitors"].to_numpy(dtype=float)
+            if two_sample:
+                n_ctrl = frame["control_visitors"].to_numpy(dtype=float)
+                z_score = self.calculate_gsd_z_score_vectorized(
+                    n_var=n_var,
+                    x_var=frame["conversions"].to_numpy(dtype=float),
+                    n_ctrl=n_ctrl,
+                    x_ctrl=frame["control_conversions"].to_numpy(dtype=float),
                 )
-                cols = self._evaluate(
-                    merged["visitors_var"].values, merged["visitors_ctrl"].values,
-                    merged["z_score"].values, level, max_visitors, spending_method,
-                    alternative,
-                )
-                for name, values in cols.items():
-                    merged[name] = values
-                results.append(merged)
-
-        elif test_type == TestType.ONE_SAMPLE:
-            if baseline_cr is None:
-                raise ValueError("baseline_cr must be provided for One-Sample tests.")
-
-            for variant in variants_to_test:
-                merged = df[df["variant_name"] == variant].copy().reset_index(drop=True)
-                merged["z_score"] = self.calculate_gsd_z_score_vectorized(
-                    n_var=merged["visitors"].values,
-                    x_var=merged["conversions"].values,
+            else:
+                n_ctrl = None
+                z_score = self.calculate_gsd_z_score_vectorized(
+                    n_var=n_var,
+                    x_var=frame["conversions"].to_numpy(dtype=float),
                     fixed_baseline_cr=baseline_cr,
                 )
-                cols = self._evaluate(
-                    merged["visitors"].values, None, merged["z_score"].values, level,
-                    max_visitors, spending_method, alternative,
+            cols = self._evaluate(
+                n_var, n_ctrl, z_score, level, max_visitors, spending_method, alternative
+            )
+            looks = [
+                GroupSequentialLook(
+                    **counts,
+                    information_fraction=float(cols["information_fraction"][i]),
+                    z_score=float(z_score[i]),
+                    alpha_spent=float(cols["alpha_spent"][i]),
+                    z_bound=float(cols["z_bound"][i]),
+                    status=cols["status"][i],
                 )
-                for name, values in cols.items():
-                    merged[name] = values
-                results.append(merged)
-
-        return pd.concat(results, ignore_index=True) if results else pd.DataFrame()
+                for i, counts in enumerate(look_counts(frame))
+            ]
+            results.append(GroupSequentialTrajectory(
+                variant_name=variant,
+                control_name=control_group_name if two_sample else None,
+                baseline_cr=None if two_sample else float(baseline_cr),
+                looks=looks,
+                risk_flags=[],
+                analysis_settings=settings,
+            ))
+        return results

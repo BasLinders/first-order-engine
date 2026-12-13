@@ -1,0 +1,194 @@
+{
+  "$defs": {
+    "SequentialStatus": {
+      "description": "Decision of the mixture sequential test (mSPRT) at one look.",
+      "enum": [
+        "winner",
+        "significant_loss",
+        "loser",
+        "continue",
+        "cap_reached"
+      ],
+      "title": "SequentialStatus",
+      "type": "string"
+    }
+  },
+  "description": "One look (date) of a mixture sequential test (mSPRT).",
+  "properties": {
+    "control_conversions": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None in a one-sample test.",
+      "title": "Control Conversions"
+    },
+    "control_visitors": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None in a one-sample test.",
+      "title": "Control Visitors"
+    },
+    "conversions": {
+      "description": "Cumulative conversions of the challenger.",
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "est_beta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "1 - power.",
+      "title": "Est Beta"
+    },
+    "llr": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Log of the mixture likelihood ratio.",
+      "title": "Llr"
+    },
+    "lower_bound": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Futility boundary on the LLR.",
+      "title": "Lower Bound"
+    },
+    "measurement_date": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "The caller's measurement_date, as given. An ISO date string reads back from JSON as a date, and an ISO timestamp as a datetime.",
+      "title": "Measurement Date"
+    },
+    "observed_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Challenger rate minus control rate (or minus baseline_cr).",
+      "title": "Observed Diff"
+    },
+    "power": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Approximate power at this look (optimistic).",
+      "title": "Power"
+    },
+    "status": {
+      "$ref": "#/$defs/SequentialStatus"
+    },
+    "upper_bound": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Success boundary on the LLR (Bonferroni).",
+      "title": "Upper Bound"
+    },
+    "visitors": {
+      "description": "Cumulative visitors of the challenger.",
+      "title": "Visitors",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "measurement_date",
+    "visitors",
+    "conversions",
+    "llr",
+    "upper_bound",
+    "lower_bound",
+    "observed_diff",
+    "power",
+    "est_beta",
+    "status"
+  ],
+  "title": "SequentialLook",
+  "type": "object"
+}

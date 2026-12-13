@@ -52,13 +52,13 @@ def test_lin_adjustment_matches_r(case):
     kwargs, ref, intercept = R_REF[case]
     df = lin_frame(**kwargs["lin_frame"])
     res = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")
-    assert [r["variant"] for r in res] == ["B", "C"]
+    assert [r.variant for r in res] == ["B", "C"]
     for r in res:
-        ate, se, p = ref[r["variant"]]
-        assert r["absolute_lift"] == pytest.approx(ate, rel=1e-10)
-        assert r["std_err"] == pytest.approx(se, rel=1e-10)
-        assert r["p_value"] == pytest.approx(p, rel=1e-9)
-        assert r["relative_lift"] == pytest.approx(ate / intercept, rel=1e-10)
+        ate, se, p = ref[r.variant]
+        assert r.absolute_lift == pytest.approx(ate, rel=1e-10)
+        assert r.std_err == pytest.approx(se, rel=1e-10)
+        assert r.p_value == pytest.approx(p, rel=1e-9)
+        assert r.relative_lift == pytest.approx(ate / intercept, rel=1e-10)
 
 
 # --- engine fixes (points of interest in run_lin_adjustment's docstring) -----
@@ -69,10 +69,10 @@ def test_lin_accepts_awkward_column_names_and_labels():
     res = FrequentistEngine.run_lin_adjustment(
         df, "order value", "pre value", variant_col="test variant", control_label="control"
     )
-    by_label = {r["variant"]: r for r in res}
+    by_label = {r.variant: r for r in res}
     ate, se, _ = R_REF["heteroskedastic"][1]["B"]
-    assert by_label["B's arm"]["absolute_lift"] == pytest.approx(ate, rel=1e-10)
-    assert by_label["B's arm"]["std_err"] == pytest.approx(se, rel=1e-10)
+    assert by_label["B's arm"].absolute_lift == pytest.approx(ate, rel=1e-10)
+    assert by_label["B's arm"].std_err == pytest.approx(se, rel=1e-10)
 
 
 def test_lin_ignores_missing_variant_labels():
@@ -80,8 +80,8 @@ def test_lin_ignores_missing_variant_labels():
     df["variant"] = df["variant"].astype(object)
     df.loc[[2, 5], "variant"] = None
     res = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")
-    assert [r["variant"] for r in res] == ["B", "C"]
-    assert all(math.isfinite(r["std_err"]) for r in res)
+    assert [r.variant for r in res] == ["B", "C"]
+    assert all(math.isfinite(r.std_err) for r in res)
 
 
 def test_lin_exactly_fit_variant_is_undefined_and_isolated():
@@ -91,15 +91,15 @@ def test_lin_exactly_fit_variant_is_undefined_and_isolated():
     m = lin_frame()["pre"].mean()
     stray = pd.DataFrame({"variant": ["Z", "Z"], "pre": [m - 1.5, m + 1.5], "y": [3.0, 9.0]})
     df = pd.concat([lin_frame(), stray], ignore_index=True)
-    res = {r["variant"]: r for r in FrequentistEngine.run_lin_adjustment(
+    res = {r.variant: r for r in FrequentistEngine.run_lin_adjustment(
         df, "y", "pre", control_label="control")}
     z = res["Z"]
-    assert math.isnan(z["std_err"]) and math.isnan(z["p_value"])
-    assert all(math.isnan(b) for b in z["ci"])
-    assert z["is_significant"] is False
+    assert math.isnan(z.std_err) and math.isnan(z.p_value)
+    assert all(math.isnan(b) for b in z.ci)
+    assert z.is_significant is False
     for r in base:
-        assert math.isfinite(res[r["variant"]]["std_err"])
-        assert res[r["variant"]]["std_err"] == pytest.approx(r["std_err"], rel=1e-9)
+        assert math.isfinite(res[r.variant].std_err)
+        assert res[r.variant].std_err == pytest.approx(r.std_err, rel=1e-9)
 
 
 # --- ols_hc3 ------------------------------------------------------------------

@@ -29,6 +29,8 @@ from foe.core.version import __version__
 from foe.frequentist import BoschlooEngine, FrequentistEngine
 from foe.frequentist.risk import assess_risk
 from foe.interaction import InteractionEngine
+from foe.sequential import GSDEngine, SequentialEngine
+from foe.sequential import TestType as TrajectoryType
 from foe.srm import SRMEngine
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +57,19 @@ def continuous_frame(seed=0):
         "g": np.repeat(["A", "B"], 60),
         "rev": np.r_[rng.gamma(2, 10, 60), rng.gamma(2, 11, 60)],
     })
+
+
+def trajectory_frame():
+    rows = []
+    for d in range(3):
+        date = pd.Timestamp("2026-01-01") + pd.Timedelta(days=d)
+        rows += [
+            {"measurement_date": date, "variant_name": "Control",
+             "visitors": 1000 * (d + 1), "conversions": 100 * (d + 1)},
+            {"measurement_date": date, "variant_name": "B",
+             "visitors": 1000 * (d + 1), "conversions": 105 * (d + 1)},
+        ]
+    return pd.DataFrame(rows)
 
 
 def interaction_frame():
@@ -92,13 +107,20 @@ def all_results():
     )[0]
     yield "interaction", InteractionEngine().run_interaction_analysis(interaction_frame(), ["t1", "t2"])[0][0]
     yield "screen", InteractionEngine().screen_pairwise_interactions(interaction_frame(), ["t1", "t2"])[0][0]
+    yield "sequential", SequentialEngine().process_test_trajectory(
+        trajectory_frame(), TrajectoryType.MULTI_SAMPLE, tau=0.0004, alpha=0.05, beta=0.2, num_variants=2
+    )[0]
+    yield "sequential_one_sample", SequentialEngine().process_test_trajectory(
+        trajectory_frame(), TrajectoryType.ONE_SAMPLE, tau=0.0004, alpha=0.05, beta=0.2,
+        baseline_cr=0.1, max_visitors=10_000,
+    )[0]
+    yield "gsd", GSDEngine().process_test_trajectory(
+        trajectory_frame(), TrajectoryType.MULTI_SAMPLE, alpha=0.05, max_visitors=10_000
+    )[0]
 
 
 def settings_of(result) -> AnalysisSettings:
-    if isinstance(result, dict):
-        assert isinstance(result["analysis_settings"], dict)
-        json.dumps(result["analysis_settings"])  # plain, JSON-ready
-        return AnalysisSettings.model_validate(result["analysis_settings"])
+    assert isinstance(result.analysis_settings, AnalysisSettings)
     return result.analysis_settings
 
 
@@ -115,6 +137,12 @@ EXPECTED_FIELDS = {
     "segments": {"alpha", "alpha_per_comparison", "correction", "expected_ratio"},
     "interaction": {"alpha", "alpha_per_comparison", "correction"},
     "screen": {"alpha", "alpha_per_comparison", "correction"},
+    "sequential": {"alpha", "alpha_per_comparison", "correction", "alternative", "tau",
+                   "type_ii_error"},
+    "sequential_one_sample": {"alpha", "alpha_per_comparison", "correction", "alternative",
+                              "tau", "type_ii_error", "max_visitors", "baseline_rate"},
+    "gsd": {"alpha", "alpha_per_comparison", "correction", "alternative", "max_visitors",
+            "spending_function"},
 }
 ALWAYS = {"input_hash", "foe_version", "look_id"}
 
@@ -186,10 +214,23 @@ def test_continuous_echo_matches_the_config():
 
 def test_lin_and_screen_corrections():
     rows = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")
-    s = rows[0]["analysis_settings"]
-    assert s["correction"] == "sidak" and s["alpha_per_comparison"] == rows[0]["alpha"]
+    s = rows[0].analysis_settings
+    assert s.correction == "sidak" and s.alpha_per_comparison == rows[0].alpha
     screen, _ = InteractionEngine().screen_pairwise_interactions(interaction_frame(), ["t1", "t2"])
-    assert screen[0]["analysis_settings"]["correction"] == "benjamini_hochberg"
+    assert screen[0].analysis_settings.correction == "benjamini_hochberg"
+
+
+def test_sequential_corrections():
+    seq = SequentialEngine().process_test_trajectory(
+        trajectory_frame(), TrajectoryType.MULTI_SAMPLE, tau=0.0004, alpha=0.05, beta=0.2, num_variants=2
+    )[0].analysis_settings
+    assert seq.correction == "bonferroni" and seq.alpha_per_comparison == 0.025
+    two = pd.concat([trajectory_frame(), trajectory_frame().query("variant_name == 'B'")
+                     .assign(variant_name="C")])
+    gsd = GSDEngine().process_test_trajectory(two, TrajectoryType.MULTI_SAMPLE, alpha=0.05, max_visitors=10_000)
+    s = gsd[0].analysis_settings
+    assert s.correction == "sidak" and s.alpha_per_comparison == pytest.approx(1 - 0.95 ** 0.5)
+    assert gsd[1].analysis_settings == s
 
 
 # --- input_hash --------------------------------------------------------------
@@ -262,8 +303,8 @@ def test_values_and_control_change_the_hash():
 
 def lin_hash(df, **kw):
     kw.setdefault("control_label", "ctrl")
-    return FrequentistEngine.run_lin_adjustment(df, kw.pop("y", "y"), kw.pop("pre", "pre"), **kw)[0][
-        "analysis_settings"]["input_hash"]
+    rows = FrequentistEngine.run_lin_adjustment(df, kw.pop("y", "y"), kw.pop("pre", "pre"), **kw)
+    return rows[0].analysis_settings.input_hash
 
 
 def test_lin_hash_ignores_row_order_and_names():
@@ -293,7 +334,26 @@ def test_interaction_hash_ignores_labels():
     renamed = df.replace({"t1": {"A": "off", "B": "on"}}).rename(columns={"t2": "other"})
     a, _ = InteractionEngine().run_interaction_analysis(df, ["t1", "t2"])
     b, _ = InteractionEngine().run_interaction_analysis(renamed, ["t1", "other"])
-    assert a[0]["analysis_settings"]["input_hash"] == b[0]["analysis_settings"]["input_hash"]
+    assert a[0].analysis_settings.input_hash == b[0].analysis_settings.input_hash
+
+
+def test_trajectory_hash_ignores_labels_and_dates_but_not_counts():
+    def h(df, **kw):
+        return GSDEngine().process_test_trajectory(
+            df, TrajectoryType.MULTI_SAMPLE, alpha=0.05, max_visitors=10_000, **kw
+        )[0].analysis_settings.input_hash
+
+    df = trajectory_frame()
+    base = h(df)
+    assert h(df.sample(frac=1.0, random_state=3)) == base
+    relabelled = df.assign(
+        variant_name=df["variant_name"].map({"Control": "ctrl", "B": "new"}),
+        measurement_date=df["measurement_date"].dt.strftime("%d/%m"),
+    )
+    assert h(relabelled, control_group_name="ctrl") == base
+    bumped = df.copy()
+    bumped.loc[bumped.index[-1], "conversions"] += 1
+    assert h(bumped) != base
 
 
 # --- Seed --------------------------------------------------------------------
@@ -326,7 +386,7 @@ def test_look_id_flags_fixed_horizon_results_only():
     assert PEEK in FrequentistEngine.run_synthesis(data)[0].risk_flags
     assert PEEK in BoschlooEngine().run(data)[0].risk_flags
     lin = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl", look_id="l")
-    assert PEEK.value in lin[0]["risk_flags"] and lin[0]["analysis_settings"]["look_id"] == "l"
+    assert PEEK in lin[0].risk_flags and lin[0].analysis_settings.look_id == "l"
     cont = ContinuousMetricEngine.run_comparison_suite(
         continuous_frame(), ContinuousMetricConfig(kpi="rev", group_col="g"), look_id="l"
     )
@@ -338,19 +398,18 @@ def test_look_id_flags_fixed_horizon_results_only():
 
 @pytest.mark.parametrize("name,result", list(all_results()), ids=lambda x: x if isinstance(x, str) else "")
 def test_no_look_id_no_peeking_flag(name, result):
-    flags = result["risk_flags"] if isinstance(result, dict) else result.risk_flags
-    assert PEEK not in flags and PEEK.value not in flags
+    assert PEEK not in result.risk_flags
     assert settings_of(result).look_id is None
 
 
 # --- JSON ----------------------------------------------------------------------
 
 
-def test_dict_results_round_trip_with_plain_settings():
+def test_row_results_round_trip_with_settings():
     rows = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")
     again = schemas.from_json("LinAdjustmentRow", schemas.to_json(rows))
     assert again == rows
-    assert isinstance(again[0]["analysis_settings"], dict)
+    assert isinstance(again[0].analysis_settings, AnalysisSettings)
 
 
 def test_model_results_round_trip_with_settings():
