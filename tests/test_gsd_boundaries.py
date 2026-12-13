@@ -83,11 +83,12 @@ def _cov(info):
 def _continue_prob(info, c, sides):
     """P(no crossing at any look) by direct multivariate-normal integration."""
     k = len(info)
-    mvn = multivariate_normal(mean=np.zeros(k), cov=_cov(info), abseps=1e-8, releps=1e-8,
-                              maxpts=2_000_000)
     upper = np.array(c, float)
     lower = -upper if sides == 2 else np.full(k, -np.inf)
-    return mvn.cdf(upper, lower_limit=lower)
+    # Accuracy arguments on cdf(), not on the frozen distribution: scipy < 1.16 rejects them
+    # there (the Python 3.10 CI job runs scipy 1.15).
+    return multivariate_normal.cdf(upper, mean=np.zeros(k), cov=_cov(info), maxpts=2_000_000,
+                                   abseps=1e-8, releps=1e-8, lower_limit=lower)
 
 
 @pytest.mark.parametrize("info, spend, sides", [
