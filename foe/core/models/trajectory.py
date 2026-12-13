@@ -64,7 +64,13 @@ class GroupSequentialLook(FoeModel):
     information_fraction: float = Field(
         ..., description="Spending time t = min(visitors / max_visitors, 1)."
     )
-    z_score: float = Field(..., description="Pooled two-proportion z (or one-sample z).")
+    z_score: float = Field(
+        ...,
+        description=(
+            "Skewness-corrected score Z (challenger minus control, or minus baseline_cr), "
+            "the statistic compared with z_bound."
+        ),
+    )
     alpha_spent: float = Field(..., description="Cumulative alpha spent by the last look.")
     z_bound: float = Field(
         ...,

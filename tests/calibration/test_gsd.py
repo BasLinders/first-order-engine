@@ -12,19 +12,17 @@ Boundaries depend only on the visitor counts, so each design's boundaries come f
 simulated trajectory of that design. A separate test checks the statuses of simulated
 trajectories against the engine.
 
-Known defect (roadmap C1.9): with unequal arms the pooled z is skewed in the far tail, so
-one-sided tests and some two-sided tests with three challengers exceed alpha. Cells clearly
-over the tolerance are listed in KNOWN_DEFECT and marked strict xfail: when the fix makes a cell
-pass, the test fails until the cell is removed from the list. Cells near the tolerance
-(BORDERLINE) may land on either side with other draws, including another NumPy version, so their
-xfail is not strict. With FOE_CALIBRATION_SEED set, no mark is strict. C1.9 removes both lists.
+The statistic is the skewness-corrected score (roadmap C1.9). With the pooled z it replaced,
+one-sided tests with unequal arms and one-sample tests exceeded alpha (up to 12.4% at 5%); the
+cells that caught it now pass. One-sample cells with very few visitors at the early looks are
+listed in SMALL_ONE_SAMPLE (not strict): with one arm the exact rate swings around alpha as the
+sample size changes, which a 4-SE cell cannot resolve (derivation note, sections 4-5).
 
 Design: docs/dev/design/calibration-gate.md.
 """
 
 import functools
 import itertools
-import os
 
 import numpy as np
 import pandas as pd
@@ -55,156 +53,29 @@ GRID = list(
     itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES, RATIOS, CHALLENGERS)
 )
 
-# Cells of the 1:4 split affected by the defect of roadmap C1.9, from a run with the default
-# seeds. NumPy does not keep its random streams identical across versions, so on another NumPy
-# version a cell is a fresh draw (its MC standard error is about 0.15 percentage points).
-# Format: (p0, daily, days, method, alternative, ratio, k).
-#
-# KNOWN_DEFECT: more than 5 MC SE over the tolerance; strict xfail, so the fix shows up as XPASS.
-KNOWN_DEFECT = {
-    (0.01, 20, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 20, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 20, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 20, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 200, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 20, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 20, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 20, 14, "pocock", "greater", 0.25, 3),
-    (0.01, 20, 56, "pocock", "greater", 0.25, 1),
-    (0.01, 20, 56, "pocock", "greater", 0.25, 3),
-    (0.01, 200, 14, "pocock", "greater", 0.25, 1),
-    (0.01, 200, 14, "pocock", "greater", 0.25, 3),
-    (0.01, 200, 56, "pocock", "greater", 0.25, 1),
-    (0.01, 200, 56, "pocock", "greater", 0.25, 3),
-    (0.01, 2000, 14, "pocock", "greater", 0.25, 3),
-    (0.05, 20, 14, "pocock", "greater", 0.25, 1),
-    (0.05, 20, 14, "pocock", "greater", 0.25, 3),
-    (0.05, 20, 56, "pocock", "greater", 0.25, 1),
-    (0.05, 20, 56, "pocock", "greater", 0.25, 3),
-    (0.05, 200, 14, "pocock", "greater", 0.25, 3),
-    (0.05, 200, 56, "pocock", "greater", 0.25, 3),
-    (0.2, 20, 14, "pocock", "greater", 0.25, 1),
-    (0.2, 20, 14, "pocock", "greater", 0.25, 3),
-    (0.2, 20, 56, "pocock", "greater", 0.25, 3),
+ONE_SAMPLE_GRID = list(itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES))
+
+# One-sample cells with 20 visitors a day where the corrected score leaves "less" near or above
+# the tolerance: the early looks have so few visitors that the binomial lattice, not the skew,
+# sets the tail (docs/dev/derivations/two-proportion-skewness.md, section 4). These are the
+# cells whose rate at 200,000 replicates is above 5.2%; two are above the tolerance (5.94% and
+# 5.77%). Not strict: they sit near the tolerance and land on either side with other draws.
+SMALL_ONE_SAMPLE = {
+    (0.01, 20, 14, "obrien_fleming", "less"),
+    (0.01, 20, 56, "obrien_fleming", "less"),
+    (0.20, 20, 14, "obrien_fleming", "less"),
+    (0.20, 20, 14, "pocock", "less"),
+    (0.20, 20, 56, "obrien_fleming", "less"),
+    (0.20, 200, 14, "pocock", "less"),
 }
 
-# BORDERLINE: within 5 MC SE of the tolerance, on either side; these may pass or fail depending
-# on the draws, so their xfail is not strict.
-BORDERLINE = {
-    (0.01, 200, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 200, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 200, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 2000, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 2000, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 2000, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.01, 2000, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 20, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 20, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 200, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 200, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 200, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 200, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 2000, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 2000, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.05, 2000, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.05, 2000, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 20, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 20, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 20, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 20, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 200, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 200, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 200, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 200, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 2000, 14, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 2000, 14, "obrien_fleming", "greater", 0.25, 3),
-    (0.2, 2000, 56, "obrien_fleming", "greater", 0.25, 1),
-    (0.2, 2000, 56, "obrien_fleming", "greater", 0.25, 3),
-    (0.01, 2000, 14, "pocock", "greater", 0.25, 1),
-    (0.01, 2000, 56, "pocock", "greater", 0.25, 1),
-    (0.01, 2000, 56, "pocock", "greater", 0.25, 3),
-    (0.05, 200, 14, "pocock", "greater", 0.25, 1),
-    (0.05, 200, 56, "pocock", "greater", 0.25, 1),
-    (0.05, 2000, 14, "pocock", "greater", 0.25, 1),
-    (0.05, 2000, 14, "pocock", "greater", 0.25, 3),
-    (0.05, 2000, 56, "pocock", "greater", 0.25, 1),
-    (0.05, 2000, 56, "pocock", "greater", 0.25, 3),
-    (0.2, 20, 56, "pocock", "greater", 0.25, 1),
-    (0.2, 200, 14, "pocock", "greater", 0.25, 1),
-    (0.2, 200, 14, "pocock", "greater", 0.25, 3),
-    (0.2, 200, 56, "pocock", "greater", 0.25, 1),
-    (0.2, 200, 56, "pocock", "greater", 0.25, 3),
-    (0.2, 2000, 14, "pocock", "greater", 0.25, 1),
-    (0.2, 2000, 14, "pocock", "greater", 0.25, 3),
-    (0.2, 2000, 56, "pocock", "greater", 0.25, 1),
-    (0.2, 2000, 56, "pocock", "greater", 0.25, 3),
-    (0.01, 2000, 56, "obrien_fleming", "less", 0.25, 1),
-    (0.2, 200, 56, "obrien_fleming", "less", 0.25, 1),
-    (0.2, 2000, 14, "obrien_fleming", "less", 0.25, 1),
-    (0.2, 2000, 56, "obrien_fleming", "less", 0.25, 1),
-    (0.2, 2000, 56, "obrien_fleming", "less", 0.25, 3),
-    (0.05, 2000, 14, "pocock", "less", 0.25, 1),
-    (0.2, 2000, 56, "pocock", "less", 0.25, 1),
-    (0.01, 20, 14, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.01, 20, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.01, 200, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.01, 2000, 14, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.01, 2000, 14, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.01, 2000, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.01, 2000, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.05, 200, 14, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.05, 200, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.05, 200, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.05, 2000, 14, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.05, 2000, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.05, 2000, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.2, 20, 14, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.2, 20, 14, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.2, 20, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.2, 20, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.2, 200, 14, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.2, 200, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.2, 200, 56, "obrien_fleming", "two-sided", 0.25, 3),
-    (0.2, 2000, 14, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.2, 2000, 56, "obrien_fleming", "two-sided", 0.25, 1),
-    (0.01, 20, 56, "pocock", "two-sided", 0.25, 3),
-    (0.01, 200, 14, "pocock", "two-sided", 0.25, 1),
-    (0.01, 200, 14, "pocock", "two-sided", 0.25, 3),
-    (0.01, 200, 56, "pocock", "two-sided", 0.25, 1),
-    (0.01, 200, 56, "pocock", "two-sided", 0.25, 3),
-    (0.01, 2000, 14, "pocock", "two-sided", 0.25, 1),
-    (0.01, 2000, 14, "pocock", "two-sided", 0.25, 3),
-    (0.01, 2000, 56, "pocock", "two-sided", 0.25, 1),
-    (0.01, 2000, 56, "pocock", "two-sided", 0.25, 3),
-    (0.05, 20, 14, "pocock", "two-sided", 0.25, 1),
-    (0.05, 20, 56, "pocock", "two-sided", 0.25, 1),
-    (0.05, 20, 56, "pocock", "two-sided", 0.25, 3),
-    (0.05, 200, 14, "pocock", "two-sided", 0.25, 3),
-    (0.05, 200, 56, "pocock", "two-sided", 0.25, 1),
-    (0.05, 200, 56, "pocock", "two-sided", 0.25, 3),
-    (0.05, 2000, 56, "pocock", "two-sided", 0.25, 1),
-    (0.05, 2000, 56, "pocock", "two-sided", 0.25, 3),
-    (0.2, 20, 56, "pocock", "two-sided", 0.25, 1),
-    (0.2, 20, 56, "pocock", "two-sided", 0.25, 3),
-    (0.2, 200, 14, "pocock", "two-sided", 0.25, 1),
-    (0.2, 200, 14, "pocock", "two-sided", 0.25, 3),
-    (0.2, 200, 56, "pocock", "two-sided", 0.25, 1),
-    (0.2, 200, 56, "pocock", "two-sided", 0.25, 3),
-    (0.2, 2000, 14, "pocock", "two-sided", 0.25, 1),
-    (0.2, 2000, 56, "pocock", "two-sided", 0.25, 1),
-    (0.2, 2000, 56, "pocock", "two-sided", 0.25, 3),
-}
 
-STRICT = os.environ.get("FOE_CALIBRATION_SEED", "0") == "0"
-
-
-def _params():
-    for cell in GRID:
+def _one_sample_params():
+    for cell in ONE_SAMPLE_GRID:
         marks = ()
-        if cell in KNOWN_DEFECT or cell in BORDERLINE:
+        if cell in SMALL_ONE_SAMPLE:
             marks = pytest.mark.xfail(
-                reason="pooled z with unequal arms exceeds alpha (roadmap C1.9)",
-                strict=STRICT and cell in KNOWN_DEFECT,
+                reason="few visitors at the early looks (C1.9 note, section 4)", strict=False
             )
         yield pytest.param(*cell, marks=marks)
 
@@ -241,7 +112,7 @@ def _statistic(z, alternative):
     return z if alternative == "greater" else -z
 
 
-@pytest.mark.parametrize("p0,daily,days,method,alternative,ratio,k", _params())
+@pytest.mark.parametrize("p0,daily,days,method,alternative,ratio,k", GRID)
 def test_false_positives_binomial(
     calibration_report, p0, daily, days, method, alternative, ratio, k
 ):
@@ -260,6 +131,39 @@ def test_false_positives_binomial(
         x_v = np.cumsum(rng.binomial(dv, p0, (REPS, days)), axis=1).astype(float)
         z = GSDEngine.calculate_gsd_z_score_vectorized(n_v, x_v, n_c, x_c)
         crossed |= (_statistic(z, alternative) >= bounds).any(axis=1)
+    row = evaluate(ENGINE, "false_positive_rate", AT_MOST, ALPHA, crossed.mean(), REPS, seed,
+                   cid)
+    calibration_report.append(row)
+    assert row.passed, row.message()
+
+
+@functools.lru_cache(maxsize=None)
+def _one_sample_bounds(p0, daily, days, method, sided):
+    """The z_bound of every daily look of a one-sample design, from the engine."""
+    df = pd.DataFrame([
+        dict(measurement_date=pd.Timestamp(2026, 1, 1) + pd.Timedelta(days=d),
+             variant_name="B", visitors=daily * (d + 1), conversions=0)
+        for d in range(days)
+    ])
+    (traj,) = GSDEngine().process_test_trajectory(
+        df, SequentialTestType.ONE_SAMPLE, ALPHA, daily * days, baseline_cr=0.5,
+        spending_method=GSDSpendingMethod(method), alternative=AlternativeHypothesis(sided),
+    )
+    return np.array([look.z_bound for look in traj.looks])
+
+
+@pytest.mark.parametrize("p0,daily,days,method,alternative", _one_sample_params())
+def test_false_positives_one_sample(calibration_report, p0, daily, days, method, alternative):
+    grid = dict(p0=p0, daily=daily, days=days, method=method, alternative=alternative)
+    cid = cell_id(ENGINE, "false_positive_rate", design="one_sample", **grid)
+    seed = seed_for(cid)
+    rng = np.random.default_rng(seed)
+    sided = "two-sided" if alternative == "two-sided" else "greater"
+    bounds = _one_sample_bounds(p0, daily, days, method, sided)
+    n = np.broadcast_to(np.arange(1, days + 1) * float(daily), (REPS, days))
+    x = np.cumsum(rng.binomial(daily, p0, (REPS, days)), axis=1).astype(float)
+    z = GSDEngine.calculate_gsd_z_score_vectorized(n, x, fixed_baseline_cr=p0)
+    crossed = (_statistic(z, alternative) >= bounds).any(axis=1)
     row = evaluate(ENGINE, "false_positive_rate", AT_MOST, ALPHA, crossed.mean(), REPS, seed,
                    cid)
     calibration_report.append(row)

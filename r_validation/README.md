@@ -21,8 +21,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [07_interaction_glm](07_interaction_glm.ipynb) | `InteractionEngine.run_interaction_analysis` | interaction analysis | `glm(cbind(conv, visitors - conv) ~ t1 * t2, binomial)` | 93 |
 | [08_relative_lift_intervals](08_relative_lift_intervals.ipynb) | `run_synthesis` / `run_lin_adjustment` / `BoschlooEngine` → `ci_relative`, `compute_mover_relative_interval` | relative-lift intervals (new in C1.5) | base R only: Wald test of $p_1 - R p_0 = 0$ inverted with `uniroot` (Fieller); `lm` with HC3 from `hatvalues` plus the same inversion with the covariance term (Lin); Wilson limits from `prop.test(correct = FALSE)` combined on the log scale, and the worked example published with the method (MOVER) | 55 |
 | [09_group_sequential_boundaries](09_group_sequential_boundaries.ipynb) | `foe.stats.group_sequential.boundaries`, `GSDEngine.lan_demets_alpha_spent`, `process_test_trajectory` | group-sequential boundaries (fixed in C1.8) | base R only: each boundary solved with `uniroot` on the exit probability from nested adaptive quadrature (`integrate`) of the conditional normal densities; spending, Šidák level and information rebuilt from the counts; false-positive rate simulated with `rnorm` and `rbinom`; published tables (Reboussin et al. 1996) | 117 |
+| [10_score_statistic](10_score_statistic.ipynb) | `foe.stats.score` (`two_sample_score_z`, `one_sample_score_z`, `corrected_score`), the `GSDEngine` test statistic | group-sequential test statistic (fixed in C1.9) | base R only: eq. (3) of the skewness-corrected score solved directly with `uniroot`; the restricted estimate by `optimize` on the binomial likelihood; exact one-look false-positive rates by enumerating every outcome with `dbinom` and a Newton iteration for the statistic; four-look two-sample group-sequential rates with boundaries by nested quadrature and `rbinom` paths; exact four-look one-sample rates (`dbinom`, `convolve`) | 818 |
 
-All 1301 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 2143 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -33,7 +34,8 @@ re-run (R 4.6.2, MASS 7.3.66) after the NB2 fit moved to the exact native profil
 path's non-normal branch moved to Welch's ANOVA with the rank test alongside; notebook 07
 re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels;
 notebook 08 added and run on Windows with R 4.6.1, base R only, with the `sitecustomize.py`
-workaround below; notebook 09 added and run the same way).
+workaround below; notebook 09 added and run the same way; notebook 10 added and run the same way,
+with R 4.6.1 and rpy2 3.6.9).
 
 ### Tolerances
 
@@ -140,6 +142,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | B1 ratio metrics | `msm::deltamethod` |
 | C1.5 relative-lift intervals | Done in notebook 08 (base R). Log-ratio interval, when it is in scope: `DescTools::BinomRatioCI(method = "katz.log")` |
 | C1.8 group-sequential boundaries | Done in notebook 09 (base R) |
+| C1.9 skewness-corrected score | Done in notebook 10 (base R) |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |
