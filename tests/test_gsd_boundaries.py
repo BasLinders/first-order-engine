@@ -9,6 +9,8 @@ docs/dev/derivations/group-sequential-boundaries.md).
   multivariate-normal integration (no recursion), to 1e-5.
 - The engine's rules: Sidak level across challengers, looks and information, the final look,
   stopping, one-sided tests.
+
+False-positive rates are in the calibration suite, tests/calibration/test_gsd.py (C1.3).
 """
 
 import math
@@ -308,41 +310,3 @@ def test_trajectory_settings_and_counts():
     assert traj.control_name == "Control" and traj.final is traj.looks[-1]
     assert [look.control_visitors for look in traj.looks] == [1000, 2000, 3000]
     assert [look.conversions for look in traj.looks] == [60, 120, 180]
-
-
-# --------------------------------------------------------------------------- #
-#  Calibration (C1.3): false-positive rate under the null                     #
-# --------------------------------------------------------------------------- #
-
-@pytest.mark.parametrize("looks", [4, 10, 28])
-@pytest.mark.parametrize("spend", ["of", "poc"])
-def test_false_positive_rate_brownian(looks, spend):
-    t = np.arange(1, looks + 1) / looks
-    spent = _of2(t) if spend == "of" else [pocock_spent(x, 0.05) for x in t]
-    c = boundaries(t, spent)
-    rng = np.random.default_rng(20261213 + looks)
-    reps = 200_000
-    w = np.cumsum(rng.standard_normal((reps, looks)) * np.sqrt(np.diff(np.r_[0.0, t])), axis=1)
-    fpr = (np.abs(w / np.sqrt(t)) >= c).any(axis=1).mean()
-    se = math.sqrt(0.05 * 0.95 / reps)
-    assert abs(fpr - 0.05) < 4 * se
-
-
-@pytest.mark.parametrize("spend", [OF, POC])
-def test_false_positive_rate_binomial_daily(spend):
-    """28 daily looks, 500 visitors per arm per day, p = 5% in both arms."""
-    days, daily, p = 28, 500, 0.05
-    grid = _run(_frame({"Control": 25, "B": 25}, days, daily), 2 * daily * days,
-                spending_method=spend)
-    c = grid["z_bound"].values
-    rng = np.random.default_rng(7)
-    reps = 20_000
-    n = daily * np.arange(1, days + 1)
-    xa = np.cumsum(rng.binomial(daily, p, (reps, days)), axis=1)
-    xb = np.cumsum(rng.binomial(daily, p, (reps, days)), axis=1)
-    z = GSDEngine.calculate_gsd_z_score_vectorized(
-        np.broadcast_to(n, xa.shape), xb, np.broadcast_to(n, xa.shape), xa
-    )
-    fpr = (np.abs(z) >= c).any(axis=1).mean()
-    se = math.sqrt(0.05 * 0.95 / reps)
-    assert abs(fpr - 0.05) < 4 * se

@@ -1,12 +1,13 @@
 # Calibration gate (roadmap item C1.3), first engine: mSPRT
 
-Status: **suite and mSPRT cells implemented 2026-12-13**; decisions in §9. The other engines
-follow, one PR each (§5).
+Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**; decisions in §10.
+The other engines follow, one PR each (§6).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
-fills it for the first engine, the mixture sequential test (mSPRT, §4).
+fills it for the first two engines: the mixture sequential test (mSPRT, §4) and the
+group-sequential test (§5).
 
 ## 1. Goal
 
@@ -36,7 +37,7 @@ The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its test
   the report row.
 - Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
   `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
-- The two existing calibration files move into the suite when their engine's turn comes (§5).
+- The two existing calibration files move into the suite when their engine's turn comes (§6).
 
 ### 3.2 Claims
 
@@ -52,6 +53,18 @@ Each cell tests one claim the method makes. A claim has a kind:
 
 The method's own documentation decides the kind. The mSPRT claims only "at most".
 
+A cell that fails because of a defect already on the roadmap is marked as an expected failure
+(`xfail`) with the item's ID, and the tolerance stays as it is. The row still goes into the
+report, with `passed: false` when it fails. Two kinds of mark:
+
+- **Strict**, for a cell more than 5 MC standard errors over the tolerance. When the fix makes
+  the cell pass, the mark turns the test red until the cell is taken off the list.
+- **Not strict**, for a cell of the defect within 5 MC standard errors of the tolerance, on
+  either side. Such a cell can pass or fail on other draws (§3.4), so a strict mark would fail
+  the build by chance.
+
+With `FOE_CALIBRATION_SEED` set, no mark is strict. The fix removes both lists.
+
 ### 3.3 Tolerance
 
 A cell fails when its estimate is more than **4 Monte Carlo standard errors** past the nominal
@@ -59,16 +72,22 @@ value on the failing side. The standard error is computed at the nominal value, 
 The C1.5 and C1.8 tests already use this rule. At 20,000 replicates and a nominal 5%, the
 threshold is 5.62%. If the true rate is exactly nominal, a single cell fails with probability
 about 3·10⁻⁵. A grid of 200 such cells then has about a 0.6% chance of one spurious failure per
-new seed. Seeds are fixed (§3.4), so a grid that passes keeps passing.
+new seed. Seeds are fixed (§3.4), so with a given NumPy version a grid that passes keeps
+passing. Cells whose true rate sits near the tolerance are the exception: on another NumPy
+version they are fresh draws and may land on either side. Healthy cells sit at or below nominal,
+4 MC standard errors from the tolerance, so this only matters for cells of a known defect.
 
 This tolerance concerns the simulation's own sampling error. It says how far a simulated error
 rate may sit from its nominal value before the gap counts as real. It is unrelated to capping
-outliers at k standard deviations of a metric, which changes the data being analysed (§5, item 5).
+outliers at k standard deviations of a metric, which changes the data being analysed (§6, item 5).
 
 ### 3.4 Seeds
 
 Each cell's seed is a hash of its cell id (engine, claim and grid values). Adding a cell therefore
-changes no other cell's draws, and every run is reproducible. The environment variable
+changes no other cell's draws, and a run is reproducible with the same NumPy version. NumPy does
+not keep its random streams identical across versions: in one group-sequential cell, NumPy 2.3.5
+and 2.5.5 give 5.695% and 5.605% from the same seed and the same boundaries. The environment
+variable
 `FOE_CALIBRATION_SEED` offsets every seed, so the suite can be rerun on fresh draws to check that a
 pass does not depend on the seed.
 
@@ -84,8 +103,8 @@ caller's environment.
 
 ### 3.6 Cost
 
-The mSPRT cells are vectorised over replicates. The 252 cells run in 51 s on the maintainer's
-laptop, inside the normal test run.
+The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
+51 s and the 445 group-sequential cells in 91 s, inside the normal test run.
 
 ## 4. mSPRT
 
@@ -212,12 +231,84 @@ The cells:
 A further test checks that `process_test_trajectory` gives the same statistic and statuses as the
 vectorised path on simulated data, so the gate measures what callers get.
 
-## 5. Order for the other engines
+## 5. Group-sequential
+
+### 5.1 Claims
+
+The engine (`GSDEngine`, C1.8) spends α by Lan–DeMets error spending, with boundaries from the
+recursion of the [derivation note](../derivations/group-sequential-boundaries.md).
+
+1. **Normal data: exactly α.** For a statistic that is normal with independent increments, the
+   boundaries spend exactly α by the final look. The cells simulate Brownian motion at 4, 10 and
+   28 equally spaced looks, for both spending functions, one- and two-sided, at 200,000
+   replicates, and gate the rate two-sided. These cells check the recursion itself.
+2. **Binomial counts: at most α.** With conversion counts the statistic is the pooled
+   two-proportion z, which is only approximately normal. The cells measure how often any look
+   crosses its boundary under the null, family-wise over K challengers (Šidák). Whole-number
+   counts make small-count cells conservative (in an audit of the same grid, 133 of 432 cells
+   were below the lower 4-SE band), so these cells are "at most", not "exactly".
+
+### 5.2 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Base rate | 1%, 5%, 20% |
+| Control visitors per day | 20, 200, 2,000 |
+| Days (one look a day) | 14, 56 |
+| Spending function | O'Brien–Fleming-type, Pocock-type |
+| Alternative | two-sided, greater, less |
+| Split (challenger : control visitors) | 1 : 1, 1 : 4 |
+| Challengers | 1, 3 (family-wise, Šidák) |
+
+`max_visitors` is the visitors of the control and one challenger by the last day, so the last
+look is the final look. Each design's boundaries come from one call of `process_test_trajectory`;
+they depend only on the visitor counts. A further test checks the statuses of simulated
+trajectories against the engine.
+
+| Cells | Count | Result |
+|---|---|---|
+| Normal data | 12 | Pass |
+| Binomial, 1 : 1 split | 216 | All pass |
+| Binomial, 1 : 4 split | 216 | 175 pass and 41 fail with the default seeds and NumPy 2.3.5. Marked for C1.9: 24 strict (more than 5 MC SE over the tolerance) and 102 not strict (within 5 MC SE of it) |
+
+### 5.3 Defect: the pooled z with unequal arms
+
+All 41 failing cells have the 1 : 4 split. Thirty-seven are one-sided "greater", up to 12.4% at a
+nominal 5% (Pocock-type, three challengers, 5% base rate, 20 control visitors a day, 14 days) and
+9.2% with one challenger. The other four are two-sided with small counts (5.8% to 6.0%). The
+mirror direction, "less", is too conservative, down to 0%.
+
+The boundaries are not the cause. Boundaries computed in base R by nested quadrature (the method of
+notebook 09) equal FOE's to four decimals for the designs checked. The cause is the statistic.
+With unequal arms the pooled z is skewed in its far tail, where the boundaries are: the smaller
+arm's rate has a heavy right tail at low counts. Error spending makes it worse, because it tests
+at the early looks, where counts are smallest. The fixed-horizon z-test has the same defect with
+a single look. Exact null probabilities in base R, by summing binomial probabilities over every
+outcome, at a 1 : 4 split (1,400 and 5,600 visitors, 1% base rate) give:
+
+| Nominal | "greater" | "less" |
+|---|---|---|
+| 1.67% | 2.005% | 1.19% |
+| 5% | 5.55% | 4.48% |
+
+At an even split, the same calculation gives 1.683% on both sides at a nominal 1.70%.
+
+Three changes were tried, and none removes the defect:
+
+- Waiting for enough expected conversions in the smaller arm before the first look. At 20
+  expected conversions an 8.3% cell still gives 5.9%.
+- The unpooled z, which moves the excess to "less" (7.6% at 5%).
+- An arcsine transform, which also leans to one side (2.39% for "less" at 1.67%).
+
+The fix needs a different test statistic, with its own derivation note: roadmap item C1.9. Until
+then, the cells stay in the grid as expected failures.
+
+## 6. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
 1. mSPRT (this note).
-2. Group-sequential: move the C1.8 checks into the suite and widen the grid (splits, K).
+2. Group-sequential (§5): the C1.8 checks moved into the suite, and the grid widened.
 3. Fixed-horizon z-test and relative lift: move the C1.5 checks, and add `ci_diff` coverage and
    the one-sided tests.
 4. Boschloo: an exact test, so the claim is "at most α", on small n.
@@ -232,14 +323,15 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 
 C1.3 and C1.7 both come before A4b.
 
-## 6. Not in scope
+## 7. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
 - Confidence sequences for the mSPRT (A6).
-- Changes to the boundaries or the statistic. The audit found nothing to fix in them.
+- Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
+- The fix for the group-sequential defect (§5.3), which is C1.9.
 
-## 7. Sources
+## 8. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
@@ -249,7 +341,7 @@ The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 8. Tests and release
+## 9. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -257,9 +349,11 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
   `pyproject.toml`.
 - The `loser` conclusion text in `generate_sequential_conclusion`, with a test in
   `tests/test_sequential.py`, and the fragment `changes/msprt-futility-wording.fixed.md`.
+- Group-sequential: `tests/calibration/test_gsd.py`. Its false-positive checks left
+  `tests/test_gsd_boundaries.py`. Test-only, so no changelog fragment; the C1.9 fix brings one.
 - Released with the next version.
 
-## 9. Decisions
+## 10. Decisions
 
 1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
    run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
@@ -281,4 +375,9 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
    Alternative: no report until A10.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
-   §5. Alternative: A4b after the mSPRT PR.
+   §6. Alternative: A4b after the mSPRT PR.
+8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
+   stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
+   strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
+   note, the fix, an R check and a `fixed` changelog fragment, as C1.8 did. Alternative: hold the
+   group-sequential cells until C1.9 is fixed.
