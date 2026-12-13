@@ -250,19 +250,19 @@ seeded-draw change listed under *Changed*. `schema_version` stays `"1"`.
 
 No estimator changes, so no derivation note, oracle or calibration entry applies.
 
-## 9. Decisions for the maintainer
+## 9. Decisions from the maintainer
 
-1. **Shape.** Recommended: one flat `AnalysisSettings` model with optional fields, each new field
+1. **Shape.** One flat `AnalysisSettings` model with optional fields, each new field
    added with the item that gives it a value (§3). Alternatives: one settings model per method
    family in a tagged union (tighter types, but more for readers to handle); or all roadmap fields
    now, unused ones always `null`.
-2. **What `input_hash` covers.** Recommended: the data only, labels and names excluded; settings are
+2. **What `input_hash` covers.** The data only, labels and names excluded; settings are
    echoed in the clear. Alternative: data and settings together, a cache key for the whole call,
    but then a frequentist and a Bayesian result on the same data no longer share a hash.
-3. **Canonical form.** Recommended: the float64 table with a JSON header, rows sorted (§4).
+3. **Canonical form.** The float64 table with a JSON header, rows sorted (§4).
    Alternative: canonical JSON of every value, easier to recompute in another language but slow on
    row-level data.
-4. **Seed.** Recommended: a per-call seed, drawn and echoed when not given, at the cost of a
+4. **Seed.** A per-call seed, drawn and echoed when not given, at the cost of a
    one-time change in seeded Bayesian numbers (§5). Alternative: echo the engine's seed only, with
    no change in numbers, but the echoed value then reproduces only the first call on an engine.
 5. **When `look_id` flags peeking.** Recommended: any `look_id` on a fixed-horizon result (§6).
