@@ -55,7 +55,7 @@ first-order-engine/
 ├── .flake8
 ├── .github/
 │   └── workflows/
-│       ├── test.yml             # Lint + unit tests across Python 3.10–3.13
+│       ├── test.yml             # Lint + unit tests across Python 3.11–3.14
 │       └── docs.yml             # Builds and publishes the documentation site
 │
 ├── foe/                         # The importable package

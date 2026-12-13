@@ -86,7 +86,7 @@ def _continue_prob(info, c, sides):
     upper = np.array(c, float)
     lower = -upper if sides == 2 else np.full(k, -np.inf)
     # Accuracy arguments on cdf(), not on the frozen distribution: scipy < 1.16 rejects them
-    # there (the Python 3.10 CI job runs scipy 1.15).
+    # there (the consumer-pins CI job runs scipy 1.15).
     return multivariate_normal.cdf(upper, mean=np.zeros(k), cov=_cov(info), maxpts=2_000_000,
                                    abseps=1e-8, releps=1e-8, lower_limit=lower)
 
