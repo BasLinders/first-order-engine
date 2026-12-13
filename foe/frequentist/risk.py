@@ -24,7 +24,9 @@ from typing import Dict, Optional
 import numpy as np
 from foe.stats.distributions import norm
 
-from foe.core.models import AlternativeHypothesis, DecisionRiskResult, RiskFlag
+from foe.core.input_hash import input_hash, numeric
+from foe.core.models import AlternativeHypothesis, Correction, DecisionRiskResult, RiskFlag
+from foe.core.models.settings import echo
 from foe.frequentist.flags import HIGH_FPR_THRESHOLD
 
 __all__ = [
@@ -208,6 +210,8 @@ def assess_risk(
     The result is significant when p_value < alpha, as in FOE's engines.
     fpr and fndr are always filled; fpr_at_p only for significant results.
     risk_flags gets high_false_positive_risk when fpr_at_p > 0.20.
+    analysis_settings echoes alpha, power and prior; its input_hash covers
+    p_value (alpha is taken as already corrected: correction is "none").
     """
     alternative = AlternativeHypothesis(alternative)
     _validate(alpha, power, prior)
@@ -234,4 +238,13 @@ def assess_risk(
         fndr=false_negative_discovery_rate(alpha, power, prior),
         fpr_at_p=fpr_p,
         risk_flags=flags,
+        analysis_settings=echo(
+            input_hash([numeric("p_value", [p_value])], sort_rows=False),
+            alpha=float(alpha),
+            alpha_per_comparison=float(alpha),
+            correction=Correction.NONE,
+            alternative=alternative,
+            power=float(power),
+            prior_probability=float(prior),
+        ),
     )

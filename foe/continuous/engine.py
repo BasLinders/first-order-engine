@@ -4,14 +4,21 @@ modules, plus the main decision engine (run_comparison_suite) and its
 conclusion text.
 """
 
+from typing import Optional
+
 import pandas as pd
 
+from foe.core.input_hash import coded, input_hash, numeric, text_labels
 from foe.core.models import (
+    AnalysisSettings,
     AnalysisUnit,
     ContinuousApproach,
     ContinuousMetricConfig,
     ContinuousMetricResult,
+    Correction,
 )
+from foe.core.models.settings import echo
+from foe.core.settings_echo import peeking_flags
 from foe.core.validators import validate_continuous_data
 from foe.continuous._types import _finite_or_none
 from foe.continuous.paths import _run_gamma_path, _run_heuristic_path
@@ -80,12 +87,49 @@ def generate_continuous_conclusion(
     return text + " The metric performs similarly across all groups."
 
 
+def _settings(
+    df: pd.DataFrame, config: ContinuousMetricConfig, look_id: Optional[str]
+) -> AnalysisSettings:
+    arms = text_labels(df[config.group_col])
+    order = sorted({a for a in arms if a is not None})
+    control = config.control_label
+    if control is not None and str(control) in order:
+        order.remove(str(control))
+        order.insert(0, str(control))
+    return echo(
+        input_hash(
+            [coded("arm", arms, order), numeric("outcome", df[config.kpi])],
+            sort_rows=True,
+        ),
+        look_id=look_id,
+        alpha=config.alpha,
+        alpha_per_comparison=config.alpha,
+        correction=Correction.NONE,
+        approach=config.approach,
+        unit=config.unit,
+        count_max_unique=config.count_max_unique,
+        count_max_unique_ratio=config.count_max_unique_ratio,
+        zero_inflation_threshold=config.zero_inflation_threshold,
+    )
+
+
 def run_comparison_suite(
-    df: pd.DataFrame, config: ContinuousMetricConfig
+    df: pd.DataFrame,
+    config: ContinuousMetricConfig,
+    look_id: Optional[str] = None,
 ) -> ContinuousMetricResult:
     """
     Core engine: validate, apply unit-driven zero handling, then run the
     requested analysis path and return a typed result.
+
+    look_id is your identifier for this look at the data; set it only when
+    the data are analysed more than once (risk_flags then gets
+    fixed_horizon_peeking). analysis_settings echoes alpha, the approach,
+    unit and routing thresholds, and look_id. Its input_hash covers the
+    group column (as arm index: control_label first, then the other labels
+    in sorted order) and the KPI as received, rows sorted; labels and column
+    names are excluded. correction is "none": it describes the global test,
+    and each post-hoc row records its own adjustment.
 
     Outlier handling is the caller's responsibility; pass an already
     winsorized / outlier-removed frame if desired (see ``detect_outliers``
@@ -104,6 +148,7 @@ def run_comparison_suite(
     )
 
     warnings: list[str] = []
+    settings = _settings(df, config, look_id)
 
     # 2. Coerce / clean, then apply unit-driven zero handling.
     work = df[[group_col, kpi]].copy()
@@ -202,7 +247,8 @@ def run_comparison_suite(
         posthoc_test_name=outcome.posthoc_test_name if outcome.posthoc else None,
         conclusion=conclusion,
         warnings=warnings,
-        risk_flags=outcome.flags,
+        risk_flags=outcome.flags + peeking_flags(look_id),
+        analysis_settings=settings,
         dispersion_alpha=outcome.dispersion_alpha,
         variance_mean_ratio=_finite_or_none(outcome.variance_mean_ratio),
         distribution_test_name=outcome.distribution_test_name,

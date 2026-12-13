@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Not yet released: see the fragments in `changes/` (one per pull request), which become the next
+release section.
+
 ## 2.2.0 (2026-12-12)
 
 Additive for Python callers: relative-lift intervals, structured risk flags, published JSON

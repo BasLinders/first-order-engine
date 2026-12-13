@@ -1,0 +1,142 @@
+"""
+The settings echo of every experiment result (roadmap item A5).
+
+``AnalysisSettings`` records how a result was computed: every setting that
+changes a number, as the engine used it (defaults filled in, alpha after
+correction), a fingerprint of the data (``input_hash``, see
+``foe.core.input_hash``), the caller's ``look_id`` and the FOE version.
+
+Fields are ``None`` when they do not apply to the method. New fields are
+added, as optional fields, with the roadmap item that gives them a value
+(tau, folds, ROPE, margin, estimand, plan hash).
+"""
+
+from enum import Enum
+from typing import Annotated, Any, Dict, List, Optional
+
+from pydantic import AfterValidator, Field
+
+from foe.core.models.base import FoeModel
+from foe.core.models.common import AlternativeHypothesis
+from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
+from foe.core.version import __version__
+
+
+class Correction(str, Enum):
+    """How ``alpha_per_comparison`` follows from ``alpha``."""
+
+    NONE = "none"
+    SIDAK = "sidak"
+    BENJAMINI_HOCHBERG = "benjamini_hochberg"
+
+
+class BetaPriorSettings(FoeModel):
+    """The Beta prior of every arm's conversion rate."""
+
+    alpha: float
+    beta: float
+
+
+class LiftPriorSettings(FoeModel):
+    """A normal prior on log-lift."""
+
+    mean_log_lift: float
+    std_log_lift: float
+
+
+class AnalysisSettings(FoeModel):
+    """
+    How a result was computed: the settings as used, a fingerprint of the
+    data, the caller's look identifier and the FOE version. ``None`` marks a
+    setting the method does not use. See docs/stability.md.
+    """
+
+    input_hash: str = Field(
+        ...,
+        pattern=r"^[0-9a-f]{64}$",
+        description=(
+            "SHA-256 of the data analysed, variant labels and column names "
+            "excluded (64 lowercase hex digits). Format in docs/stability.md."
+        ),
+    )
+    foe_version: str = Field(..., description="FOE release that computed the result.")
+    look_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "The caller's identifier for this look at the data, echoed unchanged. "
+            "On a fixed-horizon result it adds fixed_horizon_peeking."
+        ),
+    )
+    alpha: Optional[float] = Field(
+        default=None, description="Significance level as given, before correction."
+    )
+    alpha_per_comparison: Optional[float] = Field(
+        default=None,
+        description="Level each comparison was decided at, after correction.",
+    )
+    correction: Optional[Correction] = Field(
+        default=None, description="How alpha_per_comparison follows from alpha."
+    )
+    alternative: Optional[AlternativeHypothesis] = None
+    reduction_factor: Optional[float] = Field(
+        default=None, description="Variance factor φ applied to the arm variances."
+    )
+    beta_prior: Optional[BetaPriorSettings] = None
+    lift_prior: Optional[LiftPriorSettings] = Field(
+        default=None, description="None when no lift prior was used."
+    )
+    n_samples: Optional[int] = Field(default=None, description="Monte Carlo draws.")
+    seed: Optional[int] = Field(
+        default=None,
+        description="Seed that reproduces this call when passed back as seed=.",
+    )
+    power: Optional[float] = Field(
+        default=None, description="Planned power at the pre-specified MDE."
+    )
+    prior_probability: Optional[float] = Field(
+        default=None, description="P(H1): prior probability of a real effect."
+    )
+    expected_ratio: Optional[List[float]] = Field(
+        default=None, description="Expected allocation weights, as given."
+    )
+    approach: Optional[ContinuousApproach] = None
+    unit: Optional[AnalysisUnit] = None
+    count_max_unique: Optional[int] = None
+    count_max_unique_ratio: Optional[float] = None
+    zero_inflation_threshold: Optional[float] = None
+
+
+ANALYSIS_SETTINGS_DESCRIPTION = (
+    "How this result was computed: settings as used, input_hash, look_id and "
+    "FOE version (AnalysisSettings). None only in JSON written before FOE 2.3."
+)
+
+# Field type for model results.
+AnalysisSettingsField = Annotated[
+    Optional[AnalysisSettings],
+    Field(default=None, description=ANALYSIS_SETTINGS_DESCRIPTION),
+]
+
+
+def echo(input_hash: str, look_id: Optional[str] = None, **settings: Any) -> AnalysisSettings:
+    """Builds the AnalysisSettings of one call, with this FOE version."""
+    return AnalysisSettings(
+        input_hash=input_hash, foe_version=__version__, look_id=look_id, **settings
+    )
+
+
+def settings_dict(settings: AnalysisSettings) -> Dict[str, Any]:
+    """``settings`` as the plain JSON-ready dict that dict results carry."""
+    return settings.model_dump(mode="json")
+
+
+# Key type for dict results: validates as AnalysisSettings, stays a plain dict.
+AnalysisSettingsDict = Annotated[AnalysisSettings, AfterValidator(settings_dict)]
+
+
+__all__ = [
+    "AnalysisSettings",
+    "BetaPriorSettings",
+    "Correction",
+    "LiftPriorSettings",
+]

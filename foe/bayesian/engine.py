@@ -5,7 +5,14 @@ from typing import Dict, List, Any, Literal, Optional
 import numpy as np
 from foe.stats.distributions import norm
 
-from foe.core.models import BusinessCaseInput, BayesianResult, ExperimentInput
+from foe.core.models import (
+    BayesianResult,
+    BetaPriorSettings,
+    BusinessCaseInput,
+    ExperimentInput,
+    LiftPriorSettings,
+)
+from foe.core.settings_echo import experiment_settings
 
 
 # BetaPrior and LiftPrior are intentionally plain dataclasses rather than
@@ -153,6 +160,7 @@ class BayesianEngine:
         conversions: List[int],
         beta_prior: BetaPrior,
         n_samples: int,
+        rng: Optional[np.random.Generator] = None,
     ) -> np.ndarray:
         """
         Returns a (num_variants, n_samples) array of Beta posterior samples,
@@ -162,7 +170,7 @@ class BayesianEngine:
         conversions_arr = np.array(conversions, dtype=float)
         a_post = beta_prior.alpha + conversions_arr
         b_post = beta_prior.beta + (visitors_arr - conversions_arr)
-        return self.rng.beta(
+        return (rng or self.rng).beta(
             a_post[:, np.newaxis],
             b_post[:, np.newaxis],
             size=(len(visitors), n_samples),
@@ -296,6 +304,7 @@ class BayesianEngine:
         beta_prior: Optional[BetaPrior] = None,
         lift_prior: Optional[LiftPrior] = None,
         n_samples: int = 100_000,
+        seed: Optional[int] = None,
     ) -> List[BayesianResult]:
         """
         Calculates Probability of Being Best using vectorized Monte Carlo sampling.
@@ -303,8 +312,33 @@ class BayesianEngine:
         means no lift prior (plain Beta-Binomial posterior).
         Returns one BayesianResult per challenger variant. The control's
         P(best) is 1 - sum of the challengers' prob_being_best.
+
+        Every call draws from its own generator, seeded with ``seed``; without
+        one, the seed is first drawn from the engine's generator (so an engine
+        created with a seed stays deterministic over a sequence of calls).
+        analysis_settings.seed holds the seed used: passing it back as
+        ``seed=`` reproduces the result exactly, on any engine. It also echoes
+        the priors, n_samples, input_hash and data.look_id (no flag: repeated
+        Bayesian looks are roadmap item A6).
         """
         beta_prior = beta_prior or get_beta_prior()
+        if seed is None:
+            seed = int(self.rng.integers(0, 2**63 - 1))
+        rng = np.random.default_rng(seed)
+        settings = experiment_settings(
+            data,
+            beta_prior=BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
+            lift_prior=(
+                LiftPriorSettings(
+                    mean_log_lift=lift_prior.mean_log_lift,
+                    std_log_lift=lift_prior.std_log_lift,
+                )
+                if lift_prior is not None
+                else None
+            ),
+            n_samples=n_samples,
+            seed=seed,
+        )
 
         visitors = data.visitors
         conversions = data.conversions
@@ -314,7 +348,9 @@ class BayesianEngine:
         num_variants = len(visitors)
 
         # (num_variants, n_samples)
-        samples = self._sample_posteriors(visitors, conversions, beta_prior, n_samples)
+        samples = self._sample_posteriors(
+            visitors, conversions, beta_prior, n_samples, rng
+        )
         control_samples = samples[0]
 
         weights = self._compute_joint_lift_weights(samples, lift_prior)
@@ -357,6 +393,7 @@ class BayesianEngine:
                     conclusion=conclusion,
                     effective_sample_size=ess,
                     n_samples=n_samples,
+                    analysis_settings=settings,
                 )
             )
 

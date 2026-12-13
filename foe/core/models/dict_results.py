@@ -15,6 +15,7 @@ from typing_extensions import TypedDict
 
 from foe.core.models.base import SchemaVersion
 from foe.core.models.flags import RiskFlag
+from foe.core.models.settings import AnalysisSettingsDict
 
 # Variant labels come from the caller's data: strings, or integers.
 Label = Union[str, int]
@@ -35,6 +36,7 @@ class LinAdjustmentRow(TypedDict):
     ci_relative: Optional[List[float]]
     ci_relative_method: Optional[str]
     risk_flags: List[RiskFlag]
+    analysis_settings: AnalysisSettingsDict
     schema_version: SchemaVersion
 
 
@@ -46,6 +48,7 @@ class SrmCheck(TypedDict):
     severity: float
     conclusion: str
     risk_flags: List[RiskFlag]
+    analysis_settings: AnalysisSettingsDict
     schema_version: SchemaVersion
 
 
@@ -60,6 +63,7 @@ class SrmSegmentRow(TypedDict):
     status: str
     conclusion: str
     risk_flags: List[RiskFlag]
+    analysis_settings: AnalysisSettingsDict
     schema_version: SchemaVersion
 
 
@@ -76,6 +80,7 @@ class InteractionTerm(TypedDict):
     is_significant: bool
     conclusion: str
     risk_flags: List[RiskFlag]
+    analysis_settings: AnalysisSettingsDict
     schema_version: SchemaVersion
 
 
@@ -97,6 +102,7 @@ class InteractionScreenTerm(TypedDict):
     is_significant: bool
     conclusion: str
     risk_flags: List[RiskFlag]
+    analysis_settings: AnalysisSettingsDict
     schema_version: SchemaVersion
 
 

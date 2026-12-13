@@ -1,0 +1,43 @@
+{
+  "description": "The Beta prior of every arm's conversion rate.",
+  "properties": {
+    "alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Alpha"
+    },
+    "beta": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Beta"
+    }
+  },
+  "required": [
+    "alpha",
+    "beta"
+  ],
+  "title": "BetaPriorSettings",
+  "type": "object"
+}

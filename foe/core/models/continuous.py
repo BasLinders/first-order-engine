@@ -6,32 +6,9 @@ from pydantic import Field, ConfigDict
 
 from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
+from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
 from foe.core.models.flags import RiskFlags
-
-
-class AnalysisUnit(str, Enum):
-    """
-    The unit one row of the metric represents. Determines zero handling and,
-    for the Gamma family, which likelihood model is used.
-
-    PER_VISITOR
-        Rows are visitors; non-buyers count as 0 and are kept. Captures both
-        conversion-rate and spend effects. The Gamma path uses a two-part
-        (hurdle) model: Bernoulli(convert) x Gamma(spend | convert).
-    PER_TRANSACTION
-        Rows are orders; zero-value rows are excluded. Measures order value
-        among buyers only. The Gamma path uses a single Gamma per variant.
-    """
-
-    PER_VISITOR = "per_visitor"
-    PER_TRANSACTION = "per_transaction"
-
-
-class ContinuousApproach(str, Enum):
-    """Which analysis path the engine should take."""
-
-    HEURISTIC = "heuristic"          # normality/variance decision tree
-    GAMMA_GLM = "gamma"              # Gamma / two-part GLM: test of means (+ distribution LRT)
+from foe.core.models.settings import AnalysisSettingsField
 
 
 class VarianceScaling(str, Enum):
@@ -316,6 +293,7 @@ class ContinuousMetricResult(FoeModel):
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)
     risk_flags: RiskFlags
+    analysis_settings: AnalysisSettingsField
     schema_version: SchemaVersion = Field(
         default=SCHEMA_VERSION,
         description="Version of the result contract; see docs/stability.md.",
