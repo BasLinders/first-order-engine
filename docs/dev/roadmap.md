@@ -70,6 +70,16 @@ These apply to every item.
 **Workflow.** One branch per PR, named for the work (e.g. `contract/risk-flags`). The maintainer
 commits and pushes; the PR title and body come with the change.
 
+- **Conventional titles.** PR titles read `<type>(<scope>): <summary>`, e.g.
+  `feat(contract): settings echo and input hash (A5)`, `fix(frequentist): …`,
+  `docs(dev): …`. Types: `feat`, `fix`, `perf`, `revert`, `docs`, `refactor`, `test`, `ci`,
+  `build`, `chore`, `style`; a `!` before the colon marks a breaking change. CI checks the title.
+- **Changelog fragments.** A PR with a change users can see adds one file to `changes/`; the
+  release script assembles them into `CHANGELOG.md` (see `changes/README.md`).
+  CI checks that the fragment exists, except for title types that need none.
+- **Prose follows the numbers.** A conclusion text claims nothing its fields do not support, and
+  a reported probability is held to calibration like any other number (C1.7).
+
 ## 3. Architecture
 
 - **New subpackage `foe/causal/`** with `design/` (diagnostics), `estimators/`, `hte/` and
@@ -139,7 +149,11 @@ results stay dicts with `TypedDict` schemas until A4 turns them into models.
 - The sequential and group-sequential DataFrame outputs become models.
 - Phase C adds a parallel `estimate()` facade for observational designs, on the same contract.
 
-### A5. Settings echo ☐
+### A5. Settings echo ☑
+
+Done: [design note](design/settings-echo.md) and the user-facing section in
+[Stability and JSON](../stability.md#analysis_settings). τ, folds, ROPE, margin, estimand and the plan
+hash are added with the items that give them a value.
 
 - `analysis_settings` returns alpha, correction, priors, τ, seed, folds, ROPE, margin, estimand and
   plan hash.
@@ -178,7 +192,8 @@ and updated after each phase.
 ### A10. Validation page ☐
 
 `docs/validation.md`, generated from the calibration suite (C1.3): false-positive rate and coverage
-per method, including a fixed-horizon test checked at every look.
+per method, including a fixed-horizon test checked at every look, and the reliability of reported
+Bayesian probabilities (C1.7).
 
 ## 5. Part B — Statistical methods
 
@@ -260,6 +275,7 @@ Done in full as C4.1.
 | C1.4 | **Property-based tests**: scale and shift invariance, invariance to relabelling arms, degenerate and extreme inputs (0%, 100%, n = 2, values around 1e12). | ☐ |
 | C1.5 | **Relative-lift intervals.** FOE reports relative lift as a point only; dividing `ci_diff` by the control rate undercovers for gains (91% at +30%, 83% at +100%). Fieller interval in `run_synthesis` and Lin's adjustment, MOVER with Wilson limits for Boschloo and degenerate counts, as `ci_relative`. Additive: `warning` is unchanged; missing or unbounded intervals get flags with A1. The log-ratio option follows once it has two open sources. [Derivation note](derivations/relative-lift-intervals.md). | ☑ |
 | C1.6 | **Worked case library**: published textbook and paper examples reproduced as tests. | ☐ |
+| C1.7 | **Calibrated statements.** (a) Reported probabilities are calibrated: data simulated from the prior in use, results binned by `prob_beat_control` / `prob_being_best`, and the share where the challenger truly is better (or best) matches each bin, as a reliability table on the A10 page. With a lift prior, calibration holds only when the data come from that prior; the table says so. (b) Conclusion texts are tested against their fields: no winner, direction, significance or probability wording that the fields do not support, in every engine. | ☐ |
 
 ### C2. A/B/n inference completeness
 
@@ -347,7 +363,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 |---|---|---|
 | 1. Setup | This roadmap, then C1.5 | ☑ |
 | 2. Contract | A1 → A3 → A5 → A4 → A2 | ☐ |
-| 3. Trust | C1.3 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
+| 3. Trust | C1.3 → C1.7 → C1.1 → C1.2 → C1.4 → C1.6 | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
@@ -523,6 +539,9 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `contract/settings-echo` | Workflow, C1.7 | Conventional PR titles and changelog fragments in `changes/` (`tools/changelog.py`: check and build; CI workflow on every pull request; `tests/test_changelog.py`). The A5 changelog entry moved into two fragments. New item C1.7: calibrated Bayesian probabilities and conclusion texts tested against their fields; added to stage 3 after C1.3 and to A10. |
+| 2026-12-13 | `contract/settings-echo` | A5 | Implemented with all six recommendations: `AnalysisSettings` on five result models and five dict results, a data-only `input_hash` (format 1, pinned by test vectors), `look_id` on `ExperimentInput`, `run_lin_adjustment` and `run_comparison_suite`, the `fixed_horizon_peeking` flag, a per-call Bayesian `seed`, `foe_version`. Seeded Bayesian draws change once (changelog). |
+| 2026-12-13 | `contract/settings-echo` | A5 (note) | Design note for the settings echo: one flat `AnalysisSettings` on every experiment result, a data-only `input_hash` (labels and names excluded, float64 table with a JSON header), a per-call Bayesian seed, `look_id` adding `fixed_horizon_peeking` to fixed-horizon results. Fields for later items (τ, folds, ROPE, margin, estimand, plan hash) arrive with them. Six decisions for the maintainer. |
 | 2026-12-13 | `docs/readme-2.2` | Docs | README brought up to 2.2.0: docs-site links, a section on risk flags, JSON and schemas, relative-lift intervals and decision risk in the pillars, the current file tree, install pinned to a release tag. Removed two claims the code does not support (Simpson's-paradox protection, a combined Bayesian-frequentist verdict). |
 | 2026-12-13 | `chore/remove-poetry-lock` | Setup | Removed the unused `poetry.lock`: the build uses setuptools and the lock was last updated in #8 (it still listed statsmodels and patsy). |
 | 2026-12-12 | `release/2.2.0` | Release | Version 2.2.0: C1.5, A1, A3 and the documentation and fixes since 2.1.0. Changelog split into version sections (2.2.0, 2.1.0). |

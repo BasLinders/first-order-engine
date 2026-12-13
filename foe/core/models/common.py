@@ -77,6 +77,15 @@ class ExperimentInput(FoeModel):
         default=None,
         description="Optional business case for monetary risk projections (Bayesian only)"
     )
+    look_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "Your identifier for this look at the data (a date, 'look-3', a run "
+            "id), echoed in analysis_settings. Set it only when the data are "
+            "analysed more than once: a fixed-horizon test then gets the "
+            "fixed_horizon_peeking flag."
+        ),
+    )
 
     @model_validator(mode="after")
     def check_statistical_soundness(self) -> "ExperimentInput":

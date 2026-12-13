@@ -1,0 +1,43 @@
+{
+  "description": "A normal prior on log-lift.",
+  "properties": {
+    "mean_log_lift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mean Log Lift"
+    },
+    "std_log_lift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Std Log Lift"
+    }
+  },
+  "required": [
+    "mean_log_lift",
+    "std_log_lift"
+  ],
+  "title": "LiftPriorSettings",
+  "type": "object"
+}

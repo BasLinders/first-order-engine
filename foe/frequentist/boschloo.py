@@ -38,6 +38,7 @@ from foe.frequentist.confidence import (
     compute_newcombe_interval,
 )
 from foe.frequentist.flags import relative_interval_flags
+from foe.core.settings_echo import experiment_settings, peeking_flags
 from foe.frequentist.inference import apply_sidak
 
 DEFAULT_MAX_VISITORS_PER_ARM = 1000
@@ -165,7 +166,9 @@ class BoschlooEngine:
 
         risk_flags: relative_interval_undefined when the challenger has no
         conversions (control > 0). sparse_conversions is never set: the test
-        is exact.
+        is exact. fixed_horizon_peeking when data.look_id is set.
+        analysis_settings echoes alpha (before and after Šidák), the
+        alternative, input_hash and look_id.
 
         Raises ValueError if data.reduction_factor != 1.0 or any arm exceeds
         max_visitors_per_arm.
@@ -188,6 +191,7 @@ class BoschlooEngine:
         alpha = apply_sidak(1.0 - data.confidence_level, len(data.visitors))
         ctrl_n, ctrl_conv = data.visitors[0], data.conversions[0]
         p_ctrl = ctrl_conv / ctrl_n
+        settings = experiment_settings(data, alpha)
 
         results = []
         for i in range(1, len(data.visitors)):
@@ -224,7 +228,9 @@ class BoschlooEngine:
                     conclusion=self.generate_conclusion_statement(
                         labels[i], is_sig, diff, uplift
                     ),
-                    risk_flags=relative_interval_flags(uplift, ci_rel),
+                    risk_flags=relative_interval_flags(uplift, ci_rel)
+                    + peeking_flags(data.look_id),
+                    analysis_settings=settings,
                 )
             )
         return results

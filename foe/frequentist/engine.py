@@ -16,6 +16,7 @@ from foe.frequentist.confidence import (
 )
 from foe.frequentist.inference import apply_sidak, run_ztest
 from foe.frequentist.flags import is_sparse, relative_interval_flags
+from foe.core.settings_echo import experiment_settings, peeking_flags
 from foe.frequentist.conclusions import generate_conclusion_statement
 from foe.frequentist import adjustment as _adjustment
 from foe.frequentist import conclusions as _conclusions
@@ -68,6 +69,11 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
       * Fewer than 5 conversions or 5 non-conversions in either arm:
         risk_flags gets sparse_conversions (normal approximation suspect;
         BoschlooEngine is exact).
+      * data.look_id set: risk_flags gets fixed_horizon_peeking (a
+        fixed-horizon test analysed more than once).
+
+    analysis_settings echoes alpha (before and after Šidák), the
+    alternative, φ, input_hash and look_id.
     """
     labels = data.labels or [f"Variant {i}" for i in range(len(data.visitors))]
     c_ctrl = data.conversions[0]
@@ -75,6 +81,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
     p_ctrl = c_ctrl / n_ctrl
     alpha = apply_sidak(1.0 - data.confidence_level, len(data.visitors))
     phi = data.reduction_factor
+    settings = experiment_settings(data, alpha, reduction_factor=phi)
 
     results = []
     for i in range(1, len(data.visitors)):
@@ -126,6 +133,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
             )
             flags.append(RiskFlag.INSUFFICIENT_VARIANCE)
         flags += relative_interval_flags(uplift, ci_rel)
+        flags += peeking_flags(data.look_id)
 
         is_sig = bool(p_value < alpha)
         conclusion = generate_conclusion_statement(
@@ -147,6 +155,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 conclusion=conclusion,
                 warning=warning,
                 risk_flags=flags,
+                analysis_settings=settings,
             )
         )
 

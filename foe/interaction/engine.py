@@ -3,7 +3,9 @@ import numpy as np
 import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple
 
+from foe.core.input_hash import coded, input_hash, numeric, text_labels
 from foe.core.models.base import SCHEMA_VERSION
+from foe.core.models.settings import Correction, echo, settings_dict
 from foe.core.models.flags import RiskFlag, flag_codes
 from foe.interaction.design import DesignColumn, factorial_design
 from foe.stats.distributions import chi2, norm
@@ -19,6 +21,29 @@ _NOT_ESTIMABLE_CONCLUSION = (
     "Not estimable: the data lacks the variant combinations needed to "
     "separate this term from the others."
 )
+
+
+def _interaction_settings(
+    df: pd.DataFrame, test_cols: List[str], alpha: float, correction: Correction
+) -> Dict[str, Any]:
+    """
+    analysis_settings of both interaction methods. input_hash covers each
+    test column (as index in sorted label order, labels excluded),
+    conversions and visitors, rows sorted.
+    """
+    columns = []
+    for col in test_cols:
+        labels = text_labels(df[col])
+        columns.append(
+            coded("test", labels, sorted({v for v in labels if v is not None}))
+        )
+    columns += [numeric("conversions", df["conversions"]), numeric("visitors", df["visitors"])]
+    return settings_dict(echo(
+        input_hash(columns, sort_rows=True),
+        alpha=float(alpha),
+        alpha_per_comparison=float(alpha),
+        correction=correction,
+    ))
 
 
 class InteractionEngine:
@@ -131,7 +156,9 @@ class InteractionEngine:
                 coefficient, std_err, z_score, p_value, is_significant,
                 conclusion. A term the data cannot estimate (its variant
                 combinations are missing) has nan coefficient, std_err,
-                z_score and p_value. risk_flags (list[str]): separation or
+                z_score and p_value. analysis_settings: alpha, correction
+                ("none") and input_hash (each test column as index in
+                sorted label order, conversions, visitors, rows sorted). risk_flags (list[str]): separation or
                 not_converged (model-level, on every term) and
                 term_not_estimable (that term only).
             fit_warnings (list[str]): Human-readable messages: perfect
@@ -140,6 +167,7 @@ class InteractionEngine:
                 non-convergence (reported only when there is no separation).
         """
         self._validate_inputs(df, test_cols)
+        settings = _interaction_settings(df, test_cols, alpha, Correction.NONE)
         processed_df = self.prepare_aggregated_format(df, test_cols)
         cells = (
             processed_df.groupby(test_cols, sort=True)[["visitors", "conversions"]]
@@ -176,6 +204,8 @@ class InteractionEngine:
             )
 
         results = self._format_results(columns, fit, alpha, model_flags)
+        for row in results:
+            row["analysis_settings"] = settings
         return results, fit_warnings
 
     def _format_results(
@@ -275,6 +305,9 @@ class InteractionEngine:
                 - risk_flags: ["continuity_correction_applied"] when the
                   pair needed the 0.5 correction, otherwise empty.
                 - is_interaction: always True.
+                - analysis_settings: alpha, correction
+                  ("benjamini_hochberg") and input_hash; the same on every
+                  row.
                 - test_pair: [A, B].
                 - pair_chi2, pair_df, pair_p_value: joint Wald test that all
                   \(A \times B\) interaction terms are zero (one per pair,
@@ -290,6 +323,9 @@ class InteractionEngine:
         if len(set(test_cols)) != len(test_cols):
             raise ValueError("test_cols contains duplicate column names.")
         self._validate_data(df, test_cols)
+        settings = _interaction_settings(
+            df, test_cols, alpha, Correction.BENJAMINI_HOCHBERG
+        )
 
         processed_df = self.prepare_aggregated_format(df, test_cols)
 
@@ -306,6 +342,7 @@ class InteractionEngine:
             q = float(q)
             row["q_value"] = q
             row["is_significant"] = bool(q < alpha)
+            row["analysis_settings"] = settings
             row["conclusion"] = self.generate_interaction_conclusion(
                 term_label=row["term"],
                 coef=row["coefficient"],

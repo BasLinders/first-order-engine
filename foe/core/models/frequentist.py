@@ -7,6 +7,7 @@ from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.flags import RiskFlags
+from foe.core.models.settings import AnalysisSettingsField
 
 
 class FrequentistResult(FoeModel):
@@ -66,6 +67,7 @@ class FrequentistResult(FoeModel):
         ),
     )
     risk_flags: RiskFlags
+    analysis_settings: AnalysisSettingsField
     schema_version: SchemaVersion = Field(
         default=SCHEMA_VERSION,
         description="Version of the result contract; see docs/stability.md.",
@@ -124,6 +126,7 @@ class BoschlooResult(FoeModel):
     ci_method: str = "newcombe_hybrid_score"
     conclusion: str
     risk_flags: RiskFlags
+    analysis_settings: AnalysisSettingsField
     schema_version: SchemaVersion = Field(
         default=SCHEMA_VERSION,
         description="Version of the result contract; see docs/stability.md.",
@@ -169,6 +172,7 @@ class DecisionRiskResult(FoeModel):
         ),
     )
     risk_flags: RiskFlags
+    analysis_settings: AnalysisSettingsField
     schema_version: SchemaVersion = Field(
         default=SCHEMA_VERSION,
         description="Version of the result contract; see docs/stability.md.",

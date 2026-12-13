@@ -35,6 +35,7 @@ class RiskFlag(str, Enum):
     RELATIVE_INTERVAL_UNBOUNDED = "relative_interval_unbounded"
     CONTROL_INFERRED = "control_inferred"
     HIGH_FALSE_POSITIVE_RISK = "high_false_positive_risk"
+    FIXED_HORIZON_PEEKING = "fixed_horizon_peeking"
 
     # Diagnostic: SRM by segment.
     SEGMENT_SRM_DETECTED = "segment_srm_detected"

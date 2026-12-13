@@ -123,9 +123,11 @@ def test_empty_input_rejected_by_model():
 def test_skeptical_prior_dampens_extreme_result(engine):
     """
     A skeptical lift prior should reduce prob_beat_control relative to
-    an uninformative prior when the observed lift is large.
+    an uninformative prior when the observed lift is large. The lift (+30%)
+    is large but not decisive, so prob_beat_control is not saturated at 1.0
+    under either prior and the comparison does not depend on rare draws.
     """
-    data = make_experiment([1000, 1000], [50, 100])
+    data = make_experiment([1000, 1000], [50, 65])
 
     result_uninformative = engine.run_probability_analysis(
         data=data,

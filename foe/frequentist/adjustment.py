@@ -6,7 +6,10 @@ from typing import List, Dict, Any, Optional
 import numpy as np
 import pandas as pd
 
+from foe.core.input_hash import coded, input_hash, numeric
 from foe.core.models import AlternativeHypothesis, RiskFlag
+from foe.core.models.settings import echo, settings_dict
+from foe.core.settings_echo import correction_for, peeking_flags
 from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import flag_codes
 from foe.stats.regression import ols_hc3
@@ -54,6 +57,7 @@ def run_lin_adjustment(
     alpha: float = 0.05,
     control_label: Optional[str] = None,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+    look_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Lin's Adjustment (2013). More robust than CUPED for heterogeneous effects.
@@ -76,6 +80,8 @@ def run_lin_adjustment(
                          label is used, which silently picks the wrong
                          baseline for labels like 'Alt' vs 'control'.
         alternative:     Direction of the test (challenger vs control).
+        look_id:         Your identifier for this look at the data; set it
+                         only when the data are analysed more than once.
 
     Each result's "alpha" is the adjusted threshold actually applied.
     "relative_lift" is None when the fitted control mean is 0.
@@ -90,7 +96,12 @@ def run_lin_adjustment(
     "risk_flags" lists code strings (see foe.core.models.RiskFlag):
     control_inferred when control_label is omitted;
     relative_interval_undefined / relative_interval_unbounded as for
-    run_synthesis.
+    run_synthesis; fixed_horizon_peeking when look_id is set.
+
+    "analysis_settings" (a plain dict, see AnalysisSettings) echoes alpha
+    before and after Šidák, the alternative and look_id. Its input_hash
+    covers the variant (as arm index, control first), outcome and covariate
+    columns, rows sorted; labels and column names are excluded.
 
     The covariate is centered on its mean over all rows with a covariate
     value; the fit then uses the rows complete in outcome, covariate and
@@ -124,6 +135,21 @@ def run_lin_adjustment(
         baseline = control_label
     challengers = [v for v in variants if v != baseline]
     adj_alpha = apply_sidak(alpha, len(variants))
+    settings = settings_dict(echo(
+        input_hash(
+            [
+                coded("arm", df[variant_col], [baseline] + challengers),
+                numeric("outcome", df[target_kpi]),
+                numeric("covariate", df[pre_period_kpi]),
+            ],
+            sort_rows=True,
+        ),
+        look_id=look_id,
+        alpha=float(alpha),
+        alpha_per_comparison=float(adj_alpha),
+        correction=correction_for(len(variants)),
+        alternative=AlternativeHypothesis(alternative),
+    ))
 
     # Design: [1, D_c..., x, D_c * x...] with D_c the challenger dummies
     # (treatment coding against the baseline) and x the centered covariate.
@@ -167,6 +193,7 @@ def run_lin_adjustment(
         flags = relative_interval_flags(relative_lift, ci_rel)
         if control_label is None:
             flags.append(RiskFlag.CONTROL_INFERRED)
+        flags += peeking_flags(look_id)
 
         results.append(
             {
@@ -186,6 +213,7 @@ def run_lin_adjustment(
                     RELATIVE_CI_FIELLER if ci_rel is not None else None
                 ),
                 "risk_flags": flag_codes(flags),
+                "analysis_settings": settings,
                 "schema_version": SCHEMA_VERSION,
             }
         )

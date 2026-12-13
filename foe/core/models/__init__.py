@@ -13,6 +13,12 @@ from foe.core.models.common import (
 from foe.core.models.base import (
     SCHEMA_VERSION,
 )
+from foe.core.models.settings import (
+    AnalysisSettings,
+    BetaPriorSettings,
+    Correction,
+    LiftPriorSettings,
+)
 from foe.core.models.dict_results import (
     InteractionScreenTerm,
     InteractionTerm,
@@ -96,6 +102,10 @@ __all__ = [
     "RiskFlag",
     "GATING_FLAGS",
     "SCHEMA_VERSION",
+    "AnalysisSettings",
+    "BetaPriorSettings",
+    "Correction",
+    "LiftPriorSettings",
     "LinAdjustmentRow",
     "SrmCheck",
     "SrmSegmentRow",

@@ -154,6 +154,19 @@
       "description": "Names of the variants (e.g., ['Control', 'Treatment'])",
       "title": "Labels"
     },
+    "look_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Your identifier for this look at the data (a date, 'look-3', a run id), echoed in analysis_settings. Set it only when the data are analysed more than once: a fixed-horizon test then gets the fixed_horizon_peeking flag.",
+      "title": "Look Id"
+    },
     "reduction_factor": {
       "anyOf": [
         {

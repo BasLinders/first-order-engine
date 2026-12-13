@@ -4,8 +4,20 @@ from foe.stats.distributions import chi2
 import numpy as np
 from typing import Dict, List, Any
 
+from foe.core.input_hash import coded, input_hash, numeric, segment
 from foe.core.models.base import SCHEMA_VERSION
 from foe.core.models.flags import RiskFlag
+from foe.core.models.settings import Correction, echo, settings_dict
+
+
+def _srm_settings(hash_: str, expected: List[float], alpha: float) -> Dict[str, Any]:
+    return settings_dict(echo(
+        hash_,
+        alpha=float(alpha),
+        alpha_per_comparison=float(alpha),
+        correction=Correction.NONE,
+        expected_ratio=[float(w) for w in expected],
+    ))
 
 
 class SRMEngine:
@@ -39,8 +51,14 @@ class SRMEngine:
         Standard Chi-Squared Goodness of Fit.
 
         "risk_flags" is ["srm_detected"] (a gating flag) when is_mismatch,
-        otherwise empty.
+        otherwise empty. "analysis_settings" echoes alpha and expected; its
+        input_hash covers the observed counts, in the order given.
         """
+        settings = _srm_settings(
+            input_hash([numeric("observed", observed)], sort_rows=False),
+            expected,
+            alpha,
+        )
         total = sum(observed)
         if total == 0 or sum(expected) == 0:
             return {
@@ -49,6 +67,7 @@ class SRMEngine:
                 "severity": 0.0,
                 "conclusion": "Invalid data: Total visitors or expected weights sum to zero.",
                 "risk_flags": [],
+                "analysis_settings": settings,
                 "schema_version": SCHEMA_VERSION,
             }
 
@@ -70,6 +89,7 @@ class SRMEngine:
                 is_mismatch, float(p_val), float(severity)
             ),
             "risk_flags": [RiskFlag.SRM_DETECTED.value] if is_mismatch else [],
+            "analysis_settings": settings,
             "schema_version": SCHEMA_VERSION,
         }
 
@@ -95,6 +115,12 @@ class SRMEngine:
         fails. It is diagnostic, not gating: segments are tested at alpha
         each, without a multiple-testing correction, so some fail by chance.
 
+        Every row carries the same "analysis_settings" (alpha,
+        expected_ratio). Its input_hash covers the variant column (as index
+        in sorted label order) and each dimension column present in df, rows
+        sorted; variant labels and column names are excluded, segment values
+        are not.
+
         Raises:
             ValueError: If expected_ratio does not have one weight per variant.
         """
@@ -105,6 +131,17 @@ class SRMEngine:
                 f"{variant_col} has {len(variants)} variants ({variants}). Give "
                 "one weight per variant, in sorted label order."
             )
+
+        present = [dim for dim in dimensions if dim in df.columns]
+        settings = _srm_settings(
+            input_hash(
+                [coded("arm", df[variant_col], variants)]
+                + [segment(df[dim]) for dim in present],
+                sort_rows=True,
+            ),
+            expected_ratio,
+            alpha,
+        )
 
         report = []
         for dim in dimensions:
@@ -138,6 +175,7 @@ class SRMEngine:
                                 [RiskFlag.SEGMENT_SRM_DETECTED.value]
                                 if res["is_mismatch"] else []
                             ),
+                            "analysis_settings": settings,
                             "schema_version": SCHEMA_VERSION,
                         }
                     )
