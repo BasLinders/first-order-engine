@@ -47,6 +47,7 @@ nav:
       - Schemas and versioning (A3): dev/design/schemas.md
       - Settings echo (A5): dev/design/settings-echo.md
       - Analyze facade (A4): dev/design/analyze-facade.md
+      - Calibration gate (C1.3): dev/design/calibration-gate.md
       - Derivations:
           - Relative-lift intervals: dev/derivations/relative-lift-intervals.md
           - Group-sequential boundaries: dev/derivations/group-sequential-boundaries.md

@@ -13,6 +13,16 @@ from foe.frequentist import FrequentistEngine
 from foe.core.models import ExperimentInput
 
 
+def pytest_addoption(parser):
+    """--calibration-report=PATH writes the calibration suite's rows as JSON (roadmap C1.3)."""
+    parser.addoption(
+        "--calibration-report",
+        default=None,
+        metavar="PATH",
+        help="Write the calibration suite's results (one row per cell) to PATH as JSON.",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Engine fixtures
 # ---------------------------------------------------------------------------
