@@ -190,6 +190,18 @@ summaries are already in each `BayesianResult`.
   boundary as 2.4.0, so the last 2.x has a correct method and A4a converts a correct engine.
 - **A4a, breaking (3.0.0):** §3, trajectory and dict results become models, with `to_frame()` for
   migration. `changes/*.breaking.md` with a migration table (old key or column → new field).
+- **Python 3.10 dropped in 3.0.0** (agreed 2026-12-13), in its own PR before A4a and released
+  with it:
+  - `requires-python = ">=3.11"`; the unit-test matrix becomes 3.11–3.14; the format, lint and
+    pull-request jobs move from 3.10 to 3.11.
+  - Python 3.10 reached end of life in October 2026, and numpy 2.3, scipy 1.16 and pandas 3.0
+    need 3.11 or later, so on 3.10 FOE is only tested against older versions.
+  - The 3.10 job is what installs scipy 1.15.3 today, the version the downstream consumer pins
+    (with numpy 2.3.1 and pandas 2.3.0). It is replaced by a job on 3.11 with exactly those pins,
+    so the consumer's stack stays tested on purpose instead of by accident.
+  - `docs/stability.md` gains a rule: a Python version is dropped only in a major release, and
+    only after its end of life.
+  - A `breaking` fragment.
 - **A4b, additive (3.x):** §4, the facade.
 
 Two PRs keep each reviewable; A4b depends on A4a for its `comparisons` types.
@@ -202,6 +214,7 @@ Two PRs keep each reviewable; A4b depends on A4a for its `comparisons` types.
 - `docs/stability.md` gets a 2.x → 3.0 migration section; the downstream consumer pins FOE and
   updates on its own schedule.
 - No numbers change: the trajectory values are the DataFrame values, renamed.
+- Python 3.10 is no longer supported from 3.0.0 (§6).
 
 ## 8. Tests
 

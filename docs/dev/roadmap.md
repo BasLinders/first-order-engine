@@ -151,6 +151,8 @@ In review: [design note](design/analyze-facade.md).
   `risk_flags`, `recommendation`, `analysis_settings`, available as JSON and as NumPy arrays.
 - The sequential and group-sequential DataFrame outputs become models.
 - Phase C adds a parallel `estimate()` facade for observational designs, on the same contract.
+- 3.0.0 also drops Python 3.10 (end of life), with a CI job on the downstream consumer's pinned
+  versions in its place ([A4 note §6](design/analyze-facade.md)).
 
 ### A5. Settings echo ☑
 
