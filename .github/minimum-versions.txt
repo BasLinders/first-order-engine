@@ -1,0 +1,7 @@
+# The lowest numpy / scipy / pandas versions FOE supports: exactly the floors in pyproject.toml
+# (tests/test_dependency_floors.py checks this). The "minimum versions" job in
+# .github/workflows/test.yml installs them as pip constraints and runs the suite on them.
+# The downstream consumer pins these same versions today.
+numpy==2.3.1
+scipy==1.15.3
+pandas==2.3.0

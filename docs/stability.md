@@ -37,6 +37,10 @@ FOE supports the Python versions that are still maintained upstream, from 3.11 o
 each of them. A Python version is dropped only in a major release, only after it has reached its
 end of life, and the release before announces it.
 
+The lowest supported numpy, scipy and pandas are the floors in `pyproject.toml` (numpy 2.3.1,
+scipy 1.15.3, pandas 2.3.0 since FOE 3.0). CI runs the test suite on exactly those versions as
+well as on the newest ones. Floors go up only in a major release.
+
 ## `schema_version`
 
 Every top-level result carries `schema_version`, currently `"1"`: `FrequentistResult`,
