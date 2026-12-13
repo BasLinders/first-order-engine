@@ -19,7 +19,7 @@ from foe.core.models.settings import (
     Correction,
     LiftPriorSettings,
 )
-from foe.core.models.dict_results import (
+from foe.core.models.rows import (
     InteractionScreenTerm,
     InteractionTerm,
     LinAdjustmentRow,
@@ -52,6 +52,17 @@ from foe.core.models.continuous import (
 from foe.core.models.sequential import (
     SequentialDataPoint,
     SequentialConfig,
+)
+from foe.core.models.sequential_options import (
+    GSDSpendingMethod,
+    GroupSequentialStatus,
+    SequentialStatus,
+)
+from foe.core.models.trajectory import (
+    GroupSequentialLook,
+    GroupSequentialTrajectory,
+    SequentialLook,
+    SequentialTrajectory,
 )
 from foe.core.models.forecasting import (
     ForecastGranularity,
@@ -126,6 +137,13 @@ __all__ = [
     "ContinuousMetricResult",
     "SequentialDataPoint",
     "SequentialConfig",
+    "GSDSpendingMethod",
+    "GroupSequentialStatus",
+    "SequentialStatus",
+    "GroupSequentialLook",
+    "GroupSequentialTrajectory",
+    "SequentialLook",
+    "SequentialTrajectory",
     "ForecastGranularity",
     "GrowthMode",
     "SeasonalityMode",

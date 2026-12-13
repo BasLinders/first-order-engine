@@ -65,7 +65,9 @@ first-order-engine/
 │   │   ├── models/              # Pydantic input/output models; import from foe.core.models
 │   │   │   ├── base.py          # FoeModel base (JSON encoding), SCHEMA_VERSION
 │   │   │   ├── flags.py         # RiskFlag codes and severities
-│   │   │   ├── dict_results.py  # TypedDict descriptions of the dict results
+│   │   │   ├── rows.py          # Row results: Lin, SRM and interaction rows
+│   │   │   ├── trajectory.py    # Sequential and group-sequential trajectories
+│   │   │   ├── sequential_options.py  # Spending functions and trajectory statuses
 │   │   │   ├── common.py        # AlternativeHypothesis, ExperimentInput, BusinessCaseInput
 │   │   │   ├── frequentist.py   # Frequentist, Boschloo and decision-risk results
 │   │   │   ├── bayesian.py      # BayesianResult

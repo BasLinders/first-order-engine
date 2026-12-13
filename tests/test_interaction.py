@@ -27,6 +27,7 @@ import pandas as pd
 import pytest
 
 from foe.interaction import InteractionEngine
+from foe.schemas import to_json
 
 TOL = dict(rel=1e-8, abs=1e-12)
 KEYS = {
@@ -135,22 +136,22 @@ class TestContract:
         make, cols, expected = CASES[case]
         results, warnings = engine.run_interaction_analysis(make(), cols)
         assert warnings == []
-        assert [r["raw_term"] for r in results] == [e[0] for e in expected]
+        assert [r.raw_term for r in results] == [e[0] for e in expected]
         for r, (raw, term, coef, se, z, p, sig, conclusion) in zip(results, expected):
-            assert set(r) == KEYS
-            assert r["risk_flags"] == []
-            assert r["term"] == term
-            assert r["is_interaction"] is (":" in raw)
-            assert r["coefficient"] == pytest.approx(coef, **TOL)
-            assert r["std_err"] == pytest.approx(se, **TOL)
-            assert r["z_score"] == pytest.approx(z, **TOL)
-            assert r["p_value"] == pytest.approx(p, rel=1e-8, abs=1e-300)
-            assert r["is_significant"] is sig
-            assert r["conclusion"].split(":")[0] == conclusion
+            assert set(r.model_dump()) == KEYS
+            assert r.risk_flags == []
+            assert r.term == term
+            assert r.is_interaction is (":" in raw)
+            assert r.coefficient == pytest.approx(coef, **TOL)
+            assert r.std_err == pytest.approx(se, **TOL)
+            assert r.z_score == pytest.approx(z, **TOL)
+            assert r.p_value == pytest.approx(p, rel=1e-8, abs=1e-300)
+            assert r.is_significant is sig
+            assert r.conclusion.split(":")[0] == conclusion
 
     def test_json_serializable(self, engine):
         results, warnings = engine.run_interaction_analysis(three_tests(), ["t1", "t2", "t3"])
-        json.dumps({"results": results, "warnings": warnings})
+        json.loads(to_json({"results": results, "warnings": warnings}))
 
     def test_repeated_combinations_are_summed(self, engine):
         df = two()
@@ -162,16 +163,16 @@ class TestContract:
         b, wb = engine.run_interaction_analysis(split, ["t1", "t2"])
         assert wb == []
         for x, y in zip(a, b):
-            assert x["raw_term"] == y["raw_term"]
-            assert x["coefficient"] == pytest.approx(y["coefficient"], rel=1e-10)
-            assert x["std_err"] == pytest.approx(y["std_err"], rel=1e-10)
+            assert x.raw_term == y.raw_term
+            assert x.coefficient == pytest.approx(y.coefficient, rel=1e-10)
+            assert x.std_err == pytest.approx(y.std_err, rel=1e-10)
 
     def test_three_by_three_column_order(self, engine):
         df = pd.DataFrame(list(itertools.product("ABC", "XYZ")), columns=["a", "b"])
         df["visitors"] = 1000
         df["conversions"] = [90, 95, 100, 105, 110, 98, 102, 93, 97]
         results, _ = engine.run_interaction_analysis(df, ["a", "b"])
-        assert [r["raw_term"] for r in results] == [
+        assert [r.raw_term for r in results] == [
             "Intercept", "C(a)[T.B]", "C(a)[T.C]", "C(b)[T.Y]", "C(b)[T.Z]",
             "C(a)[T.B]:C(b)[T.Y]", "C(a)[T.C]:C(b)[T.Y]",
             "C(a)[T.B]:C(b)[T.Z]", "C(a)[T.C]:C(b)[T.Z]",
@@ -182,7 +183,7 @@ class TestContract:
         # labels behave the same as their string form.
         for labels in (["10", "10", "9", "9"], [10, 10, 9, 9]):
             results, _ = engine.run_interaction_analysis(two().assign(t1=labels), ["t1", "t2"])
-            assert results[1]["raw_term"] == "C(t1)[T.9]"
+            assert results[1].raw_term == "C(t1)[T.9]"
 
 
 class TestSeparation:
@@ -191,19 +192,19 @@ class TestSeparation:
         df = two().assign(conversions=[0, 810, 830, 960])
         results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
         assert warnings == [SEPARATION]
-        assert all(r["risk_flags"] == ["separation"] for r in results)
+        assert all(r.risk_flags == ["separation"] for r in results)
         r_coef = [-31.819830032397935, 28.444259434467934, 28.431471924230678, -28.272274020950761]
-        assert [r["coefficient"] for r in results] == pytest.approx(r_coef, rel=1e-6)
-        assert all(r["std_err"] > 1e4 and r["p_value"] > 0.999 for r in results)
-        assert not any(r["is_significant"] for r in results)
+        assert [r.coefficient for r in results] == pytest.approx(r_coef, rel=1e-6)
+        assert all(r.std_err > 1e4 and r.p_value > 0.999 for r in results)
+        assert not any(r.is_significant for r in results)
 
     def test_full_rate_combination_matches_r(self, engine):
         df = two().assign(visitors=[100, 24800, 25100, 24900], conversions=[100, 810, 830, 960])
         results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
         assert warnings == [SEPARATION]
         r_coef = [27.311165722363452, -30.686736320293445, -30.699523830530694, 30.858721733810615]
-        assert [r["coefficient"] for r in results] == pytest.approx(r_coef, rel=1e-6)
-        assert all(r["std_err"] > 1e4 and r["p_value"] > 0.999 for r in results)
+        assert [r.coefficient for r in results] == pytest.approx(r_coef, rel=1e-6)
+        assert all(r.std_err > 1e4 and r.p_value > 0.999 for r in results)
 
     def test_separation_on_summed_combination(self, engine):
         # Rows are summed per combination before the check: two rows for A/A,
@@ -211,7 +212,7 @@ class TestSeparation:
         df = pd.concat([two(), two().iloc[[0]].assign(conversions=0)])
         results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
         assert warnings == []
-        assert all(r["risk_flags"] == [] for r in results)
+        assert all(r.risk_flags == [] for r in results)
 
 
 class TestNotEstimable:
@@ -229,24 +230,24 @@ class TestNotEstimable:
             (0.0850955966239314993, 0.124176660063374189),
         ]
         for r, (coef, se) in zip(results, r_terms):
-            assert r["coefficient"] == pytest.approx(coef, **TOL)
-            assert r["std_err"] == pytest.approx(se, **TOL)
+            assert r.coefficient == pytest.approx(coef, **TOL)
+            assert r.std_err == pytest.approx(se, **TOL)
         last = results[-1]
-        assert last["raw_term"] == "C(t1)[T.B]:C(t2)[T.B]:C(t3)[T.B]"
-        assert all(math.isnan(last[k]) for k in ("coefficient", "std_err", "z_score", "p_value"))
-        assert last["is_significant"] is False
-        assert last["conclusion"].startswith("Not estimable")
+        assert last.raw_term == "C(t1)[T.B]:C(t2)[T.B]:C(t3)[T.B]"
+        assert all(math.isnan(getattr(last, k)) for k in ("coefficient", "std_err", "z_score", "p_value"))
+        assert last.is_significant is False
+        assert last.conclusion.startswith("Not estimable")
         assert len(warnings) == 1 and warnings[0].startswith("Not estimable: t1 (B) & t2 (B) & t3 (B)")
-        assert last["risk_flags"] == ["term_not_estimable"]
-        assert all(r["risk_flags"] == [] for r in results[:-1])
+        assert last.risk_flags == ["term_not_estimable"]
+        assert all(r.risk_flags == [] for r in results[:-1])
 
     def test_confounded_terms_without_zero_columns(self, engine):
         # Only A/A and B/B: t2's effect and the interaction are confounded
         # with t1's, though none of their columns is all zeros. R: NA for both.
         df = pd.DataFrame({"t1": ["A", "B"], "t2": ["A", "B"], "visitors": [1000, 1000], "conversions": [100, 120]})
         results, warnings = engine.run_interaction_analysis(df, ["t1", "t2"])
-        assert results[1]["coefficient"] == pytest.approx(np.log(120 / 880) - np.log(100 / 900), **TOL)
-        assert [math.isnan(r["coefficient"]) for r in results] == [False, False, True, True]
+        assert results[1].coefficient == pytest.approx(np.log(120 / 880) - np.log(100 / 900), **TOL)
+        assert [math.isnan(r.coefficient) for r in results] == [False, False, True, True]
         assert warnings == [
             "Not estimable: t2 (B), t1 (B) & t2 (B) — Clash/Synergy. Some variant "
             "combinations have no data, so these terms cannot be separated from the "
@@ -255,7 +256,7 @@ class TestNotEstimable:
 
     def test_single_variant_test_has_no_terms(self, engine):
         results, warnings = engine.run_interaction_analysis(two().assign(t2="A"), ["t1", "t2"])
-        assert [r["raw_term"] for r in results] == ["Intercept", "C(t1)[T.B]"]
+        assert [r.raw_term for r in results] == ["Intercept", "C(t1)[T.B]"]
         assert warnings == []
 
 
@@ -265,20 +266,20 @@ class TestLabels:
         df = two().assign(t1=["ctrl", "ctrl", "a:b]", "a:b]"])
         results, _ = engine.run_interaction_analysis(df, ["t1", "t2"])
         main = results[1]
-        assert main["raw_term"] == "C(t1)[T.ctrl]"
-        assert results[3]["raw_term"] == "C(t1)[T.ctrl]:C(t2)[T.B]"
+        assert main.raw_term == "C(t1)[T.ctrl]"
+        assert results[3].raw_term == "C(t1)[T.ctrl]:C(t2)[T.B]"
         df = two().assign(t2=["ctrl", "a:b]", "ctrl", "a:b]"])
         results, _ = engine.run_interaction_analysis(df, ["t1", "t2"])
-        assert results[2]["term"] == "t2 (ctrl)"
-        assert results[2]["is_interaction"] is False
-        assert results[2]["conclusion"].split(":")[0] in {"Flat", "Significant Positive Independent Effect", "Significant Negative Independent Effect"}
+        assert results[2].term == "t2 (ctrl)"
+        assert results[2].is_interaction is False
+        assert results[2].conclusion.split(":")[0] in {"Flat", "Significant Positive Independent Effect", "Significant Negative Independent Effect"}
 
     def test_column_names_with_spaces(self, engine):
         df = two().rename(columns={"t1": "hero test", "t2": "cart test"})
         results, _ = engine.run_interaction_analysis(df, ["hero test", "cart test"])
         expected, _ = engine.run_interaction_analysis(two(), ["t1", "t2"])
-        assert results[3]["term"] == "hero test (B) & cart test (B) — Clash/Synergy"
-        assert results[3]["coefficient"] == pytest.approx(expected[3]["coefficient"], rel=1e-12)
+        assert results[3].term == "hero test (B) & cart test (B) — Clash/Synergy"
+        assert results[3].coefficient == pytest.approx(expected[3].coefficient, rel=1e-12)
 
 
 class TestValidation:

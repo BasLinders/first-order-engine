@@ -20,18 +20,18 @@ def test_segment_missing_a_variant_is_flagged_not_skipped():
     ])
     report = SRMEngine().diagnose_segments(df, ["device"], "variant", [0.5, 0.5])
 
-    by_segment = {r["segment"]: r for r in report}
+    by_segment = {r.segment: r for r in report}
     assert set(by_segment) == {"desktop", "mobile"}
-    assert by_segment["mobile"]["status"] == "FAIL (SRM)"
-    assert by_segment["desktop"]["status"] == "PASS"
-    assert report[0]["segment"] == "mobile"  # worst first
+    assert by_segment["mobile"].status == "FAIL (SRM)"
+    assert by_segment["desktop"].status == "PASS"
+    assert report[0].segment == "mobile"  # worst first
 
 
 def test_expected_ratio_follows_sorted_variant_labels():
     # 'B' sorts before 'C', so [0.25, 0.75] means B 25%, C 75%.
     df = _visits([("all", "C", 750), ("all", "B", 250)])
     report = SRMEngine().diagnose_segments(df, ["device"], "variant", [0.25, 0.75])
-    assert report[0]["status"] == "PASS"
+    assert report[0].status == "PASS"
 
 
 def test_expected_ratio_length_must_match_variants():

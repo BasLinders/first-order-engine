@@ -161,7 +161,8 @@ as it is in the fixed-horizon engine today (C2.1 replaces it with Dunnett in bot
 The DataFrame keeps its columns, so the change is not breaking; its values change:
 
 - `marginal_z_bound`: the boundary c_k of §3.2 (from the second look on; and at every look for
-  O'Brien–Fleming-type, defect 2). The name stays until A4a renames it `z_bound`.
+  O'Brien–Fleming-type, defect 2). FOE 3.0 (A4a) renames it `z_bound`, and `info_fraction_t`
+  `information_fraction`, on the `GroupSequentialLook` model that replaces the DataFrame.
 - `alpha_spent`: the cumulative α*(t_k), as now, with the corrected O'Brien–Fleming-type function
   and the Šidák level.
 - `status`: the same values, decided on c_k, and final once crossed.

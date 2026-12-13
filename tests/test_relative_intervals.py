@@ -289,10 +289,10 @@ def _lin_frame(seed=3, n=4000, effect=0.4):
 @pytest.mark.parametrize("effect", [0.0, 0.15, 0.4])
 def test_lin_relative_interval_agrees_with_test(effect):
     out = run_lin_adjustment(_lin_frame(effect=effect), "y", "pre", control_label="control")[0]
-    low, high = out["ci_relative"]
-    assert out["ci_relative_method"] == "fieller"
-    assert (not (low <= 0 <= high)) == out["is_significant"]
-    assert low < out["relative_lift"] < high
+    low, high = out.ci_relative
+    assert out.ci_relative_method == "fieller"
+    assert (not (low <= 0 <= high)) == out.is_significant
+    assert low < out.relative_lift < high
 
 
 # --------------------------------------------------------------------- #

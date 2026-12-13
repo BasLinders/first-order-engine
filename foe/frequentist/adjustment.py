@@ -8,10 +8,9 @@ import pandas as pd
 
 from foe.core.input_hash import coded, input_hash, numeric
 from foe.core.models import AlternativeHypothesis, RiskFlag
-from foe.core.models.settings import echo, settings_dict
+from foe.core.models.rows import LinAdjustmentRow
+from foe.core.models.settings import echo
 from foe.core.settings_echo import correction_for, peeking_flags
-from foe.core.models.base import SCHEMA_VERSION
-from foe.core.models.flags import flag_codes
 from foe.stats.regression import ols_hc3
 from foe.frequentist.confidence import (
     RELATIVE_CI_FIELLER,
@@ -58,7 +57,7 @@ def run_lin_adjustment(
     control_label: Optional[str] = None,
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
     look_id: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+) -> List[LinAdjustmentRow]:
     """
     Lin's Adjustment (2013). More robust than CUPED for heterogeneous effects.
     Regression: Y ~ Treatment * (Covariate - mean(Covariate)). HC3 robust SEs.
@@ -83,22 +82,23 @@ def run_lin_adjustment(
         look_id:         Your identifier for this look at the data; set it
                          only when the data are analysed more than once.
 
-    Each result's "alpha" is the adjusted threshold actually applied.
-    "relative_lift" is None when the fitted control mean is 0.
+    Returns one LinAdjustmentRow per challenger. Its alpha is the adjusted
+    threshold actually applied. relative_lift is None when the fitted
+    control mean is 0.
 
-    "ci_relative" is Fieller's interval (Fieller 1954) for relative_lift,
+    ci_relative is Fieller's interval (Fieller 1954) for relative_lift,
     from the adjusted arm means at the covariate mean and their HC3
     covariance: control = intercept, challenger = intercept + effect. It
     excludes 0 exactly when is_significant. None when relative_lift is None
     or the standard error is nan; (-inf, inf) when the control mean is too
-    imprecise to bound a ratio. "ci_relative_method" is "fieller" or None.
+    imprecise to bound a ratio. ci_relative_method is "fieller" or None.
 
-    "risk_flags" lists code strings (see foe.core.models.RiskFlag):
+    risk_flags (see foe.core.models.RiskFlag):
     control_inferred when control_label is omitted;
     relative_interval_undefined / relative_interval_unbounded as for
     run_synthesis; fixed_horizon_peeking when look_id is set.
 
-    "analysis_settings" (a plain dict, see AnalysisSettings) echoes alpha
+    analysis_settings (AnalysisSettings) echoes alpha
     before and after Šidák, the alternative and look_id. Its input_hash
     covers the variant (as arm index, control first), outcome and covariate
     columns, rows sorted; labels and column names are excluded.
@@ -135,7 +135,7 @@ def run_lin_adjustment(
         baseline = control_label
     challengers = [v for v in variants if v != baseline]
     adj_alpha = apply_sidak(alpha, len(variants))
-    settings = settings_dict(echo(
+    settings = echo(
         input_hash(
             [
                 coded("arm", df[variant_col], [baseline] + challengers),
@@ -149,7 +149,7 @@ def run_lin_adjustment(
         alpha_per_comparison=float(adj_alpha),
         correction=correction_for(len(variants)),
         alternative=AlternativeHypothesis(alternative),
-    ))
+    )
 
     # Design: [1, D_c..., x, D_c * x...] with D_c the challenger dummies
     # (treatment coding against the baseline) and x the centered covariate.
@@ -196,26 +196,21 @@ def run_lin_adjustment(
         flags += peeking_flags(look_id)
 
         results.append(
-            {
-                "variant": challenger,
-                "control": baseline,
-                "p_value": float(p_val),
-                "alpha": float(adj_alpha),
-                "is_significant": bool(p_val < adj_alpha),
-                "absolute_lift": ate,
-                "relative_lift": relative_lift,
-                "ci": list(
-                    compute_interval_difference(ate, se, adj_alpha, alternative)
-                ),
-                "std_err": se,
-                "ci_relative": list(ci_rel) if ci_rel is not None else None,
-                "ci_relative_method": (
-                    RELATIVE_CI_FIELLER if ci_rel is not None else None
-                ),
-                "risk_flags": flag_codes(flags),
-                "analysis_settings": settings,
-                "schema_version": SCHEMA_VERSION,
-            }
+            LinAdjustmentRow(
+                variant=challenger,
+                control=baseline,
+                p_value=float(p_val),
+                alpha=float(adj_alpha),
+                is_significant=bool(p_val < adj_alpha),
+                absolute_lift=ate,
+                relative_lift=relative_lift,
+                ci=list(compute_interval_difference(ate, se, adj_alpha, alternative)),
+                std_err=se,
+                ci_relative=list(ci_rel) if ci_rel is not None else None,
+                ci_relative_method=RELATIVE_CI_FIELLER if ci_rel is not None else None,
+                risk_flags=flags,
+                analysis_settings=settings,
+            )
         )
 
     return results

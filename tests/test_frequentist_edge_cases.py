@@ -147,7 +147,7 @@ def test_lin_ci_respects_alpha():
     for a in (0.01, 0.05, 0.20):
         ci = FrequentistEngine.run_lin_adjustment(
             df, "converted", "pre", alpha=a, control_label="control"
-        )[0]["ci"]
+        )[0].ci
         widths.append(ci[1] - ci[0])
     assert widths[0] > widths[1] > widths[2]
 
@@ -157,9 +157,9 @@ def test_lin_explicit_control_label():
     res = FrequentistEngine.run_lin_adjustment(
         df, "converted", "pre", control_label="control"
     )
-    assert [r["variant"] for r in res] == ["Alt"]
-    assert res[0]["control"] == "control"
-    assert res[0]["absolute_lift"] > 0
+    assert [r.variant for r in res] == ["Alt"]
+    assert res[0].control == "control"
+    assert res[0].absolute_lift > 0
 
 
 def test_lin_unknown_control_label_raises():
@@ -175,11 +175,11 @@ def test_lin_two_sided_p_and_ci_are_wald_z():
     res = FrequentistEngine.run_lin_adjustment(
         _lin_frame(), "converted", "pre", control_label="control"
     )[0]
-    z = res["absolute_lift"] / res["std_err"]
-    assert res["p_value"] == pytest.approx(2 * norm.sf(abs(z)), rel=1e-12)
-    half = norm.ppf(0.975) * res["std_err"]
-    assert res["ci"] == pytest.approx(
-        [res["absolute_lift"] - half, res["absolute_lift"] + half], rel=1e-12
+    z = res.absolute_lift / res.std_err
+    assert res.p_value == pytest.approx(2 * norm.sf(abs(z)), rel=1e-12)
+    half = norm.ppf(0.975) * res.std_err
+    assert res.ci == pytest.approx(
+        [res.absolute_lift - half, res.absolute_lift + half], rel=1e-12
     )
 
 
@@ -191,8 +191,8 @@ def test_lin_one_sided():
     greater = FrequentistEngine.run_lin_adjustment(
         df, "converted", "pre", control_label="control", alternative=GREATER
     )[0]
-    assert greater["p_value"] == pytest.approx(two["p_value"] / 2)
-    assert math.isinf(greater["ci"][1])
+    assert greater.p_value == pytest.approx(two.p_value / 2)
+    assert math.isinf(greater.ci[1])
 
 
 def test_lin_applies_sidak_for_three_variants():
@@ -201,7 +201,7 @@ def test_lin_applies_sidak_for_three_variants():
         df, "converted", "pre", alpha=0.05, control_label="control"
     )
     assert len(res) == 2
-    assert all(r["alpha"] == pytest.approx(apply_sidak(0.05, 3)) for r in res)
+    assert all(r.alpha == pytest.approx(apply_sidak(0.05, 3)) for r in res)
 
 
 # --------------------------------------------------------------------- #

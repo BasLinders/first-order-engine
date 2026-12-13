@@ -4,9 +4,9 @@ import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple
 
 from foe.core.input_hash import coded, input_hash, numeric, text_labels
-from foe.core.models.base import SCHEMA_VERSION
-from foe.core.models.settings import Correction, echo, settings_dict
-from foe.core.models.flags import RiskFlag, flag_codes
+from foe.core.models.flags import RiskFlag
+from foe.core.models.rows import InteractionScreenTerm, InteractionTerm
+from foe.core.models.settings import AnalysisSettings, Correction, echo
 from foe.interaction.design import DesignColumn, factorial_design
 from foe.stats.distributions import chi2, norm
 from foe.stats.glm import BinomialGLMResult, binomial_glm
@@ -25,7 +25,7 @@ _NOT_ESTIMABLE_CONCLUSION = (
 
 def _interaction_settings(
     df: pd.DataFrame, test_cols: List[str], alpha: float, correction: Correction
-) -> Dict[str, Any]:
+) -> AnalysisSettings:
     """
     analysis_settings of both interaction methods. input_hash covers each
     test column (as index in sorted label order, labels excluded),
@@ -38,12 +38,12 @@ def _interaction_settings(
             coded("test", labels, sorted({v for v in labels if v is not None}))
         )
     columns += [numeric("conversions", df["conversions"]), numeric("visitors", df["visitors"])]
-    return settings_dict(echo(
+    return echo(
         input_hash(columns, sort_rows=True),
         alpha=float(alpha),
         alpha_per_comparison=float(alpha),
         correction=correction,
-    ))
+    )
 
 
 class InteractionEngine:
@@ -143,22 +143,23 @@ class InteractionEngine:
 
     def run_interaction_analysis(
         self, df: pd.DataFrame, test_cols: List[str], alpha: float = 0.05
-    ) -> Tuple[List[Dict[str, Any]], List[str]]:
+    ) -> Tuple[List[InteractionTerm], List[str]]:
         """
         Fits the full-factorial binomial GLM (logit link) on the variant
         combinations, summed over rows, and returns one row per model term.
         Each test's reference level is its alphabetically first variant.
 
         Returns:
-            results (list[dict]): One entry per model term, in the design's
-                column order, with JSON-serializable fields: term, raw_term
+            results (list[InteractionTerm]): One entry per model term, in
+                the design's column order, with fields: term, raw_term
                 (formula notation, e.g. C(t1)[T.B]:C(t2)[T.B]), is_interaction,
                 coefficient, std_err, z_score, p_value, is_significant,
                 conclusion. A term the data cannot estimate (its variant
                 combinations are missing) has nan coefficient, std_err,
                 z_score and p_value. analysis_settings: alpha, correction
                 ("none") and input_hash (each test column as index in
-                sorted label order, conversions, visitors, rows sorted). risk_flags (list[str]): separation or
+                sorted label order, conversions, visitors, rows sorted).
+                risk_flags: separation or
                 not_converged (model-level, on every term) and
                 term_not_estimable (that term only).
             fit_warnings (list[str]): Human-readable messages: perfect
@@ -204,9 +205,9 @@ class InteractionEngine:
             )
 
         results = self._format_results(columns, fit, alpha, model_flags)
-        for row in results:
-            row["analysis_settings"] = settings
-        return results, fit_warnings
+        return [
+            InteractionTerm(**row, analysis_settings=settings) for row in results
+        ], fit_warnings
 
     def _format_results(
         self,
@@ -253,11 +254,10 @@ class InteractionEngine:
                     "p_value": float(p),
                     "is_significant": bool(p < alpha),
                     "conclusion": conclusion,
-                    "risk_flags": flag_codes(
+                    "risk_flags": (
                         [*model_flags, RiskFlag.TERM_NOT_ESTIMABLE]
-                        if aliased else model_flags
+                        if aliased else list(model_flags)
                     ),
-                    "schema_version": SCHEMA_VERSION,
                 }
             )
         return results
@@ -266,7 +266,7 @@ class InteractionEngine:
 
     def screen_pairwise_interactions(
         self, df: pd.DataFrame, test_cols: List[str], alpha: float = 0.05
-    ) -> Tuple[List[Dict[str, Any]], List[str]]:
+    ) -> Tuple[List[InteractionScreenTerm], List[str]]:
         r"""
         Screens every pair of concurrent tests for an interaction, the way
         large experimentation platforms monitor overlapping experiments.
@@ -294,9 +294,9 @@ class InteractionEngine:
         screened. `is_significant` and `conclusion` use `q_value`.
 
         Returns:
-            results (list[dict]): One entry per interaction term, in pair
-                order (test_cols order) and, within a pair, the design's
-                column order. Each entry has the keys of run_interaction_analysis
+            results (list[InteractionScreenTerm]): One entry per interaction
+                term, in pair order (test_cols order) and, within a pair,
+                the design's column order. Each entry has the keys of run_interaction_analysis
                 (term, raw_term, coefficient, std_err, z_score, p_value,
                 is_significant, conclusion; raw_term in formula notation, so
                 `":" in raw_term` holds), plus:
@@ -338,20 +338,24 @@ class InteractionEngine:
                 screen_warnings.append(pair_warning)
 
         q_values = benjamini_hochberg([r["p_value"] for r in rows])
+        results = []
         for row, q in zip(rows, q_values):
             q = float(q)
-            row["q_value"] = q
-            row["is_significant"] = bool(q < alpha)
-            row["analysis_settings"] = settings
-            row["conclusion"] = self.generate_interaction_conclusion(
+            conclusion = self.generate_interaction_conclusion(
                 term_label=row["term"],
                 coef=row["coefficient"],
                 p_value=q,
                 alpha=alpha,
                 is_interaction=True,
             )
-
-        return rows, screen_warnings
+            results.append(InteractionScreenTerm(
+                **row,
+                q_value=q,
+                is_significant=bool(q < alpha),
+                conclusion=conclusion,
+                analysis_settings=settings,
+            ))
+        return results, screen_warnings
 
     @staticmethod
     def _screen_pair(
@@ -390,7 +394,7 @@ class InteractionEngine:
             )
 
         warning = ""
-        pair_flags: List[str] = []
+        pair_flags: List[RiskFlag] = []
         if ((conversions == 0) | (conversions == visitors)).any():
             # Haldane-Anscombe correction: the log-odds of a 0% or 100% cell
             # is infinite, so add half a conversion and half a non-conversion
@@ -402,7 +406,7 @@ class InteractionEngine:
                 f"rate, so 0.5 was added to the conversions and non-conversions of "
                 f"every combination for this pair. Treat its estimates with caution."
             )
-            pair_flags = [RiskFlag.CONTINUITY_CORRECTION_APPLIED.value]
+            pair_flags = [RiskFlag.CONTINUITY_CORRECTION_APPLIED]
 
         non_conversions = visitors - conversions
         log_odds = np.log(conversions / non_conversions)
@@ -446,7 +450,6 @@ class InteractionEngine:
                     "pair_df": pair_df,
                     "pair_p_value": pair_p,
                     "risk_flags": list(pair_flags),
-                    "schema_version": SCHEMA_VERSION,
                 }
             )
         return rows, warning

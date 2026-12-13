@@ -164,11 +164,11 @@ def lin_frame(seed=0, n=400):
 def test_lin_flags_inferred_control():
     df = lin_frame()
     (inferred,) = FrequentistEngine.run_lin_adjustment(df, "y", "pre", "variant")
-    assert inferred["risk_flags"] == ["control_inferred"]
+    assert inferred.risk_flags == ["control_inferred"]
     (given,) = FrequentistEngine.run_lin_adjustment(
         df, "y", "pre", "variant", control_label="control"
     )
-    assert given["risk_flags"] == []
+    assert given.risk_flags == []
 
 
 def test_high_false_positive_risk():
@@ -193,11 +193,11 @@ def test_bayesian_result_carries_an_empty_list():
 
 def test_srm_detected_is_gating():
     bad = SRMEngine.calculate_chi_squared([5000, 5600], [0.5, 0.5])
-    assert bad["is_mismatch"] and bad["risk_flags"] == ["srm_detected"]
-    assert RiskFlag(bad["risk_flags"][0]).is_gating
+    assert bad.is_mismatch and bad.risk_flags == ["srm_detected"]
+    assert RiskFlag(bad.risk_flags[0]).is_gating
     ok = SRMEngine.calculate_chi_squared([5000, 5010], [0.5, 0.5])
-    assert ok["risk_flags"] == []
-    assert SRMEngine.calculate_chi_squared([0, 0], [0.5, 0.5])["risk_flags"] == []
+    assert ok.risk_flags == []
+    assert SRMEngine.calculate_chi_squared([0, 0], [0.5, 0.5]).risk_flags == []
 
 
 def test_segment_srm_is_diagnostic_per_row():
@@ -206,10 +206,10 @@ def test_segment_srm_is_diagnostic_per_row():
         "device": ["mobile"] * 300 + ["desktop"] * 700 + ["mobile"] * 700 + ["desktop"] * 300,
     })
     report = SRMEngine().diagnose_segments(df, ["device"], "variant", [0.5, 0.5])
-    assert all(row["risk_flags"] == ["segment_srm_detected"] for row in report)
+    assert all(row.risk_flags == ["segment_srm_detected"] for row in report)
     balanced = df.assign(device="all")
     (row,) = SRMEngine().diagnose_segments(balanced, ["device"], "variant", [0.5, 0.5])
-    assert row["risk_flags"] == []
+    assert row.risk_flags == []
 
 
 # --------------------------------------------------------------------- #
@@ -233,12 +233,12 @@ def test_not_converged_is_set_on_every_term(monkeypatch):
     monkeypatch.setattr(_interaction_engine, "binomial_glm", stalled)
     results, warnings = InteractionEngine().run_interaction_analysis(two_tests(), ["t1", "t2"])
     assert any("did not converge" in w for w in warnings)
-    assert all(r["risk_flags"] == ["not_converged"] for r in results)
+    assert all(r.risk_flags == ["not_converged"] for r in results)
 
 
 def test_screen_without_correction_has_no_flags():
     results, warnings = InteractionEngine().screen_pairwise_interactions(two_tests(), ["t1", "t2"])
-    assert warnings == [] and all(r["risk_flags"] == [] for r in results)
+    assert warnings == [] and all(r.risk_flags == [] for r in results)
 
 
 # --------------------------------------------------------------------- #

@@ -12,13 +12,14 @@ added, as optional fields, with the roadmap item that gives them a value
 """
 
 from enum import Enum
-from typing import Annotated, Any, Dict, List, Optional
+from typing import Annotated, Any, List, Optional
 
-from pydantic import AfterValidator, Field
+from pydantic import Field
 
 from foe.core.models.base import FoeModel
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
+from foe.core.models.sequential_options import GSDSpendingMethod
 from foe.core.version import __version__
 
 
@@ -27,6 +28,7 @@ class Correction(str, Enum):
 
     NONE = "none"
     SIDAK = "sidak"
+    BONFERRONI = "bonferroni"
     BENJAMINI_HOCHBERG = "benjamini_hochberg"
 
 
@@ -104,6 +106,21 @@ class AnalysisSettings(FoeModel):
     count_max_unique: Optional[int] = None
     count_max_unique_ratio: Optional[float] = None
     zero_inflation_threshold: Optional[float] = None
+    tau: Optional[float] = Field(
+        default=None, description="Mixing variance of the mixture sequential test (MDE²)."
+    )
+    type_ii_error: Optional[float] = Field(
+        default=None, description="Type II error that sets the sequential futility boundary."
+    )
+    max_visitors: Optional[int] = Field(
+        default=None, description="Planned visitors: the cap, or the group-sequential horizon."
+    )
+    spending_function: Optional[GSDSpendingMethod] = Field(
+        default=None, description="Lan-DeMets spending function of a group-sequential test."
+    )
+    baseline_rate: Optional[float] = Field(
+        default=None, description="Fixed baseline rate of a one-sample sequential test."
+    )
 
 
 ANALYSIS_SETTINGS_DESCRIPTION = (
@@ -123,15 +140,6 @@ def echo(input_hash: str, look_id: Optional[str] = None, **settings: Any) -> Ana
     return AnalysisSettings(
         input_hash=input_hash, foe_version=__version__, look_id=look_id, **settings
     )
-
-
-def settings_dict(settings: AnalysisSettings) -> Dict[str, Any]:
-    """``settings`` as the plain JSON-ready dict that dict results carry."""
-    return settings.model_dump(mode="json")
-
-
-# Key type for dict results: validates as AnalysisSettings, stays a plain dict.
-AnalysisSettingsDict = Annotated[AnalysisSettings, AfterValidator(settings_dict)]
 
 
 __all__ = [

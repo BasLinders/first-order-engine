@@ -129,8 +129,8 @@ results are out of scope (not inference results), and the negative binomial rout
 
 ### A3. Schemas and versioning ☑
 
-Done: [design note](design/schemas.md) and user-facing [Stability and JSON](../stability.md). Dict
-results stay dicts with `TypedDict` schemas until A4 turns them into models.
+Done: [design note](design/schemas.md) and user-facing [Stability and JSON](../stability.md). The
+dict results had `TypedDict` schemas until A4a turned them into models.
 
 - A JSON schema for every input, output, state and plan model, exported from one place (e.g.
   `foe.schemas.all_schemas()`).
@@ -142,8 +142,9 @@ results stay dicts with `TypedDict` schemas until A4 turns them into models.
 
 ### A4. One `analyze()` facade for experiments ☐
 
-In review: [design note](design/analyze-facade.md).
-
+[Design note](design/analyze-facade.md), accepted 2026-12-13. Two PRs: **A4a** (☑, breaking, 3.0.0)
+turns the row results and the sequential and group-sequential DataFrames into models; **A4b** (☐,
+additive) adds `analyze()`.
 
 - Runs SRM, then the chosen method (fixed / sequential / group-sequential / Bayesian), then
   guardrails and secondary metrics.
@@ -555,6 +556,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-13 | `contract/result-models` | A4a | Every result is a model (breaking, 3.0.0). The five dict results become `FoeModel`s with the same fields (`foe/core/models/rows.py`); `schema_version` stays "1" (no JSON shape breaks). The sequential and group-sequential DataFrames become one `SequentialTrajectory` / `GroupSequentialTrajectory` per challenger with a look per date, `to_frame()` / `to_arrays()`, renamed columns and `analysis_settings` (new fields `tau`, `type_ii_error`, `max_visitors`, `spending_function`, `baseline_rate`; `input_hash` over the looks). Bad input raises instead of returning an empty frame. Migration table in `docs/stability.md`. |
 | 2026-12-13 | `build/drop-python-3.10` | Setup | Python 3.10 dropped for 3.0.0 (`requires-python >=3.11`; unit tests on 3.11–3.14; format, lint and pull-request jobs on 3.11). New CI job on the downstream consumer's pinned numpy / scipy / pandas (`.github/consumer-pins.txt`). `docs/stability.md`: when a Python version is dropped. |
 | 2026-12-13 | `release/2.4.0` | Release | Version 2.4.0: C1.8 (group-sequential boundaries fixed, one-sided group-sequential tests). Advance notice that 3.0.0 drops Python 3.10. |
 | 2026-12-13 | `ci/python-3.14` | CI | Unit tests also run on Python 3.14. Python 3.10 is dropped in 3.0.0 (planned with A4). |

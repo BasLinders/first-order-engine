@@ -77,6 +77,27 @@
           ],
           "default": null
         },
+        "baseline_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fixed baseline rate of a one-sample sequential test.",
+          "title": "Baseline Rate"
+        },
         "beta_prior": {
           "anyOf": [
             {
@@ -196,6 +217,19 @@
           "description": "The caller's identifier for this look at the data, echoed unchanged. On a fixed-horizon result it adds fixed_horizon_peeking.",
           "title": "Look Id"
         },
+        "max_visitors": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planned visitors: the cap, or the group-sequential horizon.",
+          "title": "Max Visitors"
+        },
         "n_samples": {
           "anyOf": [
             {
@@ -284,6 +318,60 @@
           "default": null,
           "description": "Seed that reproduces this call when passed back as seed=.",
           "title": "Seed"
+        },
+        "spending_function": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GSDSpendingMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lan-DeMets spending function of a group-sequential test."
+        },
+        "tau": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mixing variance of the mixture sequential test (MDE²).",
+          "title": "Tau"
+        },
+        "type_ii_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type II error that sets the sequential futility boundary.",
+          "title": "Type Ii Error"
         },
         "unit": {
           "anyOf": [
@@ -390,9 +478,19 @@
       "enum": [
         "none",
         "sidak",
+        "bonferroni",
         "benjamini_hochberg"
       ],
       "title": "Correction",
+      "type": "string"
+    },
+    "GSDSpendingMethod": {
+      "description": "Lan-DeMets spending function of a group-sequential test.",
+      "enum": [
+        "pocock",
+        "obrien_fleming"
+      ],
+      "title": "GSDSpendingMethod",
       "type": "string"
     },
     "LiftPriorSettings": {
@@ -464,7 +562,7 @@
       "type": "string"
     }
   },
-  "description": "One challenger of FrequentistEngine.run_lin_adjustment.",
+  "description": "One challenger of ``run_lin_adjustment``.",
   "properties": {
     "absolute_lift": {
       "anyOf": [
@@ -496,10 +594,12 @@
           "type": "string"
         }
       ],
+      "description": "Level the comparison was decided at (after Sidak).",
       "title": "Alpha"
     },
     "analysis_settings": {
-      "$ref": "#/$defs/AnalysisSettings"
+      "$ref": "#/$defs/AnalysisSettings",
+      "description": "How this result was computed (AnalysisSettings)."
     },
     "ci": {
       "items": {
@@ -608,6 +708,7 @@
       "title": "Relative Lift"
     },
     "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
       "items": {
         "$ref": "#/$defs/RiskFlag"
       },
@@ -616,6 +717,7 @@
     },
     "schema_version": {
       "const": "1",
+      "default": "1",
       "title": "Schema Version",
       "type": "string"
     },
@@ -659,9 +761,7 @@
     "std_err",
     "ci_relative",
     "ci_relative_method",
-    "risk_flags",
-    "analysis_settings",
-    "schema_version"
+    "analysis_settings"
   ],
   "title": "LinAdjustmentRow",
   "type": "object"

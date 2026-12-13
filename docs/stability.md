@@ -6,9 +6,10 @@ What FOE promises between releases, and how its results are written as JSON.
 
 - **Package-level names**: what each package exports in its `__all__` (see the
   [API reference](reference/index.md)). Modules inside a package are an implementation detail.
-- **Result fields and dict keys**: the fields of every result model, and the keys of every dict
-  result (described by `LinAdjustmentRow`, `SrmCheck`, `SrmSegmentRow`, `InteractionTerm` and
-  `InteractionScreenTerm` in `foe.core.models`).
+- **Result fields**: the fields of every result model in `foe.core.models`. Since FOE 3.0 every
+  result is a model: the row results (`LinAdjustmentRow`, `SrmCheck`, `SrmSegmentRow`,
+  `InteractionTerm`, `InteractionScreenTerm`) and the trajectories (`SequentialTrajectory`,
+  `GroupSequentialTrajectory`) included.
 - **Risk-flag codes** and their severities ([Risk flags](risk-flags.md)).
 - **`analysis_settings`**: its field names, and the `input_hash` format described below.
 - **JSON schemas**: `foe.schemas.all_schemas()`, with a committed copy of each schema in
@@ -40,7 +41,7 @@ end of life, and the release before announces it.
 
 Every top-level result carries `schema_version`, currently `"1"`: `FrequentistResult`,
 `BoschlooResult`, `BayesianResult`, `ContinuousMetricResult`, `DecisionRiskResult`,
-`ForecastingResult`, and each dict result. It is one version for the whole result contract. It
+`ForecastingResult`, each row result and each trajectory. It is one version for the whole result contract. It
 changes only with a breaking change to an output schema, and only in a major release; additive
 changes keep it. JSON written before the field existed validates as `"1"`.
 
@@ -58,8 +59,8 @@ The schemas describe every number as a number or one of these three strings.
 
 - **Models**: `model_dump_json()` writes this encoding, and `model_validate_json()` reads it back
   into an equal model.
-- **Dict results and lists**: use `foe.schemas.to_json(value)`, not `json.dumps`, which would
-  write bare `Infinity` and `NaN` (not valid JSON). `foe.schemas.from_json(name, text)` validates
+- **Lists of results**: use `foe.schemas.to_json(value)`, not `json.dumps`, which cannot
+  serialize models and would write bare `Infinity` and `NaN` (not valid JSON). `foe.schemas.from_json(name, text)` validates
   the JSON back into the named type, or a list of it.
 - **`model_dump(mode="json")`** returns a Python dict that still holds `inf` and `nan` as floats
   (a Pydantic detail). Serialize it with `to_json`, or call `model_dump_json()` directly.
@@ -80,20 +81,22 @@ assert again == results
 
 ## `analysis_settings` { #analysis_settings }
 
-Every experiment result carries `analysis_settings` (`foe.core.models.AnalysisSettings`). Model
-results have it as a field, and dict results as a `"analysis_settings"` key holding the same object
-as a plain dict. It records how the result was computed:
+Every experiment result carries `analysis_settings` (`foe.core.models.AnalysisSettings`) as a
+field. It records how the result was computed:
 
 - **Settings as used:** defaults are filled in and alpha is given both before and after correction
   (`alpha`, `alpha_per_comparison`, `correction`), along with the alternative, φ, the priors,
-  `n_samples`, the continuous engine's routing thresholds and the SRM `expected_ratio`. A field is
-  `null` when the method does not use that setting. Fields for later methods (τ, folds, ROPE,
-  margin, estimand, plan hash) are added, as optional fields, when those methods arrive.
+  `n_samples`, the continuous engine's routing thresholds, the SRM `expected_ratio`, and the
+  sequential settings (`tau`, `type_ii_error`, `max_visitors`, `spending_function`,
+  `baseline_rate`). A field is `null` when the method does not use that setting. Fields for later
+  methods (folds, ROPE, margin, estimand, plan hash) are added, as optional fields, when those
+  methods arrive.
 - **`seed`** (Bayesian): pass it back as `run_probability_analysis(..., seed=...)` to reproduce the
   result exactly, on any engine.
 - **`look_id`:** your identifier for this look at the data, echoed unchanged. Set it on
-  `ExperimentInput`, or pass it to `run_lin_adjustment` and `run_comparison_suite`. A
-  fixed-horizon result with a `look_id` gets the `fixed_horizon_peeking` flag.
+  `ExperimentInput`, or pass it to `run_lin_adjustment`, `run_comparison_suite` and the two
+  `process_test_trajectory` methods. A fixed-horizon result with a `look_id` gets the
+  `fixed_horizon_peeking` flag; a sequential one does not.
 - **`foe_version`:** the release that computed the result.
 - **`input_hash`:** a fingerprint of the data, described below.
 
@@ -120,7 +123,8 @@ The data become one table of float64 values, written after a JSON header:
      values (as strings), and that list goes in the header. Segment values are data, unlike
      variant labels.
 2. **Rows.** Row-level data are sorted lexicographically, because no result depends on row order.
-   Aggregated inputs keep their order (one row per arm).
+   Aggregated inputs keep their order (one row per arm), and so do trajectories (one row per
+   challenger and look, in date order).
 3. **Values.** Every NaN is written as the same NaN, and -0.0 as 0.0. Rows with missing values are
    kept: the hash describes the data as received.
 4. **Bytes.** The header comes first, as UTF-8 JSON with sorted keys and no whitespace, e.g.
@@ -137,5 +141,43 @@ The data become one table of float64 values, written after a JSON header:
 | `SRMEngine.diagnose_segments` | `arm`, then one `segment` per dimension present in the data |
 | `InteractionEngine` (both methods) | one `test` per test column, `conversions`, `visitors` |
 | `assess_risk` | `p_value`; one row |
+| `process_test_trajectory` (sequential and group-sequential) | `arm` (challenger index, in order of first appearance), `look` (index in date order), `visitors`, `conversions`, `control_visitors`, `control_conversions` (NaN in a one-sample test); one row per challenger and look, as the trajectory sees them (control counts filled forward). Dates are excluded. |
 
 The format (`"format": 1`) changes only in a major release.
+
+## Migrating from 2.x to 3.0 { #migrating-to-3 }
+
+FOE 3.0 returns a model from every engine (roadmap item A4a). JSON written by 2.x keeps its keys,
+so `foe.schemas.from_json` reads it unchanged; Python code that indexed results changes.
+
+**Row results** (`run_lin_adjustment`, `SRMEngine.calculate_chi_squared`,
+`SRMEngine.diagnose_segments`, `run_interaction_analysis`, `screen_pairwise_interactions`) return
+models with the same field names as the 2.x dict keys. `analysis_settings` is an
+`AnalysisSettings` model and `risk_flags` holds `RiskFlag` values (which compare equal to their
+codes).
+
+| 2.x | 3.0 |
+|---|---|
+| `row["p_value"]` | `row.p_value` |
+| `row["analysis_settings"]["input_hash"]` | `row.analysis_settings.input_hash` |
+| `json.dumps(rows)` | `foe.schemas.to_json(rows)` |
+| `dict(row)` | `row.model_dump()` (`mode="json"` for plain strings) |
+
+**Trajectories** (`SequentialEngine.process_test_trajectory`, `GSDEngine.process_test_trajectory`)
+return one `SequentialTrajectory` or `GroupSequentialTrajectory` per challenger, with one look per
+date, instead of one DataFrame. `trajectory.to_frame()` gives that challenger's looks as a
+DataFrame, `trajectory.to_arrays()` as NumPy arrays, and `trajectory.final` the last look.
+
+| 2.x column | 3.0 |
+|---|---|
+| `variant_name` | `trajectory.variant_name` (first column of `to_frame()`) |
+| `visitors_var`, `conversions_var` (two-sample) | `visitors`, `conversions` |
+| `visitors_ctrl`, `conversions_ctrl` | `control_visitors`, `control_conversions` (`None` in a one-sample test) |
+| `info_fraction_t` | `information_fraction` |
+| `marginal_z_bound` | `z_bound` |
+| `max_visitors` (every row) | `trajectory.analysis_settings.max_visitors` |
+| `status` (string) | `look.status` (`SequentialStatus` / `GroupSequentialStatus`; `to_frame()` gives strings) |
+
+Input that 2.x answered with an empty DataFrame (an empty frame, no challenger, a two-sample frame
+without the control, `max_visitors <= 0`) raises `ValueError`.
+`VizEngine.get_sequential_chart_data` takes the list of trajectories.

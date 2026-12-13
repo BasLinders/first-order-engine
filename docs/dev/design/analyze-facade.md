@@ -1,6 +1,8 @@
 # One `analyze()` facade for experiments (roadmap item A4)
 
-Status: **draft, awaiting maintainer review.** Nothing is implemented. §9 lists the decisions.
+Status: **accepted 2026-12-13** with the recommended answers to §9, except decision 5
+(`schema_version` stays `"1"`). A4a (the models, §3) is
+implemented for 3.0.0; A4b (the facade) is next.
 
 ## 1. Goal
 
@@ -210,7 +212,7 @@ Two PRs keep each reviewable; A4b depends on A4a for its `comparisons` types.
 
 - Breaking for every caller of the trajectory and dict results; nothing else changes. The schema
   snapshot changes for those models; `schema_version` stays `"1"` for the unchanged models.
-  Decision 5 asks whether the changed ones move to `"2"`.
+  Decision 5 kept `"1"` for all of them (settled 2026-12-13).
 - `docs/stability.md` gets a 2.x → 3.0 migration section; the downstream consumer pins FOE and
   updates on its own schedule.
 - No numbers change: the trajectory values are the DataFrame values, renamed.
@@ -244,7 +246,9 @@ No estimator changes, so no derivation note, oracle or calibration entry applies
 4. **SRM in the facade.** Recommended: always run it; a mismatch adds `srm_detected` and the
    analysis still runs, so the caller sees both (A2 then turns the gating flag into
    `investigate_data_quality`). Alternative: stop after a mismatch and return no comparisons.
-5. **Schema version for changed models.** Recommended: keep one global `schema_version` and move
+5. *(Settled 2026-12-13: stays `"1"`. No JSON shape A4a touches breaks: the row results keep their
+   keys and the trajectories had no schema before, and `docs/stability.md` moves the version only
+   when an output schema breaks.)* **Schema version for changed models.** Recommended then: keep one global `schema_version` and move
    it to `"2"` with 3.0.0, since A3 defined it as one version for all results. Alternative: keep
    `"1"`, because the unchanged models did not change.
 6. *(Settled 2026-12-13.)* C1.8 is done before A4, so the facade offers `group_sequential` from the

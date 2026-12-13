@@ -3,8 +3,8 @@ foe.schemas: JSON schemas of FOE's inputs and outputs, and JSON helpers
 (roadmap item A3).
 
 - ``all_schemas()`` / ``schema(name)``: the JSON schema of every public model,
-  of the two prior dataclasses and of the five dict results, keyed by name.
-- ``to_json(value)``: serializes a model, a dict result, or a list of either.
+  and of the two prior dataclasses, keyed by name.
+- ``to_json(value)``: serializes a model, or a list of models.
   Non-finite floats become "Infinity", "-Infinity" and "NaN", so the output is
   valid JSON (``json.dumps`` would write bare ``Infinity`` / ``NaN``).
 - ``from_json(name, text)``: validates JSON back into the named type (one
@@ -27,7 +27,6 @@ from pydantic.json_schema import GenerateJsonSchema
 
 import foe.core.models as _models
 from foe.bayesian import BetaPrior, LiftPrior
-from foe.core.models import dict_results as _dict_results
 
 NON_FINITE_STRINGS = ("Infinity", "-Infinity", "NaN")
 
@@ -52,8 +51,6 @@ def _registry() -> Dict[str, Any]:
             types[name] = obj
     types["BetaPrior"] = BetaPrior
     types["LiftPrior"] = LiftPrior
-    for name in _dict_results.__all__:
-        types[name] = getattr(_dict_results, name)
     return dict(sorted(types.items()))
 
 
@@ -103,7 +100,7 @@ def _fallback(value: Any) -> Any:
 
 def to_json(value: Any, indent: Union[int, None] = None) -> str:
     """
-    Serializes a FOE model, a dict result, or a list of either, with
+    Serializes a FOE model, or a list of models, with
     non-finite floats as "Infinity", "-Infinity" and "NaN". NumPy scalars
     and arrays are converted to plain numbers and lists.
     """
@@ -115,8 +112,8 @@ def to_json(value: Any, indent: Union[int, None] = None) -> str:
 def from_json(name: str, text: Union[str, bytes]) -> Any:
     """
     Validates JSON written by to_json (or by a model's model_dump_json) into
-    the type ``name``: a model instance or a dict, or a list of them when the
-    JSON is an array.
+    the type ``name``: an instance, or a list of them when the JSON is an
+    array.
 
     Raises:
         KeyError: If name is not one of names().

@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from foe.interaction import InteractionEngine
+from foe.schemas import to_json
 from foe.stats.multiple_testing import benjamini_hochberg
 
 TOL = dict(rel=1e-10, abs=1e-12)
@@ -56,28 +57,28 @@ class TestAgainstR:
     def test_terms_match_glm(self, engine):
         results, warnings = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"])
         assert warnings == []
-        assert [r["raw_term"] for r in results] == list(R_TERMS)
+        assert [r.raw_term for r in results] == list(R_TERMS)
         for r in results:
-            coef, se, z, p = R_TERMS[r["raw_term"]]
-            assert r["coefficient"] == pytest.approx(coef, **TOL)
-            assert r["std_err"] == pytest.approx(se, **TOL)
-            assert r["z_score"] == pytest.approx(z, **TOL)
-            assert r["p_value"] == pytest.approx(p, **TOL)
+            coef, se, z, p = R_TERMS[r.raw_term]
+            assert r.coefficient == pytest.approx(coef, **TOL)
+            assert r.std_err == pytest.approx(se, **TOL)
+            assert r.z_score == pytest.approx(z, **TOL)
+            assert r.p_value == pytest.approx(p, **TOL)
 
     def test_pair_wald_test_matches(self, engine):
         results, _ = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"])
         for r in results:
-            chi2, df, p = R_WALD[tuple(r["test_pair"])]
-            assert r["pair_chi2"] == pytest.approx(chi2, **TOL)
-            assert r["pair_df"] == df
-            assert r["pair_p_value"] == pytest.approx(p, **TOL)
+            chi2, df, p = R_WALD[tuple(r.test_pair)]
+            assert r.pair_chi2 == pytest.approx(chi2, **TOL)
+            assert r.pair_df == df
+            assert r.pair_p_value == pytest.approx(p, **TOL)
 
     def test_q_values_and_significance(self, engine):
         results, _ = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"], alpha=0.05)
-        assert [r["q_value"] for r in results] == pytest.approx(R_BH, **TOL)
-        assert [r["is_significant"] for r in results] == [True, False, False, False, False]
-        assert results[0]["conclusion"].startswith("Clash/Cannibalization")
-        assert all(r["conclusion"].startswith("Independent") for r in results[1:])
+        assert [r.q_value for r in results] == pytest.approx(R_BH, **TOL)
+        assert [r.is_significant for r in results] == [True, False, False, False, False]
+        assert results[0].conclusion.startswith("Clash/Cannibalization")
+        assert all(r.conclusion.startswith("Independent") for r in results[1:])
 
     def test_zero_cell_uses_haldane_correction(self, engine):
         df = pd.DataFrame({
@@ -87,10 +88,10 @@ class TestAgainstR:
         results, warnings = engine.screen_pairwise_interactions(df, ["x", "y"])
         assert len(warnings) == 1 and "0.5 was added" in warnings[0]
         (r,) = results
-        assert r["risk_flags"] == ["continuity_correction_applied"]
-        assert r["coefficient"] == pytest.approx(-2.7413130749660839, **TOL)
-        assert r["std_err"] == pytest.approx(1.5026372456659682, **TOL)
-        assert r["p_value"] == pytest.approx(0.068101506984040369, **TOL)
+        assert r.risk_flags == ["continuity_correction_applied"]
+        assert r.coefficient == pytest.approx(-2.7413130749660839, **TOL)
+        assert r.std_err == pytest.approx(1.5026372456659682, **TOL)
+        assert r.p_value == pytest.approx(0.068101506984040369, **TOL)
 
 
 class TestMatchesFactorialModelForTwoTests:
@@ -103,15 +104,15 @@ class TestMatchesFactorialModelForTwoTests:
         df["conversions"] = (df["visitors"] * rng.uniform(0.08, 0.15, len(df))).astype(int)
 
         factorial, _ = engine.run_interaction_analysis(df, ["t1", "t2"])
-        factorial = [r for r in factorial if ":" in r["raw_term"]]
+        factorial = [r for r in factorial if ":" in r.raw_term]
         screen, _ = engine.screen_pairwise_interactions(df, ["t1", "t2"])
 
-        assert [r["raw_term"] for r in screen] == [r["raw_term"] for r in factorial]
-        assert [r["term"] for r in screen] == [r["term"] for r in factorial]
+        assert [r.raw_term for r in screen] == [r.raw_term for r in factorial]
+        assert [r.term for r in screen] == [r.term for r in factorial]
         # Both are the MLE: the closed form exactly, IRLS to ~1e-11 relative.
         for s, f in zip(screen, factorial):
             for key in ("coefficient", "std_err", "z_score", "p_value"):
-                assert s[key] == pytest.approx(f[key], rel=1e-9, abs=1e-12)
+                assert getattr(s, key) == pytest.approx(getattr(f, key), rel=1e-9, abs=1e-12)
 
 
 class TestConsumerContract:
@@ -121,14 +122,14 @@ class TestConsumerContract:
         factorial, _ = engine.run_interaction_analysis(three_test_df(), ["t1", "t2", "t3"])
         screen, _ = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"])
         for r in screen:
-            assert set(factorial[0]) <= set(r)
-            assert ":" in r["raw_term"] and r["is_interaction"] is True
-            assert r["term"] != "Baseline (Control Group)"
+            assert set(factorial[0].model_dump()) <= set(r.model_dump())
+            assert ":" in r.raw_term and r.is_interaction is True
+            assert r.term != "Baseline (Control Group)"
 
     def test_json_serializable(self, engine):
         import json
         results, warnings = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"])
-        json.dumps({"results": results, "warnings": warnings})
+        json.loads(to_json({"results": results, "warnings": warnings}))
 
 
 class TestScaleAndEdgeCases:
@@ -140,20 +141,20 @@ class TestScaleAndEdgeCases:
         results, warnings = engine.screen_pairwise_interactions(df, cols)
         assert warnings == []
         assert len(results) == len(cols) * (len(cols) - 1) // 2
-        assert all(r["coefficient"] == pytest.approx(0.0, abs=1e-12) for r in results)
+        assert all(r.coefficient == pytest.approx(0.0, abs=1e-12) for r in results)
 
     def test_missing_combination_skips_pair(self, engine):
         df = three_test_df()
         df = df[~((df["t1"] == "B") & (df["t3"] == "C"))]
         results, warnings = engine.screen_pairwise_interactions(df, ["t1", "t2", "t3"])
-        assert {tuple(r["test_pair"]) for r in results} == {("t1", "t2"), ("t2", "t3")}
+        assert {tuple(r.test_pair) for r in results} == {("t1", "t2"), ("t2", "t3")}
         assert len(warnings) == 1 and "Skipped t1 x t3" in warnings[0] and "B / C" in warnings[0]
 
     def test_single_variant_test_skips_pair(self, engine):
         df = three_test_df()
         df["t2"] = "A"
         results, warnings = engine.screen_pairwise_interactions(df, ["t1", "t2", "t3"])
-        assert {tuple(r["test_pair"]) for r in results} == {("t1", "t3")}
+        assert {tuple(r.test_pair) for r in results} == {("t1", "t3")}
         assert len(warnings) == 2
 
     def test_rows_with_repeated_combinations_are_summed(self, engine):
@@ -162,7 +163,7 @@ class TestScaleAndEdgeCases:
                            df.assign(visitors=300, conversions=30)])
         a, _ = engine.screen_pairwise_interactions(df, ["t1", "t2", "t3"])
         b, _ = engine.screen_pairwise_interactions(split, ["t1", "t2", "t3"])
-        assert [r["coefficient"] for r in a] == pytest.approx([r["coefficient"] for r in b], **TOL)
+        assert [r.coefficient for r in a] == pytest.approx([r.coefficient for r in b], **TOL)
 
     @pytest.mark.parametrize("cols", [[], ["t1"], ["t1", "t1"]])
     def test_invalid_test_cols(self, engine, cols):
