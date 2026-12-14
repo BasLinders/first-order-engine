@@ -1,14 +1,14 @@
 # Calibration gate (roadmap item C1.3), first engine: mSPRT
 
 Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
-fixed by C1.9; **fixed-horizon z-test cells implemented 2026-12-14**, with the defect of §6.4
-(roadmap C1.10); decisions in §11. The other engines follow, one PR each (§7).
+fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14**, with the
+defects of §6.4 and §7.4 (roadmap C1.10); decisions in §12. The other engines follow, one PR each (§8).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
 fills it engine by engine: the mixture sequential test (mSPRT, §4), the group-sequential test
-(§5) and the fixed-horizon z-test with its intervals (§6).
+(§5), the fixed-horizon z-test with its intervals (§6) and Boschloo's exact test (§7).
 
 ## 1. Goal
 
@@ -35,7 +35,10 @@ The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its test
 
 - `tests/calibration/` has one module per engine (`test_msprt.py` first), plus `_cells.py` with the
   shared pieces: the cell id, the seed, the Monte Carlo standard error, the pass rule (§3.3) and
-  the report row.
+  the report row. A module's file name must differ from every file name in `tests/`:
+  pytest imports test files by base name, so `tests/calibration/test_frequentist.py` and
+  `tests/test_frequentist.py` cannot both exist (hence `test_fixed_horizon.py`,
+  `test_boschloo_exact.py`).
 - Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
   `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
 - The two existing calibration files moved into the suite with their engine's slice: C1.8's
@@ -83,7 +86,7 @@ version they are fresh draws and may land on either side. Healthy cells sit at o
 
 This tolerance concerns the simulation's own sampling error. It says how far a simulated error
 rate may sit from its nominal value before the gap counts as real. It is unrelated to capping
-outliers at k standard deviations of a metric, which changes the data being analysed (§7, item 5).
+outliers at k standard deviations of a metric, which changes the data being analysed (§8, item 5).
 
 ### 3.4 Seeds
 
@@ -111,7 +114,7 @@ caller's environment.
 
 The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
 51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
-in 13 s (exact, §6.1),
+in 13 s and the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1),
 inside the normal test run.
 
 ## 4. mSPRT
@@ -400,7 +403,73 @@ for the Wald z. Laud (2017), the C1.9 source, also gives the intervals of that s
 difference and the ratio (Appendix A.1, A.2). Roadmap item C1.10 replaces the statistic and both
 intervals, after the other C1.3 slices; the cells here then come off their lists.
 
-## 7. Order for the other engines
+## 7. Boschloo's exact test
+
+### 7.1 What the engine computes, and how the cells compute it
+
+`BoschlooEngine.run` (`foe/frequentist/boschloo.py`) takes its p-value from scipy's
+`boschloo_exact`: the supremum over the common conversion rate (the nuisance parameter) of the
+probability of the tables whose Fisher one-sided p-value is at most the observed one. scipy finds
+the supremum numerically (32 Sobol points, then a local search). α is Šidák-adjusted. `ci_diff` is
+Newcombe's hybrid score interval and `ci_relative` MOVER with Wilson limits; neither is derived
+from the test (the module docstring says so). By default the engine refuses more than 1,000
+visitors in an arm.
+
+The cells are exact, as in §6.1. The p-value rises with the table's Fisher statistic, so the
+rejection region is the set of tables below a threshold of that statistic. The cells find the
+threshold by bisection with the engine's p-value and check the region against the engine at 12
+random tables; "less" is "greater" with the arms swapped, and the two-sided region (twice the
+smaller one-sided p-value) is the union of the one-sided regions at α/2, checked against the
+engine's two-sided p-value. The intervals are reproduced on arrays and checked against
+`foe.frequentist.confidence` at 15 random tables per design.
+
+The grid stops at 100 control visitors. With 200 : 800 visitors the engine calls alone took five
+minutes; with the cap the module runs in 67 s.
+
+### 7.2 Claims
+
+1. **False-positive rate: at most α**, family-wise over K challengers, at the grid's base rates
+   and at its largest over base rates 0.001 to 0.999: an exact test claims control at every rate.
+2. **Intervals: each finite tail misses at most its share** (α/2 a tail two-sided, α one-sided),
+   at a true lift of 0%, 10% and 30%. The null is included, as the intervals are not the test.
+3. **Reference rows**: how often `ci_diff` and `is_significant` disagree under the null (the
+   interval excludes 0 and the test does not reject, or the reverse), and how often `ci_relative`
+   is undefined (no conversions in an arm).
+
+### 7.3 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Base rate | 1%, 5%, 20% |
+| Control visitors | 20, 50, 100 |
+| Challenger : control | 1 : 4, 1 : 1, 4 : 1 |
+| Alternative | two-sided, greater, less |
+| Challengers (false positives) | 1, 3 |
+| True lift (intervals) | 0%, 10%, 30% |
+
+| Cells | Count | Result |
+|---|---|---|
+| False positives at the grid's base rates | 162 | All pass; highest 4.81% |
+| False positives, largest over base rates | 54 | All pass; highest 4.99% |
+| Interval tails, 1 : 1 | 216 | 214 pass; two `ci_relative` tails at a 20% base rate fail (3.6% at a nominal 2.5%, 6.0% at 5%) |
+| Interval tails, 1 : 4 and 4 : 1 | 432 | 94 fail: `ci_diff` up to 4.1% a tail two-sided and 9.9% one-sided, `ci_relative` up to 4.2% and 6.9% |
+| Test and `ci_diff` disagree (reference) | 81 | Up to 7.3% (5%, 20 : 5 visitors, "greater") |
+| `ci_relative` undefined (reference) | 81 | Up to 99% (1%, 20 : 5 visitors) |
+
+R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§11).
+
+### 7.4 Defect: interval tails at small counts
+
+Newcombe's and MOVER's tails are unequal at small counts, most with unequal arms, and the excess
+falls on the side that favours the smaller arm: with a small challenger the interval lies above
+the truth too often, with a small control below it. The worst one-sided bound misses 9.9% at a
+nominal 5% (5% base rate, 20 control and 5 challenger visitors, true lift 10%). The same intervals
+are the fallback of `run_synthesis` when both arms are at 0% or 100% (§6.1). Laud (2017), the
+source of C1.9, is about equal-tailed intervals and compares Newcombe's hybrid interval; roadmap
+item C1.10 now covers these intervals as well. The failing tails are strict expected failures
+(`SMALL_COUNTS_INTERVALS`).
+
+## 8. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
@@ -408,7 +477,7 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 2. Group-sequential (§5): the C1.8 checks moved into the suite, and the grid widened.
 3. Fixed-horizon z-test and relative lift (§6): the C1.5 checks moved, `ci_diff` and
    `ci_relative` tails, one-sided tests and three challengers added.
-4. Boschloo: an exact test, so the claim is "at most α", on small n.
+4. Boschloo (§7): an exact test, so the claim is "at most α", on small n; its intervals too.
 5. Continuous metrics: Welch, negative binomial and hurdle models, with tail heaviness (lognormal
    shape) as a grid dimension. FOE's outlier helpers (`detect_outliers`, `winsorize_series`)
    change the estimand: the analysis then estimates the mean of the capped metric, not of the
@@ -420,18 +489,19 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 
 C1.3 and C1.7 both come before A4b.
 
-## 8. Not in scope
+## 9. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
 - Confidence sequences for the mSPRT (A6).
 - Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
 - The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
-- The fix for the fixed-horizon defect (§6.4): C1.10, after the other C1.3 slices.
+- The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, after the
+  other C1.3 slices.
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the cells. Whether a
   given φ is right belongs to the method that estimates it (the Lin and CUPED slices).
 
-## 9. Sources
+## 10. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
@@ -441,7 +511,7 @@ The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 10. Tests and release
+## 11. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -454,9 +524,14 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 - Fixed-horizon: `tests/calibration/test_fixed_horizon.py`, with `evaluate_exact` and the `method` and
   `slack` report fields in `_cells.py`. The C1.5 checks left `tests/test_calibration_relative_lift.py`,
   which is gone. Test-only, no changelog fragment.
+- Boschloo: `tests/calibration/test_boschloo_exact.py`. Test-only, no changelog fragment.
+- R: notebook 11 (`r_validation/11_exact_calibration.ipynb`) recomputes, in base R, a subset of
+  the exact rates of §6 and §7: fixed-horizon false-positive rates and interval tails, Boschloo
+  rejection regions (from the definition of the test, with R's own supremum over the nuisance
+  rate) and rates, and the Newcombe and MOVER tails.
 - Released with the next version.
 
-## 11. Decisions
+## 12. Decisions
 
 1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
    run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
@@ -478,7 +553,7 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
    Alternative: no report until A10.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
-   §6. Alternative: A4b after the mSPRT PR.
+   §8. Alternative: A4b after the mSPRT PR.
 8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
    stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
    strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
@@ -491,3 +566,12 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 10. **Order after the fixed-horizon slice.** The fixed-horizon defect (§6.4) becomes roadmap item
     C1.10, done after all C1.3 slices, so the work stays in one line. Alternative: C1.10 right away,
     as C1.9 was.
+11. **Boschloo grid.** Control visitors 20, 50 and 100, so the module stays near a minute (§7.1).
+    Alternative: up to 200, five more minutes per run.
+12. **Boschloo's intervals.** Their failing tails are strict expected failures under C1.10, which
+    now covers the Newcombe and MOVER intervals of both engines (§7.4). How often the interval and
+    the test disagree is a reference row; whether the interval should be derived from the test is
+    for C1.10's derivation note. Alternative: a separate roadmap item.
+13. **R check of exact rates.** Exact cells get a base-R recomputation of a subset of their rates
+    (notebook 11), as the simulated slices got R checks (notebooks 09, 10). Alternative: rely on
+    the engine checks inside the cells.
