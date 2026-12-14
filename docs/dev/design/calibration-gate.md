@@ -1,14 +1,14 @@
 # Calibration gate (roadmap item C1.3), first engine: mSPRT
 
 Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
-fixed by C1.9; decisions in §10.
-The other engines follow, one PR each (§6).
+fixed by C1.9; **fixed-horizon z-test cells implemented 2026-12-14**, with the defect of §6.4
+(roadmap C1.10); decisions in §11. The other engines follow, one PR each (§7).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
-fills it for the first two engines: the mixture sequential test (mSPRT, §4) and the
-group-sequential test (§5).
+fills it engine by engine: the mixture sequential test (mSPRT, §4), the group-sequential test
+(§5) and the fixed-horizon z-test with its intervals (§6).
 
 ## 1. Goal
 
@@ -38,7 +38,8 @@ The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its test
   the report row.
 - Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
   `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
-- The two existing calibration files move into the suite when their engine's turn comes (§6).
+- The two existing calibration files moved into the suite with their engine's slice: C1.8's
+  checks with the group-sequential cells (§5), C1.5's with the fixed-horizon cells (§6).
 
 ### 3.2 Claims
 
@@ -47,8 +48,10 @@ Each cell tests one claim the method makes. A claim has a kind:
 - **At most** (one-sided). The method promises to keep an error rate at or below a nominal value:
   a false-positive rate at or below α, or a futility error at or below β. The cell fails if the
   estimate is too high. A conservative result passes and is reported.
-- **Exactly** (two-sided). The method claims nominal coverage for an interval, such as a
-  fixed-horizon Wald interval. The cell fails if the estimate is too high or too low.
+- **Exactly** (two-sided). The method claims nominal coverage, such as the group-sequential
+  boundaries on normal data (§5.1) or C1.5's relative-lift interval at moderate counts (§6.2). The
+  cell fails if the estimate is too high or too low. On whole-number counts a method is usually
+  conservative at small counts, so binomial cells are "at most" (§5.1, §6.2).
 - **Reference**: a row that is measured and reported but not gated. A10 uses these rows for
   comparisons, such as a fixed-horizon test checked at every look.
 
@@ -80,7 +83,7 @@ version they are fresh draws and may land on either side. Healthy cells sit at o
 
 This tolerance concerns the simulation's own sampling error. It says how far a simulated error
 rate may sit from its nominal value before the gap counts as real. It is unrelated to capping
-outliers at k standard deviations of a metric, which changes the data being analysed (§6, item 5).
+outliers at k standard deviations of a metric, which changes the data being analysed (§7, item 5).
 
 ### 3.4 Seeds
 
@@ -95,7 +98,9 @@ pass does not depend on the seed.
 ### 3.5 Report
 
 Every cell yields one row: cell id, engine, claim, kind, nominal value, estimate, MC standard
-error, replicates, seed and pass (null for reference rows). With
+error, replicates, seed, pass (null for reference rows), method (`monte_carlo` or `exact`) and
+slack (§6.2; 0 elsewhere). An exact row has 0 replicates and seed 0, and its MC standard error is
+the one its band is computed from. With
 `pytest -m calibration --calibration-report=PATH`, the suite writes the rows to `PATH` as JSON. A
 normal test run writes nothing. In CI the file can be kept as a job artifact. A10 turns it into
 `docs/validation.md`, a page committed at release time. The suite stores no results anywhere else
@@ -105,7 +110,9 @@ caller's environment.
 ### 3.6 Cost
 
 The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
-51 s and the 445 group-sequential cells in 91 s, inside the normal test run.
+51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
+in 13 s (exact, §6.1),
+inside the normal test run.
 
 ## 4. mSPRT
 
@@ -307,14 +314,100 @@ The fix is a different test statistic, the skewness-corrected score of roadmap i
 pass and the expected-failure lists are gone. One-sample tests are right on average but swing
 around α at small counts (C1.9 note, §4).
 
-## 6. Order for the other engines
+## 6. Fixed-horizon z-test and relative lift
+
+### 6.1 What the engine computes, and how the cells compute it
+
+`run_synthesis` (`foe/frequentist/engine.py`) compares each challenger with the control by a Wald
+z-test on the difference of rates, with the unpooled standard error
+SE = √(p̂₁(1 − p̂₁)/n₁ + p̂₀(1 − p̂₀)/n₀), scaled by √φ when a reduction factor is set; α is Šidák-
+adjusted over the challengers. `ci_diff` is the Wald interval d ± z·SE, and `ci_relative` is
+Fieller's interval for p₁/p₀ − 1 with the same arm variances (C1.5), so it excludes 0 exactly when
+the test rejects. When both arms are at 0% or 100% (SE = 0) the engine falls back to the pooled SE,
+Newcombe's interval and MOVER.
+
+A fixed-horizon test on two binomial counts needs no simulation. The cells enumerate every pair of
+counts with its probability (binomial mass below 10⁻¹³ per arm is dropped) and compute the exact
+rate. They reproduce the engine's arithmetic on arrays; for every design the reproduction is
+checked against `run_synthesis` at 13 sampled outcomes, including the most likely one, and the
+fallback outcomes are taken from the engine itself. Given the control count the challengers are
+independent, so the family-wise rate over K challengers is exact too:
+Σ P(x₀)·(1 − (1 − r(x₀))ᴷ), with r(x₀) one challenger's rejection probability given the control
+count x₀.
+
+An exact rate has no sampling error. The cells hold it to the band a 20,000-replicate cell would
+get (5.62% at a nominal 5%, 2.72% at 2.5%), so verdicts compare with the other engines' cells.
+Exact rates do not depend on the NumPy version, so every expected failure is strict (§3.2).
+
+### 6.2 Claims
+
+1. **False-positive rate: at most α**, family-wise over K challengers.
+2. **Intervals: each finite tail misses at most its share**: α/2 per tail for two-sided
+   intervals, α for the one bound of a one-sided interval, at a true relative lift of 10% and 30%
+   (the null is claim 1). For `ci_relative` an unbounded interval counts as covering; an undefined
+   one (`None`: no conversions in the control, or none in the challenger) is left out, and how
+   often it happens is a reference row.
+3. **The C1.5 checks, unchanged**: two-sided coverage of the Fieller interval exactly 95%, each tail
+   2.5% within the band plus 0.002 (the slack C1.5 set), at four points with equal arms; at about 10
+   conversions an arm, misses at most 5% and 2.5% a tail, coverage at most 97.5%. The skewed-revenue
+   point stays a simulation (4,000 replicates), as its data are continuous.
+
+### 6.3 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Base rate | 1%, 5%, 20% |
+| Control visitors | 200, 1,000, 5,000, 20,000 |
+| Challenger : control | 1 : 4, 1 : 1, 4 : 1 |
+| Alternative | two-sided, greater, less |
+| Challengers (false positives) | 1, 3 |
+| True lift (intervals) | 10%, 30% |
+
+| Cells | Count | Result |
+|---|---|---|
+| False positives, 1 : 1 | 72 | 70 pass. Two fail at 1% and 200 visitors an arm, about 2 expected conversions each (5.85%, one-sided); nearly every outcome there carries `sparse_conversions` |
+| False positives, 1 : 4 | 72 | 29 fail, up to 23.7% |
+| False positives, 4 : 1 | 72 | 13 fail, up to 14.9% |
+| Interval tails, 1 : 1 | 192 | 191 pass; one fails in the same sparse design |
+| Interval tails, 1 : 4 and 4 : 1 | 384 | 107 fail (`ci_diff` up to 31%, `ci_relative` up to 8.1%, at a nominal 2.5% or 5%) |
+| `ci_relative` undefined (reference) | 72 | Up to 63% at 1% with 200 control and 50 challenger visitors; below 10⁻⁶ from 5,000 control visitors on |
+| C1.5 checks | 16 | All pass |
+
+The failing cells are strict expected failures: `UNEQUAL_ARMS` and `UNEQUAL_ARMS_INTERVALS` point
+to C1.10, and `SPARSE_EQUAL_ARMS` and `SPARSE_EQUAL_ARMS_INTERVALS` to the sparse counts.
+
+### 6.4 Defect: the unpooled z with unequal arms
+
+With unequal arms the Wald statistic is skewed, the other way round from the group-sequential
+pooled z (§5.3): the direction against the smaller arm rejects too often and the direction in its
+favour too rarely. One challenger, a nominal 5%:
+
+| Design | Expected conversions in the smaller arm | "Less" (challenger smaller) | Two-sided |
+|---|---|---|---|
+| 1%, 1,000 : 250 | 2.5 | 12.4% | 10.2% |
+| 5%, 1,000 : 250 | 12.5 | 7.4% | 5.8% |
+| 1%, 5,000 : 1,250 | 12.5 | 7.4% | 5.7% |
+| 1%, 20,000 : 5,000 | 50 | 6.1% | 5.2% |
+
+With three such challengers, 1% and 20,000 : 5,000, the family-wise "less" rate is 7.0%. A smaller
+control (4 : 1) mirrors it in "greater". The `sparse_conversions` flag does not cover the defect:
+at 12.5 and 50 expected conversions almost no outcome carries it. `ci_diff` and `ci_relative` miss
+on the same side, as they invert the same statistic.
+
+The C1.9 statistic (skewness-corrected score) at a fixed horizon, on the same 108 null cells with
+one challenger: 2 over the band, both with 2.5 expected conversions in the smaller arm, against 26
+for the Wald z. Laud (2017), the C1.9 source, also gives the intervals of that statistic for the
+difference and the ratio (Appendix A.1, A.2). Roadmap item C1.10 replaces the statistic and both
+intervals, after the other C1.3 slices; the cells here then come off their lists.
+
+## 7. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
 1. mSPRT (this note).
 2. Group-sequential (§5): the C1.8 checks moved into the suite, and the grid widened.
-3. Fixed-horizon z-test and relative lift: move the C1.5 checks, and add `ci_diff` coverage and
-   the one-sided tests.
+3. Fixed-horizon z-test and relative lift (§6): the C1.5 checks moved, `ci_diff` and
+   `ci_relative` tails, one-sided tests and three challengers added.
 4. Boschloo: an exact test, so the claim is "at most α", on small n.
 5. Continuous metrics: Welch, negative binomial and hurdle models, with tail heaviness (lognormal
    shape) as a grid dimension. FOE's outlier helpers (`detect_outliers`, `winsorize_series`)
@@ -327,15 +420,18 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 
 C1.3 and C1.7 both come before A4b.
 
-## 7. Not in scope
+## 8. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
 - Confidence sequences for the mSPRT (A6).
 - Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
 - The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
+- The fix for the fixed-horizon defect (§6.4): C1.10, after the other C1.3 slices.
+- The reduction factor φ of the fixed-horizon test: an input, set to 1 in the cells. Whether a
+  given φ is right belongs to the method that estimates it (the Lin and CUPED slices).
 
-## 8. Sources
+## 9. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
@@ -345,7 +441,7 @@ The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 9. Tests and release
+## 10. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -355,9 +451,12 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
   `tests/test_sequential.py`, and the fragment `changes/msprt-futility-wording.fixed.md`.
 - Group-sequential: `tests/calibration/test_gsd.py`. Its false-positive checks left
   `tests/test_gsd_boundaries.py`. Test-only, so no changelog fragment; the C1.9 fix brings one.
+- Fixed-horizon: `tests/calibration/test_fixed_horizon.py`, with `evaluate_exact` and the `method` and
+  `slack` report fields in `_cells.py`. The C1.5 checks left `tests/test_calibration_relative_lift.py`,
+  which is gone. Test-only, no changelog fragment.
 - Released with the next version.
 
-## 10. Decisions
+## 11. Decisions
 
 1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
    run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
@@ -385,3 +484,10 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
    strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
    note, the fix, an R check and a `fixed` changelog fragment, as C1.8 did. Alternative: hold the
    group-sequential cells until C1.9 is fixed.
+9. **Exact cells.** Where a rate can be computed exactly (the fixed-horizon test on binomial
+   counts), the cell computes it exactly and holds it to the band of a 20,000-replicate cell
+   (§6.1). The calculation runs in the test suite only, never in the engine. Alternative: simulate
+   as for the other engines.
+10. **Order after the fixed-horizon slice.** The fixed-horizon defect (§6.4) becomes roadmap item
+    C1.10, done after all C1.3 slices, so the work stays in one line. Alternative: C1.10 right away,
+    as C1.9 was.

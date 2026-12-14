@@ -207,10 +207,12 @@ review. Options for $\hat p_1 = 0$, $\hat p_0 > 0$:
   ($A \le 0$), in `tests/test_relative_intervals.py`.
 - **Property tests:** the relative interval excludes 0 exactly when `is_significant` (Fieller,
   independent arms); swapping the arms maps $[L, U]$ to $[1/(1+U) - 1,\ 1/(1+L) - 1]$.
-- **Calibration:** `tests/test_calibration_relative_lift.py`, fixed seed, 20,000 replications per
-  binomial cell (4,000 for log-normal revenue), tolerance four Monte Carlo standard errors.
-  Covers lifts of 0% to +100%, n from 1,000 to 50,000, low counts (about 10 conversions per arm,
-  where the gate is no undercoverage) and log-normal revenue. Joins the C1.3 suite when it exists.
+- **Calibration:** in the C1.3 suite since 2026-12-14 (`tests/calibration/test_fixed_horizon.py`,
+  [calibration note](../design/calibration-gate.md) §6.2). The binomial cells are computed exactly
+  and held to the band of a 20,000-replicate cell; the log-normal revenue cell is simulated
+  (4,000 replicates); tolerance four Monte Carlo standard errors. Covers lifts of 0% to +100%, n
+  from 1,000 to 50,000, low counts (about 10 conversions per arm, where the gate is no
+  undercoverage) and log-normal revenue. Unequal arms: §6.4 of the calibration note (C1.10).
 
 ## 7. Checked against the literature
 

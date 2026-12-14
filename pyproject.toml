@@ -72,7 +72,7 @@ python_files = ["test_*.py"]
 pythonpath = ["."]
 addopts = "--cov=foe"
 markers = [
-    "calibration: Monte Carlo calibration gate (roadmap C1.3); select with -m calibration",
+    "calibration: calibration gate, Monte Carlo and exact cells (roadmap C1.3); select with -m calibration",
 ]
 
 [tool.coverage.run]

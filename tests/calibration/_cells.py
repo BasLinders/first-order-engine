@@ -9,9 +9,15 @@ side, and "reference" rows are recorded for the validation page but never gated.
 Seeds come from the cell id, so adding a cell changes no other cell's draws; the environment
 variable FOE_CALIBRATION_SEED offsets every seed to rerun the suite on fresh draws.
 
+Where the rate can be computed exactly (a fixed-horizon test on binomial counts, by enumerating
+the outcomes), the cell holds the exact value to the same band a Monte Carlo cell of
+EXACT_BAND_REPS replicates gets, so verdicts compare across engines. Exact cells have no seed and
+do not depend on the NumPy version.
+
 Design: docs/dev/design/calibration-gate.md, section 3.
 """
 
+import dataclasses
 import hashlib
 import math
 import os
@@ -19,6 +25,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 TOLERANCE_SE = 4.0
+EXACT_BAND_REPS = 20_000
 
 AT_MOST = "at_most"
 EXACTLY = "exactly"
@@ -56,24 +63,30 @@ class CellResult:
     reps: int
     seed: int
     passed: Optional[bool]
+    method: str = "monte_carlo"
+    slack: float = 0.0
 
     def message(self) -> str:
+        extra = f" + {self.slack:g}" if self.slack else ""
         return (
-            f"{self.cell_id}: estimate {self.estimate:.4f}, nominal {self.nominal:.4f} "
-            f"({self.kind}), tolerance {TOLERANCE_SE:g} x MC SE {self.mc_se:.4f}"
+            f"{self.cell_id}: {self.method} estimate {self.estimate:.4f}, nominal "
+            f"{self.nominal:.4f} ({self.kind}), tolerance {TOLERANCE_SE:g} x MC SE "
+            f"{self.mc_se:.4f}{extra}"
         )
 
 
 def evaluate(
     engine: str, claim: str, kind: str, nominal: float, estimate: float, reps: int,
-    seed: int, cid: str,
+    seed: int, cid: str, slack: float = 0.0, method: str = "monte_carlo",
 ) -> CellResult:
-    """Apply the pass rule of the cell's kind."""
+    """Apply the pass rule of the cell's kind. slack widens the band (only cells that carried
+    one before the suite existed use it)."""
     se = mc_se(nominal, reps)
+    band = TOLERANCE_SE * se + slack
     if kind == AT_MOST:
-        passed: Optional[bool] = bool(estimate <= nominal + TOLERANCE_SE * se)
+        passed: Optional[bool] = bool(estimate <= nominal + band)
     elif kind == EXACTLY:
-        passed = bool(abs(estimate - nominal) <= TOLERANCE_SE * se)
+        passed = bool(abs(estimate - nominal) <= band)
     elif kind == REFERENCE:
         passed = None
     else:
@@ -81,4 +94,15 @@ def evaluate(
     return CellResult(
         cell_id=cid, engine=engine, claim=claim, kind=kind, nominal=nominal,
         estimate=float(estimate), mc_se=se, reps=reps, seed=seed, passed=passed,
+        method=method, slack=slack,
     )
+
+
+def evaluate_exact(
+    engine: str, claim: str, kind: str, nominal: float, value: float, cid: str,
+    slack: float = 0.0,
+) -> CellResult:
+    """An exactly computed rate, held to the band of an EXACT_BAND_REPS-replicate cell."""
+    row = evaluate(engine, claim, kind, nominal, value, EXACT_BAND_REPS, 0, cid, slack,
+                   method="exact")
+    return dataclasses.replace(row, reps=0)
