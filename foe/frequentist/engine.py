@@ -37,11 +37,17 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
     for the relative lift), at the same alpha and direction. They exclude 0
     exactly when the result is significant.
 
-    If a reduction_factor \(\varphi\) is set on ExperimentInput, from
-    calculate_aggregate_variance_factor, a CUPED variance ratio or elsewhere,
-    the statistic's variance is multiplied by \(\varphi\) and its third
-    moment by \(\varphi^{3/2}\), keeping the standardized skewness (FOE's
-    choice; the source has no such factor). standard_error is the unpooled
+    If a reduction_factor \(\varphi\) is set on ExperimentInput, for example
+    from calculate_aggregate_variance_factor, the statistic's variance is
+    multiplied by \(\varphi\) and its third moment by \(\varphi^{3/2}\),
+    keeping the standardized skewness (FOE's choice; the source has no such
+    factor). A \(\varphi\) below 1 is valid only when the variance of the
+    tested difference of counts really is smaller. A CUPED variance ratio is
+    not: the counts are not adjusted, so the test then exceeds alpha (16% at
+    a nominal 5% with a pre-period correlation of 0.7;
+    docs/dev/design/calibration-gate.md, section 9.3). Use
+    run_lin_adjustment on user-level data to adjust for a pre-period
+    covariate. standard_error is the unpooled
     standard error of the difference,
 
     \[

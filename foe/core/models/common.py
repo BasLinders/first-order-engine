@@ -62,11 +62,15 @@ class ExperimentInput(FoeModel):
     reduction_factor: float = Field(
         default=1.0,
         description=(
-            "Variance scaling factor φ. Values below 1.0 shrink standard errors "
-            "(stable process); above 1.0 inflate them (overdispersion). Take it "
-            "from calculate_aggregate_variance_factor's reduction_factor (never "
-            "below 1.0) or from a CUPED variance ratio; apply_cuped and "
-            "run_lin_adjustment do not return one."
+            "Variance scaling factor φ for the tested difference of the counts. "
+            "Above 1.0 it inflates standard errors (overdispersion); take it from "
+            "calculate_aggregate_variance_factor's reduction_factor (never below "
+            "1.0). A value below 1.0 shrinks them and is valid only when the "
+            "variance of this difference really is smaller; a CUPED variance ratio "
+            "is not such a value, because the counts are not adjusted (at a "
+            "pre-period correlation of 0.7 a nominal 5% test rejects 16% of the "
+            "time). To use a pre-period covariate, analyse user-level data with "
+            "run_lin_adjustment."
         ),
     )
     labels: Optional[List[str]] = Field(

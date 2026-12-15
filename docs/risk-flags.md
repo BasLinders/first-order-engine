@@ -58,9 +58,24 @@ rest is measured by the calibration suite, at a nominal 5%, with equal means:
 | lognormal, arms differing in size or shape | Gamma | up to 31% with 12-row arms; per visitor 12.7% at 2,000 and 500 visitors, 7.3% at 40,000 and 10,000, 5.9% at 160,000 and 40,000 |
 | Lomax (a Pareto tail; shape up to 0.4) | heuristic | up to 14.0% |
 | Lomax | Gamma | up to 16.5% |
+| lognormal (σ 1 and 1.5), covariate-adjusted, arms of equal size | `run_lin_adjustment` | at most 5.1% |
+| lognormal (σ 1 and 1.5), covariate-adjusted, arms 1 : 4 | `run_lin_adjustment` | up to 8.4% at 200 and 50 rows, 8.0% at 1,000 and 250 |
 
 The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the
 Gamma route also errs with equal arms when they are small and the tail is heavy. To
 limit it: plan arms of similar size, prefer the heuristic route for revenue, and with few buyers
 per arm (tens) treat a significant result on a revenue mean as provisional. The rates per design
 are in the [derivation note](dev/derivations/continuous-means.md), §4.6.
+
+## Lin's adjustment with arms of unequal size
+
+No code is raised for this yet. `run_lin_adjustment` tests with an HC3 standard error and a normal
+reference. With arms of equal size it keeps its error rate. With unequal arms the statistic is
+skewed: on conversions it rejects too often in the direction "the smaller arm is lower", and its
+intervals miss on that side. At a nominal 5% the false-positive rate for that direction is 19.6%
+with 0.5 expected conversions in the smaller arm, 12.3% with 2.5 and 7.6% with 12.5. When a
+variant changes how the outcome depends on the covariate, `ci` also undercovers the effect in the
+population. A fix is planned (roadmap C1.13). Until then, plan arms of equal size for a
+covariate-adjusted analysis of conversions, or analyse conversion counts with `run_synthesis`,
+which corrects for the skew. The rates per design are in the
+[calibration note](dev/design/calibration-gate.md), §9.

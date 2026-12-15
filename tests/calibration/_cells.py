@@ -78,10 +78,12 @@ class CellResult:
 def evaluate(
     engine: str, claim: str, kind: str, nominal: float, estimate: float, reps: int,
     seed: int, cid: str, slack: float = 0.0, method: str = "monte_carlo",
+    se: Optional[float] = None,
 ) -> CellResult:
     """Apply the pass rule of the cell's kind. slack widens the band (only cells that carried
-    one before the suite existed use it)."""
-    se = mc_se(nominal, reps)
+    one before the suite existed use it). se replaces the binomial MC standard error for a cell
+    whose estimate is a mean rather than a rate (the standard deviation over sqrt(reps))."""
+    se = mc_se(nominal, reps) if se is None else float(se)
     band = TOLERANCE_SE * se + slack
     if kind == AT_MOST:
         passed: Optional[bool] = bool(estimate <= nominal + band)

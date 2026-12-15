@@ -4,14 +4,15 @@ Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and 
 fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14**, with the
 defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
-decisions in §13. The other engines follow, one PR each (§9).
+**Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
+§9.5 (roadmap C1.13); decisions in §14. The other engines follow, one PR each (§10).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
 fills it engine by engine: the mixture sequential test (mSPRT, §4), the group-sequential test
-(§5), the fixed-horizon z-test with its intervals (§6), Boschloo's exact test (§7) and the
-continuous-metric engine (§8).
+(§5), the fixed-horizon z-test with its intervals (§6), Boschloo's exact test (§7), the
+continuous-metric engine (§8) and Lin's adjustment with the reduction factor (§9).
 
 ## 1. Goal
 
@@ -122,6 +123,7 @@ tests in about 2 minutes (§8.1), inside the normal test run. After C1.11 the co
 700 tests; it computes its designs in parallel processes (`FOE_CALIBRATION_WORKERS`, default up
 to 8; the results do not depend on it, as every design has its own seed) and takes about 2
 minutes with 8 processes, about 5½ in one (§8.5).
+The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6).
 
 ## 4. mSPRT
 
@@ -478,7 +480,7 @@ minutes; with the cap the module runs in 67 s.
 | Test and `ci_diff` disagree (reference) | 81 | Up to 7.3% (5%, 20 : 5 visitors, "greater") |
 | `ci_relative` undefined (reference) | 81 | Up to 99% (1%, 20 : 5 visitors) |
 
-R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§12).
+R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§13).
 
 ### 7.4 Defect: interval tails at small counts
 
@@ -571,7 +573,7 @@ The draws of a design are shared by the claims on them, seeded from the design.
 220 of the 420 cells fail: 177 are strict expected failures under C1.11 (`C1_11`), and 82 cells
 clearly above nominal and within 5 MC standard errors of the tolerance are not strict
 (`NEAR_TOLERANCE`, §3.2; 43 of them fail with these draws). R notebook 12 checks the routes on
-data sets and six cells on R's own draws (§12).
+data sets and six cells on R's own draws (§13).
 
 ### 8.4 Defects
 
@@ -627,7 +629,213 @@ remains comes from replicates whose check rejects and that go to Welch's test. L
 the heavy-tail error on both routes (up to 16.5%). Counts: at most 7.4% (was
 16.2%). Results per group in the note's §4.6.
 
-## 9. Order for the other engines
+## 9. Lin's adjustment and the reduction factor
+
+Status: **implemented 2026-12-15**; decisions 18–22 in §14.
+
+### 9.1 What the engine computes
+
+`run_lin_adjustment` (`foe/frequentist/adjustment.py`) fits, by least squares, the outcome on an
+intercept, one dummy per challenger, the covariate centred at its mean over all rows, and the
+dummies times the centred covariate. Each challenger's coefficient is its effect at the covariate
+mean. The standard error is HC3 (`foe.stats.regression.ols_hc3`). The p-value is a z-test for
+the chosen alternative at a Šidák-adjusted α. `ci` is the Wald interval of the effect, and
+`ci_relative` is Fieller's interval for the ratio of the arm means at the covariate mean.
+
+The interacted model fits each arm separately, so the arms' HC3 blocks are independent. Per arm
+a, with x̄ the mean over all rows, x̄ₐ and ȳₐ the arm's means, Sₐ = Σ(xᵢ − x̄ₐ)² and bₐ the arm's
+slope: the fitted mean is mₐ = ȳₐ + bₐ(x̄ − x̄ₐ), the leverage hᵢ = 1/nₐ + (xᵢ − x̄ₐ)²/Sₐ, and
+Var(mₐ) = Σ cᵢ² eᵢ²/(1 − hᵢ)² with cᵢ = 1/nₐ + (x̄ − x̄ₐ)(xᵢ − x̄ₐ)/Sₐ. The effect is m₁ − m₀
+with variance V₁ + V₀. Fieller's interval contains R exactly when
+|m₁ − R m₀| ≤ z √(V₁ + R² V₀), so a tail's miss at the true ratio R₀ is a one-sided rejection of
+m₁ − R₀ m₀ = 0. The audit's array version of these formulas matches the engine to a relative
+10⁻¹² (estimate and standard error) on 6 data sets, and Fieller's statistic is ±z at the engine's
+`ci_relative` bounds to 10⁻¹⁴.
+
+The same module has two other helpers that feed the fixed-horizon test:
+
+- `apply_cuped` returns the CUPED-adjusted outcome column. It runs no test and makes no
+  claim about errors.
+- `calculate_aggregate_variance_factor` estimates φ from historical daily counts: the observed
+  day-to-day variance of the rate over the binomial variance, corrected by n/(n − k). The applied
+  factor is floored at 1. `run_synthesis` multiplies its statistic's variance by φ.
+
+The `reduction_factor` field of `ExperimentInput` says φ can also come "from a CUPED variance
+ratio".
+
+### 9.2 Source
+
+Lin (2013), arXiv:1208.2301v2, the published version (Annals of Applied Statistics 7(1),
+295–318), was checked at tier 1. The covariate is centred at the mean over all subjects (§2.2).
+Theorem 2 (§5): under the Neyman model the sandwich variance is "consistent or asymptotically
+conservative". Remark (iv): "with a small sample or points of high leverage, the sandwich
+estimator can have substantial downward bias". In §7.2 the intervals use 1.96 times an HC0–HC3
+standard error (HC3 coverage 95.0–95.1% in its example). The paper does not address binary
+outcomes or rare events. FOE's normal reference with HC3 follows the paper.
+
+### 9.3 Audit
+
+The audit used the array version of §9.1, 20,000 replicates per cell, a nominal 5% and one
+challenger unless stated otherwise. The one-sided tolerance is 5.62% (§3.3). Data:
+
+- **Normal:** covariate N(0, 1), outcome correlated 0.7.
+- **Binary:** covariate = pre-period sessions, Poisson(2); the conversion probability is
+  p(1 + x)/3, base rate p.
+- **Lognormal:** covariate and outcome lognormal with shape σ, correlation 0.7 on the log
+  scale, mean 1.
+
+Splits are challenger : control 1 : 4, 1 : 1 and 4 : 1, at 200, 1,000 and 5,000 control rows.
+
+**Equal arms.** Every outcome keeps α: 4.1–5.3% two-sided and one-sided, including the binary
+cells at a 1% base rate with 200 rows an arm (2 expected conversions). Normal data keep α at
+every split (4.8–5.4%). With three challengers and equal arms the family-wise rate is 3.6–4.6%.
+
+**Unequal arms.** The test rejects too often in the direction "the smaller arm is lower", and too
+rarely in the other. The two-sided rate is near α except at the smallest counts. This is the
+skewness of a Wald statistic that §6.4 found for the unpooled z (C1.10). HC3 inflates the
+variance, but it does not remove the skew. The worst one-sided rate per cell:
+
+| Outcome | 200 : 50 | 1,000 : 250 | 5,000 : 1,250 | 200 : 800 | 1,000 : 4,000 | 5,000 : 20,000 |
+|---|---|---|---|---|---|---|
+| Binary, 1% | 19.7% | 12.0% | 7.2% | 15.0% | 7.5% | 6.2% |
+| Binary, 5% | 11.9% | 7.1% | 5.7% | 7.5% | 6.1% | 5.3% |
+| Binary, 20% | 6.5% | 5.7% | 5.3% | 5.6% | 5.5% | 5.2% |
+| Lognormal, σ 1 | 7.8% | 6.9% | 5.7% | 6.6% | 6.2% | 5.1% |
+| Lognormal, σ 1.5 | 9.2% | 7.8% | 7.5% | 8.0% | 7.3% | 6.3% |
+
+(Control : challenger rows. The binary 1% cells have 0.5, 2.5 and 12.5 expected conversions in
+a 50-, 250- and 1,250-row challenger.) Two-sided, the binary 1% cells reach 13.7% (200 : 800) and
+9.9% (1,000 : 250). For binary data the error shrinks with the counts, as in §6.4. For lognormal
+data at σ 1.5 it barely moves from 1,000 to 5,000 control rows: this is the heavy-tail limit of
+§8.5.
+
+**Interval tails** at a true lift of 10% and 30% (multiplicative), nominal 2.5% a tail. They
+fail on the same side as the tests:
+
+- `ci`: binary 1% up to 23.6% (200 : 50) and 9.0% (1,000 : 250); binary 5% up to 8.6%;
+  lognormal σ 1.5 up to 7.5%.
+- `ci_relative`: binary 1% up to 13.5% (200 : 800) and 8.8% (1,000 : 250); lognormal σ 1.5 up
+  to 5.4%.
+
+With equal arms the tails are 1.2–3.0% except in two places, both over the 2.94% band of a
+2.5% tail: binary 1% at 200 rows an arm (up to 3.8%, 2 expected conversions), and the upper tail
+of `ci` on lognormal σ 1.5 data at a 30% lift (3.2% at 200 and 1,000 rows; `ci_relative` 2.0–2.5%).
+There the lift scales the challenger, so the arms' spreads differ and their skews no longer
+cancel (§8.4).
+
+**Heterogeneous effects.** Normal data with equal arm means and different slopes: the
+challenger's slope is 0 or 1.4 against the control's 0.7. Each tail of `ci` misses 3.2–4.1% at a
+nominal 2.5%, at 200 and at 1,000 control rows, so the error does not shrink. The HC3 variance
+holds the sample's covariate mean fixed. The estimate m₁ − m₀ is the effect at that sample's
+covariate mean, and it moves with x̄ by (b₁ − b₀)(x̄ − μₓ). The variance of the effect in the
+population therefore has a further term, (b₁ − b₀)² Var(x̄), that the sandwich omits. Here that
+term is about 24% of the variance. Lin's Theorem 2 is a statement about the effect in the
+sample (Neyman model), and there the sandwich is conservative. An A/B test is usually read as
+the effect in the population the sample came from. With a multiplicative lift the slopes differ
+by the lift times the slope: with equal arms, a 30% lift and correlation 0.7 the term is about
+2% of the variance, which moves a 2.5% tail by about 0.1 percentage point.
+
+**CUPED variance ratio as φ.** `run_synthesis` tests the *unadjusted* counts. A CUPED ratio
+Var(Y_cuped)/Var(Y) = 1 − ρ² < 1 shrinks the variance of a difference whose variance has not
+shrunk, so the test's threshold falls to z√φ. The false-positive rate, two-sided at a nominal 5%:
+
+| ρ | 0.1 | 0.3 | 0.5 | 0.7 | 0.9 |
+|---|---|---|---|---|---|
+| φ = 1 − ρ² | 0.99 | 0.91 | 0.75 | 0.51 | 0.19 |
+| Rate | 5.1% | 6.2% | 9.0% | 16.2% | 39.3% |
+
+A φ below 1 is valid only for an estimator whose variance it describes, and `run_synthesis` has
+no such estimator. The field's description and `run_synthesis`'s docstring suggest the route, so
+the text claims more than the numbers support.
+
+**φ from daily counts.** Under a binomial null (rate 3%, 800–1,200 visitors a day or 1,000 with
+one day in ten at 20,000; 14, 28 and 56 days; with and without weekday control), the mean raw φ
+over 2,000 replicates is 0.98–1.01. The n/(n − k) correction does what the docstring says. The
+applied factor is floored at 1, so φ can only widen `run_synthesis`'s interval. On a binomial
+null φ exceeds 1.5 in 11–17% of 14-day histories and 1–2% of 56-day ones, which costs power but
+not α.
+
+**Cost.** The audit's array code took about 25 minutes for its 130 cells. Most of that went to
+the per-row sums of the 5,000-row designs. Binary outcomes with a whole-number covariate have
+sufficient statistics: every quantity of §9.1 depends only on the counts per (x, y) pair. The
+cells can draw those counts from a multinomial, and the cost then does not depend on the number
+of rows. Continuous outcomes need the rows.
+
+### 9.4 Claims
+
+1. **False-positive rate: at most α**, family-wise, per alternative, for 1 and 3 challengers:
+   on normal, binary and lognormal outcomes.
+2. **`ci` and `ci_relative`: each tail misses at most α/2** (two-sided) at a true lift of 10%
+   and 30%. An unbounded `ci_relative` covers; an undefined one (`None`) is left out, and how
+   often it occurs is a reference row.
+3. **Heterogeneous slopes: each tail of `ci` misses at most α/2** around the effect in the
+   population (decision 20).
+4. **φ from daily counts: mean raw φ exactly 1** on binomial histories, with a standard error
+   from the spread of φ over the replicates. `run_synthesis` with the applied φ keeps α (at most)
+   when the days share a rate shock in both arms.
+5. **Reference rows**: the CUPED-ratio route of §9.3, computed exactly.
+
+`apply_cuped` has no claim of its own and gets no cells.
+
+### 9.5 Defects
+
+1. **Unequal arms, skewed outcomes.** The HC3 z-test and its intervals are skewed against the
+   smaller arm (§9.3). This is the same defect as C1.10's Wald test. It is serious at small counts
+   (19.7% at 0.5 expected conversions, 12.0% at 2.5, 7.2% at 12.5). `run_synthesis` no longer has
+   this defect, but its score test needs counts and does not carry over to a regression.
+   Roadmap item C1.13 (decision 18).
+2. **Heavy tails.** On lognormal data at σ 1.5 the error stays at 7.5% at 5,000 : 1,250 rows.
+   This is the limit of a test of means that §8.5 and C1.11 recorded (`HEAVY_TAILS`, decision 19).
+3. **Population effect with heterogeneous slopes.** The sandwich omits the variance from the
+   covariate mean (§9.3), so `ci` undercovers the effect in the population. Roadmap item C1.13
+   (decision 20).
+4. **Text.** The `reduction_factor` field and `run_synthesis`'s docstring offered a CUPED variance
+   ratio as φ. On the unadjusted counts that route exceeds α at any ρ > 0 (16.2% at ρ = 0.7).
+   Corrected in this slice (decision 21).
+
+### 9.6 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Binary outcomes | base rate 1%, 5%, 20%; control rows 200, 1,000, 5,000; drawn as multinomial counts of (sessions, converted), sessions Poisson(2) lumped at 10 |
+| Normal and lognormal outcomes | control rows 200, 1,000; lognormal shape 1 and 1.5; correlation 0.7 |
+| Challenger : control | 1 : 4, 1 : 1, 4 : 1 |
+| Challengers | 1 and 3 (binary: every split; normal and lognormal: 1 : 1) |
+| Lift (interval cells, one challenger) | 10%, 30%, on binary and lognormal outcomes |
+| Heterogeneous slopes | normal, challenger slope 0 or 1.4 against 0.7, equal means |
+| φ, binomial histories | 14, 28, 56 days; flat or spiky traffic; with and without the weekday baseline; rate 3% |
+| φ applied | 14 experiment days, 1,000 control visitors a day, splits 1 : 4 and 1 : 1; a shared daily rate shock with log-scale SD 0 or 0.2; φ from 28 earlier days of the same process |
+| CUPED ratio as φ | ρ 0.3, 0.5, 0.7; 5% base rate, 2,000 visitors an arm, exact |
+
+| Cells | Count | Result |
+|---|---|---|
+| False positives, normal | 24 | All pass, 4.2–5.3% |
+| False positives, binary, equal arms | 54 | All pass, at most 5.3% |
+| False positives, binary, unequal arms | 108 | 38 fail, up to 19.6% with one challenger (200 : 50 rows, 1%) and 23.1% with three (1,000 : 250 each, 1%); at 5,000 : 1,250 rows 7.6% with one and 9.6% with three |
+| False positives, lognormal, equal arms | 24 | All pass, at most 5.1% |
+| False positives, lognormal, unequal arms | 24 | 11 fail, up to 8.4% (σ 1.5) and 7.7% (σ 1) |
+| `ci` tails, binary | 108 | 31 fail, up to 23.6%; two with equal arms (1%, 200 rows, up to 4.0%) |
+| `ci_relative` tails, binary | 108 | 21 fail, up to 4.5% |
+| `ci` tails, lognormal | 48 | 17 fail, up to 7.1%; one with equal arms (σ 1.5, lift 30%, 3.2%) |
+| `ci_relative` tails, lognormal | 48 | 16 fail, up to 5.4% |
+| `ci` tails, heterogeneous slopes | 24 | All fail, 3.2–4.1% |
+| `ci_relative` undefined (binary 1%, 200 control rows) | 6 | Reference: 14–63% |
+| Mean raw φ, binomial histories | 12 | All pass, 0.999–1.008 |
+| `run_synthesis` with the applied φ | 12 | All pass: 4.1–4.6% without shocks, 0.1–0.8% with them |
+| CUPED ratio as φ | 3 | Reference: 6.1%, 8.9%, 16.2% |
+
+158 of the 603 cells fail: 73 are strict expected failures under C1.13 (`C1_13`: binary outcomes
+and heterogeneous slopes), 35 under `HEAVY_TAILS` (lognormal outcomes), and 93 cells of these
+outcomes clearly above nominal and within 5 MC standard errors of the tolerance are not strict
+(`NEAR_TOLERANCE`; 50 of them fail with these draws). Normal-data cells carry no mark. With
+`FOE_CALIBRATION_SEED=1` no unmarked cell fails. The module runs in about 70 s with 8 processes.
+`test_arrays_match_the_engine` checks the arrays against `run_lin_adjustment` (estimate,
+standard error, p-value, `ci`, `ci_relative`) for every outcome with 1 and 3 challengers and
+every alternative; the φ cells check their arrays against `calculate_aggregate_variance_factor`
+and `run_synthesis`. R notebook 14 checks the arrays and the engine against `lm` with HC3 in
+base R and simulates six cells with R's draws (§13).
+
+## 10. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
@@ -638,13 +846,14 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 4. Boschloo (§7): an exact test, so the claim is "at most α", on small n; its intervals too.
 5. Continuous metrics (§8): Welch, negative binomial and hurdle models, with tail heaviness
    (lognormal shape) as a grid dimension, and winsorized data.
-6. Lin's adjustment.
+6. Lin's adjustment and the reduction factor (§9): binary, normal and lognormal outcomes, intervals,
+   heterogeneous slopes, φ from daily counts and as applied by the fixed-horizon test.
 7. Bayesian decision rules: the false-positive rate of the default decision threshold under the
    null. The calibration of reported probabilities is C1.7, which follows C1.3.
 
 C1.3 and C1.7 both come before A4b.
 
-## 10. Not in scope
+## 11. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
@@ -656,20 +865,24 @@ C1.3 and C1.7 both come before A4b.
 - The fix for the continuous-metric defects (§8.4): C1.11, in its own PR right after this slice.
 - `detect_outliers`: it flags rows for the caller to drop, and dropping rows is a choice about
   the data that the cells cannot model in general. Winsorizing is covered (§8.2).
-- The reduction factor φ of the fixed-horizon test: an input, set to 1 in the cells. Whether a
-  given φ is right belongs to the method that estimates it (the Lin and CUPED slices).
+- The reduction factor φ of the fixed-horizon test: an input, set to 1 in the fixed-horizon
+  cells. φ from daily counts and the CUPED-ratio route are measured in §9.
+- The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR.
+- A risk flag for a `reduction_factor` below 1: a new code, so it is on A1's list.
+- `apply_cuped`: a transform with no claim about errors (§9.4).
 
-## 11. Sources
+## 12. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
 | Johari, Pekelis & Walsh, *Always valid inference: bringing sequential analysis to A/B testing*, arXiv:1512.04922 (v3, 2019) | Mixture likelihood ratio (eq. 7), threshold 1/α and type I error control (eq. 8, Section 5.2); no lower boundary | Open | ☑ eqs. 7–8 and Section 5.2; Section 6.1 (binary data, plug-in rates) to confirm |
+| Lin, *Agnostic notes on regression adjustments to experimental data: reexamining Freedman's critique*, Annals of Applied Statistics 7(1), 2013; arXiv:1208.2301v2 | Interacted estimator centred at the full-sample mean (§2.2), sandwich variance consistent or asymptotically conservative under the Neyman model (Theorem 2, §5), small-sample remark (iv), normal reference and HC3 in the simulation (§7.2) | Open | ☑ tier 1, arXiv v2 = published version |
 
 The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3 reading list
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 12. Tests and release
+## 13. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -692,9 +905,18 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 - R: notebook 12 (`r_validation/12_continuous_calibration.ipynb`) recomputes the continuous
   routes, interval half-widths and caps in base R on data sets drawn by the suite, and simulates
   six cells with R's own draws (§8).
+- Lin's adjustment and the reduction factor: `tests/calibration/test_lin_adjustment.py`; `evaluate`
+  in `_cells.py` takes a standard error for cells whose estimate is a mean (the mean raw φ). The
+  text of `ExperimentInput.reduction_factor`, `run_synthesis` and `apply_cuped` (decision 21),
+  the regenerated `ExperimentInput` schema, the known error rates of Lin's adjustment in its
+  docstring and on the risk-flags page (decision 19), and the fragment
+  `changes/reduction-factor-cuped-guidance.fixed.md`.
+- R: notebook 14 (`r_validation/14_lin_calibration.ipynb`) checks the suite's arrays and
+  `run_lin_adjustment` against `lm` with HC3 in base R on twelve data sets, φ against its
+  definition, the CUPED-ratio rates exactly, and simulates six cells with R's own draws (§9).
 - Released with the next version.
 
-## 13. Decisions
+## 14. Decisions
 
 1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
    run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
@@ -716,7 +938,7 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
    Alternative: no report until A10.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
-   §9. Alternative: A4b after the mSPRT PR.
+   §10. Alternative: A4b after the mSPRT PR.
 8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
    stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
    strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
@@ -752,3 +974,29 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 17. **R check of simulated rates.** Notebook 12 recomputes the routes on data sets in base R and
     simulates six cells with R's draws, compared within 4 combined MC standard errors; it runs in
     a few minutes. Alternative: R checks of the routes only.
+18. **Lin's adjustment with unequal arms.** The skew of the HC3 z-test against the smaller arm
+    (§9.5, defect 1) becomes roadmap item C1.13, a fix from its own derivation note, as C1.9,
+    C1.10 and C1.11 were; the failing binary cells are strict expected failures (`C1_13`) and
+    the cells near the tolerance are not strict. Alternative: reference rows and documentation
+    of the rates only.
+19. **Lin's adjustment on heavy tails.** The failing lognormal cells are strict expected failures
+    in `HEAVY_TAILS`, the limit of a test of means recorded by C1.11; the rates are in the
+    docstring of `run_lin_adjustment` and on the risk-flags page, as for the continuous engine
+    (decision 14). Alternative: under C1.13.
+20. **Estimand of Lin's adjustment.** The effect in the population the sample came from, which
+    is how an A/B test is read. The sandwich variance then lacks the covariate mean's term
+    (b₁ − b₀)ᵀ Σₓ (b₁ − b₀)/N; adding it is part of C1.13, from its derivation note with
+    sources still to be found at tier 1 or 2. The heterogeneous-slope cells are claims and strict
+    expected failures until then. Alternative: the effect at the sample's covariate mean, as in
+    Lin's Theorem 2, stated in the docstring and measured against (b₁ − b₀)·x̄ per replicate.
+21. **CUPED ratio as φ.** The text that offered a CUPED variance ratio as `reduction_factor` is
+    corrected in this slice (field description, `run_synthesis` and `apply_cuped` docstrings,
+    regenerated schema, a `fixed` fragment): φ below 1 is valid only when the variance of the
+    tested difference is smaller, and Lin's adjustment is the way to use a pre-period covariate.
+    The route stays as exact reference rows. A risk flag for φ below 1 is a new code and goes to
+    A1's list. Alternative: the flag in this slice.
+22. **Lin grid and cost.** Binary cells from multinomial counts of (sessions, converted) at 200,
+    1,000 and 5,000 control rows, whose cost does not depend on the rows; normal and lognormal
+    cells at 200 and 1,000 rows, in parallel processes (`FOE_CALIBRATION_WORKERS`). The module
+    runs in about 70 s. Lognormal data at larger sizes are covered by the continuous module.
+    Alternative: 5,000-row continuous cells as well, about 10 minutes.
