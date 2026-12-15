@@ -13,13 +13,16 @@ the exact rates to the band of a 20,000-replicate Monte Carlo cell (_cells.evalu
   (`None`) is left out and its rate recorded as a reference row.
 - The C1.5 relative-lift checks, moved here with their claims unchanged.
 
-The engine's arithmetic is reproduced on arrays (`_engine_arrays`). Every design checks the
-reproduction against `run_synthesis` at sampled outcomes, and takes the outcomes where the
-engine falls back (both arms at 0% or 100%) from the engine itself.
+The engine's test is the skewness-corrected score of Laud (2017) and its intervals invert it
+(roadmap C1.10; docs/dev/derivations/fixed-horizon-score.md). The cells reproduce it on arrays
+(`_engine_arrays`): the p-value from the score at the null, and an interval's miss from the score
+at the true value (Z decreases in theta, so the upper limit is below the truth exactly when
+Z(truth) < -z, and the lower limit above it when Z(truth) > z), with no root search. Every
+design checks the reproduction against `run_synthesis` at sampled outcomes.
 
-Cells listed in UNEQUAL_ARMS fail: with unequal arms the unpooled z-statistic is skewed, so the
-direction against the smaller arm rejects too often (roadmap C1.10). Exact values do not depend
-on the NumPy version, so these expected failures are strict.
+Cells listed in SPARSE fail: with about two expected conversions in the smaller arm the counts
+move one at a time and the rate swings around alpha (sparse_conversions). Exact values do not
+depend on the NumPy version, so these expected failures are strict.
 
 Design: docs/dev/design/calibration-gate.md.
 """
@@ -56,147 +59,15 @@ LIFTS = (0.1, 0.3)  # true relative lift for the interval cells
 NULL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, ALTERNATIVES, CHALLENGERS))
 INTERVAL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
 
-# Exact rates over the band (deterministic, so strict). With unequal arms the unpooled z is
-# skewed: the direction against the smaller arm rejects too often and its intervals miss on that
-# side (roadmap C1.10). Equal arms fail only at a 1% base rate with 200 visitors an arm, about two
-# expected conversions each, where nearly every outcome carries sparse_conversions.
-UNEQUAL_ARMS = {
-    (0.01, 200, 0.25, 'less', 1), (0.01, 200, 0.25, 'two-sided', 1),
-    (0.01, 200, 4.0, 'greater', 1), (0.01, 200, 4.0, 'greater', 3),
-    (0.01, 200, 4.0, 'two-sided', 1), (0.01, 200, 4.0, 'two-sided', 3),
-    (0.01, 1000, 0.25, 'less', 1), (0.01, 1000, 0.25, 'less', 3),
-    (0.01, 1000, 0.25, 'two-sided', 1), (0.01, 1000, 0.25, 'two-sided', 3),
-    (0.01, 1000, 4.0, 'greater', 1), (0.01, 1000, 4.0, 'greater', 3),
-    (0.01, 1000, 4.0, 'two-sided', 1), (0.01, 5000, 0.25, 'less', 1),
-    (0.01, 5000, 0.25, 'less', 3), (0.01, 5000, 0.25, 'two-sided', 1),
-    (0.01, 5000, 0.25, 'two-sided', 3), (0.01, 5000, 4.0, 'greater', 1),
-    (0.01, 20000, 0.25, 'less', 1), (0.01, 20000, 0.25, 'less', 3),
-    (0.05, 200, 0.25, 'less', 1), (0.05, 200, 0.25, 'less', 3),
-    (0.05, 200, 0.25, 'two-sided', 1), (0.05, 200, 0.25, 'two-sided', 3),
-    (0.05, 200, 4.0, 'greater', 1), (0.05, 200, 4.0, 'greater', 3),
-    (0.05, 200, 4.0, 'two-sided', 1), (0.05, 1000, 0.25, 'less', 1),
-    (0.05, 1000, 0.25, 'less', 3), (0.05, 1000, 0.25, 'two-sided', 1),
-    (0.05, 1000, 0.25, 'two-sided', 3), (0.05, 1000, 4.0, 'greater', 1),
-    (0.05, 5000, 0.25, 'less', 1), (0.05, 5000, 0.25, 'less', 3),
-    (0.05, 20000, 0.25, 'less', 3), (0.2, 200, 0.25, 'less', 1),
-    (0.2, 200, 0.25, 'less', 3), (0.2, 200, 0.25, 'two-sided', 1),
-    (0.2, 200, 0.25, 'two-sided', 3), (0.2, 200, 4.0, 'greater', 1),
-    (0.2, 1000, 0.25, 'less', 1), (0.2, 1000, 0.25, 'less', 3),
+# Exact rates over the band (deterministic, so strict): designs with about two expected
+# conversions in the smaller arm, where nearly every outcome carries sparse_conversions.
+SPARSE = {
+    (0.01, 1000, 0.25, 'less', 1),  # 5.70%
+    (0.05, 200, 0.25, 'less', 1),  # 5.67%
 }
-SPARSE_EQUAL_ARMS = {
-    (0.01, 200, 1.0, 'greater', 1), (0.01, 200, 1.0, 'less', 1),
-}
-UNEQUAL_ARMS_INTERVALS = {
-    (0.01, 200, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 200, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 200, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 200, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 200, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.01, 200, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 200, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.01, 200, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 1000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 1000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 1000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 1000, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.01, 1000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 1000, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.01, 1000, 4.0, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.01, 1000, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 1000, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.01, 1000, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.01, 1000, 4.0, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.01, 1000, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 1000, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.01, 5000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 5000, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.01, 5000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 5000, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.01, 5000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 5000, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.01, 5000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 5000, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.01, 5000, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.01, 5000, 4.0, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.01, 5000, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 5000, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.01, 5000, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.01, 5000, 4.0, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.01, 5000, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.01, 5000, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.01, 20000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 20000, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.01, 20000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 20000, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.01, 20000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 20000, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.01, 20000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 20000, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.01, 20000, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.01, 20000, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 200, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.05, 200, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 200, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.05, 200, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 200, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 200, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 200, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.05, 200, 4.0, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.05, 200, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 200, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 200, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.05, 200, 4.0, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.05, 200, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 200, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 1000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.05, 1000, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.05, 1000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 1000, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 1000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.05, 1000, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 1000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 1000, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 1000, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.05, 1000, 4.0, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.05, 1000, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 1000, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 1000, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.05, 1000, 4.0, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.05, 1000, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 1000, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 5000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.05, 5000, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.05, 5000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 5000, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 5000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.05, 5000, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 5000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 5000, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 200, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.2, 200, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.2, 200, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 200, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 200, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.2, 200, 0.25, 0.3, 'less', 'ci_relative', 'below'),
-    (0.2, 200, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 200, 0.25, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 200, 4.0, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.2, 200, 4.0, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.2, 200, 4.0, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 200, 4.0, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 200, 4.0, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.2, 200, 4.0, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.2, 200, 4.0, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 200, 4.0, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 1000, 0.25, 0.1, 'less', 'ci_diff', 'below'),
-    (0.2, 1000, 0.25, 0.1, 'less', 'ci_relative', 'below'),
-    (0.2, 1000, 0.25, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 1000, 0.25, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 1000, 0.25, 0.3, 'less', 'ci_diff', 'below'),
-    (0.2, 1000, 0.25, 0.3, 'two-sided', 'ci_diff', 'below'),
-}
-SPARSE_EQUAL_ARMS_INTERVALS = {
-    (0.01, 200, 1.0, 0.3, 'less', 'ci_diff', 'below'),
+SPARSE_INTERVALS = {
+    (0.01, 200, 1.0, 0.1, 'greater', 'ci_diff', 'above'),  # 5.77%, two expected an arm
+    (0.01, 1000, 0.25, 0.1, 'less', 'ci_diff', 'below'),  # 5.76%
 }
 
 
@@ -222,26 +93,11 @@ def _lattice(p0, lift, n0, n1):
     return x0, w0, x1, w1
 
 
-def _replica(x0, n0, x1, n1, alpha, alternative):
-    """run_synthesis's p-value, ci_diff and ci_relative (reduction factor 1) on arrays."""
+def _fieller(x0, n0, x1, n1, zc):
+    """Fieller's set for p1 / p0 minus 1 with the Wald arm variances (compute_relative_interval,
+    no covariance): the C1.5 checks, which stay with that function (Lin's adjustment uses it)."""
     p0, p1 = x0 / n0, x1 / n1
     v0, v1 = p0 * (1 - p0) / n0, p1 * (1 - p1) / n1
-    se = np.sqrt(v0 + v1)
-    d = p1 - p0
-    fallback = se == 0
-    z = np.divide(d, se, out=np.zeros_like(d), where=~fallback)
-    inf = np.full_like(d, np.inf)
-    if alternative == "two-sided":
-        pval = np.minimum(1.0, 2 * norm.sf(np.abs(z)))
-        zc = norm.ppf(1 - alpha / 2)
-        lo, hi = d - zc * se, d + zc * se
-    else:
-        zc = norm.ppf(1 - alpha)
-        if alternative == "greater":
-            pval, lo, hi = norm.sf(z), d - zc * se, inf
-        else:
-            pval, lo, hi = norm.cdf(z), -inf, d + zc * se
-    # Fieller's set for p1 / p0, minus 1 (foe.stats.ratio.fieller_interval, no covariance).
     qa = p0 * p0 - zc * zc * v0
     half_b = p1 * p0
     qc = p1 * p1 - zc * zc * v1
@@ -250,13 +106,74 @@ def _replica(x0, n0, x1, n1, alpha, alternative):
     safe = np.where(bounded, qa, 1.0)
     rlo = np.where(bounded, (half_b - root) / safe - 1, -np.inf)
     rhi = np.where(bounded, (half_b + root) / safe - 1, np.inf)
-    if alternative == "greater":
-        rhi = inf.copy()
-    elif alternative == "less":
-        rlo = -inf.copy()
     undefined = (x0 == 0) | ((x1 == 0) & (v1 == 0))
-    return dict(pval=pval, lo=lo, hi=hi, rlo=rlo, rhi=rhi, undefined=undefined,
-                fallback=fallback)
+    return rlo, rhi, undefined
+
+
+def _corrected(s, v, mu3):
+    """Laud (2017) eq. (3) solved as in Appendix A.5, on arrays; V = 0 gives 0."""
+    ok = v > 0
+    v = np.where(ok, v, 1.0)
+    a = np.where(ok, mu3, 0.0) / (6 * v)
+    b = np.sqrt(v)
+    c = -(np.where(ok, s, 0.0) + a)
+    disc = b * b - 4 * a * c
+    with np.errstate(divide="ignore", invalid="ignore"):
+        z = np.where(disc >= 0, -2 * c / (b + np.sqrt(np.maximum(disc, 0.0))), -b / (2 * a))
+    return np.where(ok & np.isfinite(z), z, 0.0)
+
+
+def _third(p, n):
+    return p * (1 - p) * (1 - 2 * p) / (n * n)
+
+
+def _z_difference(x0, n0, x1, n1, theta):
+    """Score for p1 - p0 = theta (challenger first): Laud (2017), Appendix A.1, the cubic's
+    closed form for the restricted control rate."""
+    N, X = n0 + n1, x0 + x1
+    B = (n1 + 2 * n0) * theta - N - X
+    C = (n0 * theta - N - 2 * x0) * theta + X
+    D = x0 * theta * (1 - theta)
+    v = B ** 3 / (3 * N) ** 3 - B * C / (6 * N * N) + D / (2 * N)
+    u = np.sign(v) * np.sqrt(np.maximum(B * B / (3 * N) ** 2 - C / (3 * N), 0.0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cosarg = np.clip(np.where(u != 0, v / u ** 3, 0.0), -1.0, 1.0)
+    w = (np.pi + np.arccos(cosarg)) / 3
+    q0 = np.clip(np.where(u == 0, -B / (3 * N), 2 * u * np.cos(w) - B / (3 * N)), 0.0, 1.0)
+    q1 = np.clip(q0 + theta, 0.0, 1.0)
+    var = (q1 * (1 - q1) / n1 + q0 * (1 - q0) / n0) * N / (N - 1)
+    return _corrected(x1 / n1 - x0 / n0 - theta, var, _third(q1, n1) - _third(q0, n0))
+
+
+def _z_ratio(x0, n0, x1, n1, theta):
+    """Score for p1 / p0 = theta (challenger first): Laud (2017), Appendix A.2."""
+    N, X = n0 + n1, x0 + x1
+    B = -(n1 * theta + x1 + n0 + x0 * theta)
+    q0 = np.clip(2 * X / (-B + np.sqrt(np.maximum(B * B - 4 * N * theta * X, 0.0))), 0.0, 1.0)
+    q1 = np.clip(q0 * theta, 0.0, 1.0)
+    var = (q1 * (1 - q1) / n1 + theta ** 2 * q0 * (1 - q0) / n0) * N / (N - 1)
+    mu3 = _third(q1, n1) - theta ** 3 * _third(q0, n0)
+    return _corrected(x1 / n1 - theta * x0 / n0, var, mu3)
+
+
+def _replica(x0, n0, x1, n1, alpha, alternative, truth_diff, truth_ratio):
+    """run_synthesis (reduction factor 1) on arrays: the p-value, and for each interval whether
+    its upper limit is below the truth ('below') or its lower limit above it ('above')."""
+    z0 = _z_difference(x0, n0, x1, n1, 0.0)
+    if alternative == "two-sided":
+        pval, zc = np.minimum(1.0, 2 * norm.sf(np.abs(z0))), norm.ppf(1 - alpha / 2)
+    else:
+        pval = norm.sf(z0) if alternative == "greater" else norm.cdf(z0)
+        zc = norm.ppf(1 - alpha)
+    zd = _z_difference(x0, n0, x1, n1, truth_diff)
+    zr = _z_ratio(x0, n0, x1, n1, truth_ratio)
+    out = dict(pval=pval, undefined=x0 == 0,
+               diff_below=zd < -zc, diff_above=zd > zc, rel_below=zr < -zc, rel_above=zr > zc)
+    if alternative == "greater":
+        out["diff_below"] = out["rel_below"] = np.zeros_like(zd, dtype=bool)
+    elif alternative == "less":
+        out["diff_above"] = out["rel_above"] = np.zeros_like(zd, dtype=bool)
+    return out
 
 
 def _engine_result(x0, n0, x1, n1, k, alpha_level, alternative):
@@ -281,39 +198,39 @@ def _same(a, b):
 def _engine_arrays(p0, lift, n0, n1, alternative, k):
     """The engine's outputs on the whole lattice, checked against run_synthesis."""
     x0, _, x1, _ = _lattice(p0, lift, n0, n1)
-    X0, X1 = np.meshgrid(x0, x1, indexing="ij")
+    X0, X1 = (a.astype(float) for a in np.meshgrid(x0, x1, indexing="ij"))
     alpha = apply_sidak(ALPHA, k + 1)
-    out = _replica(X0.astype(float), n0, X1.astype(float), n1, alpha, alternative)
-    # Outcomes where the engine falls back to the pooled SE and score intervals.
-    for i, j in zip(*np.nonzero(out["fallback"])):
-        r = _engine_result(X0[i, j], n0, X1[i, j], n1, k, ALPHA, alternative)
-        out["pval"][i, j] = r.p_value
-        out["lo"][i, j], out["hi"][i, j] = r.ci_diff
-        out["undefined"][i, j] = r.ci_relative is None
-        if r.ci_relative is not None:
-            out["rlo"][i, j], out["rhi"][i, j] = r.ci_relative
-    # The reproduction must match the engine: sampled outcomes, including the most likely one.
+    truth_diff, truth_ratio = p0 * lift, 1 + lift
+    out = _replica(X0, n0, X1, n1, alpha, alternative, truth_diff, truth_ratio)
+    # The reproduction must match the engine: sampled outcomes, the most likely one, and the
+    # corners (zero counts).
     check_id = f"{ENGINE}/check/{p0},{lift},{n0},{n1},{alternative},{k}"
     rng = np.random.default_rng(seed_for(check_id))
     picks = list(zip(rng.integers(0, X0.shape[0], 12), rng.integers(0, X0.shape[1], 12)))
-    picks.append((X0.shape[0] // 2, X0.shape[1] // 2))
+    picks += [(X0.shape[0] // 2, X0.shape[1] // 2), (0, 0), (0, X0.shape[1] - 1),
+              (X0.shape[0] - 1, 0)]
     for i, j in picks:
         r = _engine_result(X0[i, j], n0, X1[i, j], n1, k, ALPHA, alternative)
-        rel = None if out["undefined"][i, j] else (out["rlo"][i, j], out["rhi"][i, j])
         assert math.isclose(out["pval"][i, j], r.p_value, rel_tol=1e-9, abs_tol=1e-15), (i, j)
-        assert _same((out["lo"][i, j], out["hi"][i, j]), r.ci_diff), (i, j)
-        assert _same(rel, r.ci_relative), (i, j)
+        low, high = r.ci_diff
+        assert out["diff_below"][i, j] == (high < truth_diff), (i, j)
+        assert out["diff_above"][i, j] == (low > truth_diff), (i, j)
+        assert out["undefined"][i, j] == (r.ci_relative is None), (i, j)
+        if r.ci_relative is not None:
+            low, high = r.ci_relative
+            assert out["rel_below"][i, j] == (high < lift), (i, j)
+            assert out["rel_above"][i, j] == (low > lift), (i, j)
     out["reject"] = out["pval"] < alpha
     return out
 
 
-UNEQUAL_REASON = "unpooled z with unequal arms (roadmap C1.10)"
-SPARSE_REASON = "about two expected conversions an arm (sparse_conversions)"
+SPARSE_REASON = (
+    "about two expected conversions in the smaller arm (sparse_conversions; "
+    "docs/dev/derivations/fixed-horizon-score.md section 4)"
+)
 
 
-def _marks(cell, unequal, sparse):
-    if cell in unequal:
-        return pytest.mark.xfail(reason=UNEQUAL_REASON, strict=True)
+def _marks(cell, sparse):
     if cell in sparse:
         return pytest.mark.xfail(reason=SPARSE_REASON, strict=True)
     return ()
@@ -321,7 +238,7 @@ def _marks(cell, unequal, sparse):
 
 @pytest.mark.parametrize(
     "p0,n0,ratio,alternative,k",
-    [pytest.param(*c, marks=_marks(c, UNEQUAL_ARMS, SPARSE_EQUAL_ARMS)) for c in NULL_GRID],
+    [pytest.param(*c, marks=_marks(c, SPARSE)) for c in NULL_GRID],
 )
 def test_false_positives(calibration_report, p0, n0, ratio, alternative, k):
     n1 = int(n0 * ratio)
@@ -341,7 +258,7 @@ def _interval_params():
         for interval in ("ci_diff", "ci_relative"):
             for tail, nominal in _tails(alternative):
                 cell = (p0, n0, ratio, lift, alternative, interval, tail)
-                marks = _marks(cell, UNEQUAL_ARMS_INTERVALS, SPARSE_EQUAL_ARMS_INTERVALS)
+                marks = _marks(cell, SPARSE_INTERVALS)
                 yield pytest.param(*cell, nominal, marks=marks)
 
 
@@ -356,11 +273,10 @@ def test_interval_tails(
     w = np.outer(w0, w1)
     out = _engine_arrays(p0, lift, n0, n1, alternative, 1)
     if interval == "ci_diff":
-        truth, lo, hi, defined = p0 * lift, out["lo"], out["hi"], np.ones_like(w, dtype=bool)
+        missed = out[f"diff_{tail}"]
     else:
-        truth, lo, hi, defined = lift, out["rlo"], out["rhi"], ~out["undefined"]
-    missed = (hi < truth) if tail == "below" else (lo > truth)
-    rate = float(w[defined & missed].sum())
+        missed = ~out["undefined"] & out[f"rel_{tail}"]
+    rate = float(w[missed].sum())
     claim = f"{interval}_miss_{tail}"
     cid = cell_id(ENGINE, claim, p0=p0, n_control=n0, ratio=ratio, lift=lift,
                   alternative=alternative)
@@ -396,7 +312,8 @@ def _c15_rates(p0, lift, n):
     x0, w0, x1, w1 = _lattice(p0, lift, n, n)
     X0, X1 = np.meshgrid(x0, x1, indexing="ij")
     w = np.outer(w0, w1)
-    out = _replica(X0.astype(float), n, X1.astype(float), n, ALPHA, "two-sided")
+    rlo, rhi, undefined = _fieller(X0.astype(float), n, X1.astype(float), n, norm.ppf(0.975))
+    out = dict(rlo=rlo, rhi=rhi, undefined=undefined)
     # The replica's Fieller interval is compute_relative_interval's; check a few outcomes.
     last0, last1 = X0.shape[0] - 1, X0.shape[1] - 1
     for i, j in [(last0 // 2, last1 // 2), (0, last1), (last0, 0)]:

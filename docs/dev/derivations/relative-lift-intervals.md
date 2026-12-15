@@ -3,7 +3,9 @@
 Status: **implemented 2026-12-12.** The Fieller interval (§3.1, tier 2) and the MOVER interval
 (§3.3, tier 1) are implemented as described in §5 and validated as in §6. The log-ratio interval
 (§3.2) is deferred until it has a second open source. §7 records what has been checked and what is
-still open.
+still open. Since C1.10 (2026-12-15) `run_synthesis` reports the skewness-corrected score interval
+for the ratio instead ([fixed-horizon score note](fixed-horizon-score.md)); Fieller's interval
+stays for Lin's adjustment and MOVER for `BoschlooEngine`.
 
 ## 1. Audit: how FOE reports relative lift today
 

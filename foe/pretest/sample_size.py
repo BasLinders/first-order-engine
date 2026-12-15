@@ -22,7 +22,8 @@ def calculate_fixed_sample_size(
 ) -> Dict[str, Any]:
     """Required sample size per variant for a binomial KPI.
 
-    Sized for ``FrequentistEngine.run_synthesis``'s unpooled Wald z-test,
+    Sized for the unpooled Wald z-test (a normal approximation of
+    ``FrequentistEngine.run_synthesis``'s score test, roadmap C1.10),
     whose critical value sits on the unpooled SE, so both the alpha and
     the power term use the H1 summed variance ``p1*q1 + p2*q2``. Exact
     inverse of ``calculate_power_binomial`` for the same inputs.
@@ -77,8 +78,7 @@ def calculate_fixed_sample_size_continuous(
     Under CV-constant scaling the treatment variance grows as
     \(\sigma^2 (1 + m)^2\), with \(\sigma^2\) = `variance` and
     \(m\) = `mde_relative`; under equal variance both groups share
-    `variance`. Sized for ``FrequentistEngine.run_synthesis``'s
-    unpooled z-test, so the critical value uses the same summed variance
+    `variance`. Sized for an unpooled z-test of means, so the critical value uses the same summed variance
     ``variance + var_treat`` as the power term. This method is the exact
     inverse of ``calculate_power_continuous`` for the same inputs.
     """

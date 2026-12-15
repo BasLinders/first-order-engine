@@ -1,11 +1,48 @@
 from foe.stats.distributions import norm
 from foe.stats.proportions import newcombe_diff_interval
 from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
+from foe.stats.score import score_interval_difference, score_interval_ratio
 from typing import Tuple, Dict, Any, Optional
 from foe.core.models import AlternativeHypothesis
 
 RELATIVE_CI_FIELLER = "fieller"
 RELATIVE_CI_MOVER = "mover_wilson_log"
+RELATIVE_CI_SCAS = "scas"
+
+
+def compute_score_intervals(
+    ctrl_conv: float,
+    ctrl_n: float,
+    chal_conv: float,
+    chal_n: float,
+    alpha: float = 0.05,
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+    reduction_factor: float = 1.0,
+) -> Tuple[Tuple[float, float], Optional[Tuple[float, float]]]:
+    r"""
+    Skewness-corrected score intervals (Laud 2017, Appendix A.1 and A.2) for
+    the difference \(p_{\text{chal}} - p_{\text{ctrl}}\) and the relative lift
+    \(p_{\text{chal}} / p_{\text{ctrl}} - 1\). Returns (ci_diff, ci_relative).
+
+    They invert run_synthesis's score test at the same alpha and direction,
+    so each excludes 0 exactly when the test rejects. One-sided alternatives
+    give one bound at level \(1 - \alpha\), the other side at +/-inf.
+    reduction_factor scales the variance by \(\varphi\) and keeps the
+    standardized skewness (docs/dev/derivations/fixed-horizon-score.md).
+
+    ci_relative is None when the control has no conversions (relative lift
+    undefined); with no challenger conversions its lower limit is -100%.
+    """
+    two_sided = alternative == AlternativeHypothesis.TWO_SIDED
+    z = norm.ppf(1 - alpha / 2) if two_sided else norm.ppf(1 - alpha)
+    phi = reduction_factor
+    low, high = score_interval_difference(chal_conv, chal_n, ctrl_conv, ctrl_n, z, phi)
+    ci_diff = _one_sided(float(low), float(high), alternative)
+    if ctrl_conv == 0:
+        return ci_diff, None
+    r_low, r_high = score_interval_ratio(chal_conv, chal_n, ctrl_conv, ctrl_n, z, phi)
+    ci_rel = _one_sided(float(r_low - 1.0), float(r_high - 1.0), alternative)
+    return ci_diff, ci_rel
 
 
 def compute_interval_difference(

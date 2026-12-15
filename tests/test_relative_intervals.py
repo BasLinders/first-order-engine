@@ -26,6 +26,7 @@ from foe.frequentist.adjustment import run_lin_adjustment
 from foe.frequentist.engine import run_synthesis
 from foe.stats.distributions import norm
 from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
+from foe.stats.score import score_interval_ratio
 from foe.viz import VizEngine
 
 TWO = AlternativeHypothesis.TWO_SIDED
@@ -167,18 +168,21 @@ def test_reduction_factor_widens_relative_interval():
 # --------------------------------------------------------------------- #
 
 
-def test_synthesis_reports_fieller():
+def test_synthesis_reports_the_score_interval():
+    # C1.10: run_synthesis reports the skewness-corrected score interval for the ratio
+    # (Laud 2017, A.2), not Fieller's interval on the Wald variances.
     r = run_synthesis(ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345]))[0]
-    assert r.ci_relative_method == "fieller"
-    v0, v1 = 0.03 * 0.97 / 10_000, 0.0345 * 0.9655 / 10_000
-    assert r.ci_relative == pytest.approx(_closed_form_lift(0.0345, 0.03, v1, v0, Z95))
+    assert r.ci_relative_method == "scas"
+    low, high = score_interval_ratio(345, 10_000, 300, 10_000, Z95)
+    assert r.ci_relative == pytest.approx((low - 1, high - 1), rel=1e-12)
     assert r.warning is None
 
 
-def test_synthesis_challenger_zero_has_no_relative_interval():
+def test_synthesis_challenger_zero_has_a_relative_interval_from_minus_100_percent():
     r = run_synthesis(ExperimentInput(visitors=[1000, 1000], conversions=[20, 0]))[0]
-    assert r.ci_relative is None and r.ci_relative_method is None
-    # Additive change: `warning` keeps its meaning (fallback method used).
+    assert r.ci_relative_method == "scas"
+    low, high = r.ci_relative
+    assert low == -1.0 and -1.0 < high < 0.0
     assert r.warning is None
 
 
@@ -188,24 +192,30 @@ def test_synthesis_control_zero_leaves_relative_interval_undefined():
     assert r.warning is None
 
 
-def test_synthesis_unbounded_relative_interval():
+def test_synthesis_relative_interval_is_bounded_with_an_imprecise_control():
+    # Fieller's set was (-inf, inf) here; the score interval is bounded whenever the
+    # control has a conversion.
     r = run_synthesis(ExperimentInput(visitors=[200, 200], conversions=[1, 4]))[0]
-    assert r.ci_relative == (-math.inf, math.inf)
+    low, high = r.ci_relative
+    assert -1.0 < low < 0.0 < high < math.inf
     assert r.warning is None
 
 
-def test_degenerate_warning_text_is_unchanged():
+def test_degenerate_warning_text():
     r = run_synthesis(ExperimentInput(visitors=[50, 50], conversions=[50, 0]))[0]
-    assert r.ci_relative is None
+    assert r.is_significant
+    assert r.ci_relative[0] == -1.0
     assert r.warning.startswith("Both arms converted at 0% or 100%")
     assert r.warning.endswith("better analysed with an exact test (Boschloo).")
 
 
-def test_synthesis_degenerate_arms_use_mover():
+def test_synthesis_degenerate_arms_keep_the_score_intervals():
     r = run_synthesis(ExperimentInput(visitors=[50, 60], conversions=[50, 60]))[0]
-    assert r.ci_relative_method == "mover_wilson_log"
+    assert r.p_value == 1.0 and not r.is_significant
+    assert r.ci_relative_method == "scas"
     low, high = r.ci_relative
     assert low < 0 < high
+    assert r.ci_diff[0] < 0 < r.ci_diff[1]
     assert "Both arms" in r.warning
 
 
@@ -213,13 +223,13 @@ def test_result_json_round_trip():
     r = run_synthesis(ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345]))[0]
     again = FrequentistResult.model_validate_json(r.model_dump_json())
     assert again.ci_relative == pytest.approx(r.ci_relative)
-    assert json.loads(r.model_dump_json())["ci_relative_method"] == "fieller"
+    assert json.loads(r.model_dump_json())["ci_relative_method"] == "scas"
 
 
 @pytest.mark.parametrize(
     "visitors,conversions,alternative,field",
     [
-        ([200, 200], [1, 4], TWO, "ci_relative"),
+        ([200, 200], [1, 4], GREATER, "ci_relative"),
         ([10_000, 10_000], [300, 345], GREATER, "ci_diff"),
     ],
 )

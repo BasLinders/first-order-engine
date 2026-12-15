@@ -169,7 +169,7 @@ def test_frequentist_one_sided_and_unbounded():
     one_sided = FrequentistEngine.run_synthesis(ExperimentInput(
         visitors=[10_000, 10_000], conversions=[300, 345], alternative="greater"))
     unbounded = FrequentistEngine.run_synthesis(
-        ExperimentInput(visitors=[200, 200], conversions=[1, 4]))
+        ExperimentInput(visitors=[200, 200], conversions=[1, 4], alternative="greater"))
     for results in (one_sided, unbounded):
         text = round_trip("FrequentistResult", results)
         assert '"Infinity"' in text

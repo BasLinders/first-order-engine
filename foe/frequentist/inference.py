@@ -25,9 +25,16 @@ def run_ztest(
     """
     if se_diff == 0:
         return 1.0
+    return p_value_from_z(diff / se_diff, alternative)
 
-    z_stat = diff / se_diff
 
+def p_value_from_z(
+    z_stat: float, alternative: AlternativeHypothesis
+) -> float:
+    """
+    p-value of a standard-normal statistic: sf(z) for GREATER, cdf(z) for
+    LESS, 2 sf(|z|) two-sided (capped at 1).
+    """
     if alternative == AlternativeHypothesis.GREATER:
         return float(norm.sf(z_stat))
     elif alternative == AlternativeHypothesis.LESS:
