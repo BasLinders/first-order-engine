@@ -5,6 +5,100 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.2.0 (2026-12-15)
+
+A release that changes results of the continuous-metric engine (`run_comparison_suite`). Its
+tests of means overstated significance when the variants' spreads differed: the Gamma route (per
+transaction, and per visitor as the two-part hurdle) and the count route pooled one dispersion
+over all variants, and called a smaller variant with a heavier tail significant up to 31% of the
+time at a nominal 5% (per visitor 21%, at every sample size); count KPIs reached 16%. Each variant
+now gets its own dispersion, and counts are tested with Welch's ANOVA. On the heuristic route,
+skewed data that look lognormal get a new lognormal test of means, which brings that route from
+up to 41% to at most 7.1% on lognormal data, with intervals for the difference and the ratio of
+the means. Re-run continuous analyses whose conclusion matters, especially with unequal variant
+sizes (see "Fixed" below). Heavy-tailed data that are not lognormal still reject too often at
+small samples; no test that uses the sample alone avoids that, and `docs/risk-flags.md` lists the
+measured rates.
+
+Field names, flag codes and `schema_version` ("1") are as in 3.1.0, but some values change: if you
+match on them, update the match.
+
+- `test_name`: "Gamma GLM (Welch test of means)" and "Two-Part Hurdle (Welch test of means)" (were
+  "… (Wald test of means)"); "Welch test on counts" (was "Negative Binomial Regression (LRT)");
+  new on the heuristic route: "Lognormal test of means".
+- `test_statistic_name`: "F" on the Gamma and count routes (were "Wald" and "LR"); "D2" on the
+  lognormal route.
+- Post-hocs against the control: Welch t pairs (`statistic_name` "t", were "z" and "LR"), and
+  "log_ratio" on the lognormal route, which has no Games-Howell table; `posthoc_test_name`, and on
+  the Gamma route the two-part `spend_test_name` / `spend_test_statistic_name`, change to match.
+- One variant with all-equal values (for example a broken variant at zero) no longer sends the
+  test to the rank-test fallback: Welch's test compares the other variants against that constant
+  mean.
+
+New and optional: `ContinuousMetricResult.mean_comparisons` (`MeanComparison`) and the
+`mean_comparisons` option of `run_business_case`, whose rows now also carry `interval_method`.
+
+### Added: a lognormal test of means for skewed revenue data
+
+On the heuristic route of `ContinuousMetricEngine.run_comparison_suite`, non-normal data used to
+get Welch's ANOVA. On heavy-tailed data with arms of different sizes or shapes that test rejects
+far too often: on lognormal values with equal means at a nominal 5%, up to 29% per visitor and up
+to 41% per transaction with 12-row arms, as the small arm's tail is mostly not in the sample.
+
+Now, when the log values of every variant's positive values pass D'Agostino's normality test (at
+least 8 positive values per variant; each variant at the Šidák level 1 − 0.95^(1/G), so that on
+lognormal data the check rejects 5% of the time whatever the number of variants), the engine
+tests the means with the generalized variable of Krishnamoorthy and Mathew (2003) for lognormal
+means, per visitor with the share of visitors who buy: `test_name` "Lognormal test of means", `test_statistic_name` `"D2"`. It uses 100,000 draws
+with a fixed seed, so the same data give the same answer. Two variants get the equal-tailed
+generalized p-value; with more, an overall test from the same draws. On lognormal data the route
+now rejects at most 7.1% (was 41%) and 5.9% per visitor (was 29%); the rest comes from data sets
+whose check rejects lognormality, which still go to Welch's ANOVA.
+
+- New optional field `mean_comparisons` on `ContinuousMetricResult` (a list of `MeanComparison`):
+  for each challenger against the control (needs `control_label`), the means, their difference
+  and ratio, with intervals at 1 − alpha from the same draws. Post-hocs against the control
+  (`statistic_name` `"log_ratio"`, Bonferroni) replace Games-Howell on this route.
+- New option `mean_comparisons` on `run_business_case`: pass the result's `mean_comparisons` to
+  project from the test's own interval (per visitor, two-sided); each row reports
+  `interval_method` (`"lognormal"` or `"delta"`).
+
+Data that are heavy-tailed and not lognormal still go to Welch's ANOVA and keep its error; the
+method page lists the measured rates.
+
+### Fixed: continuous tests of means no longer overstate significance when the arms' spreads differ
+
+The Gamma route of `ContinuousMetricEngine.run_comparison_suite` (per transaction, and per visitor
+as the two-part hurdle) and the count route (negative binomial) tested equal means with one
+dispersion shared by all arms. When the arms' spreads differ, that misstates the variance of the
+arm that differs: on lognormal data with equal means, a challenger with a heavier tail than the
+control was called significant 31% of the time at a nominal 5% (200 and 50 orders), and per visitor
+21% at every sample size measured, from 10,000 to 160,000 visitors; the other way round almost
+never (0.5%–1.4%). On counts with unequal dispersions the rate reached 16%.
+
+What changes:
+
+- **Gamma route:** each arm gets its own (Pearson) dispersion, and the means are compared on the
+  log scale with Welch's test: `test_statistic_name` is `"F"` (was `"Wald"`), and the post-hocs
+  against the control are Welch t pairs (`statistic_name` `"t"`). The two-part breakdown's spend
+  test on this route is the same test.
+- **Count route:** the test of means is Welch's ANOVA on the counts (Welch t pairs against the
+  control), reported as "Welch test on counts" with `test_statistic_name` `"F"` (was `"LR"`). The
+  negative binomial fit still reports `dispersion_alpha`.
+- A variant whose counts (or values) are all equal, for example a broken variant with zero counts,
+  no longer makes Welch's test fail: the test compares the other variants against that constant
+  mean.
+- **Re-run analyses on these routes whose conclusion matters**, in particular where the arms
+  differ in size or spread: `p_value`, `is_significant` and the post-hocs have new values.
+
+The error that did not shrink is gone. Per visitor, with the heavier tail in a challenger with a
+quarter of the control's visitors, the rate is now 12.7% at 2,000 control visitors, falling to
+7.3% at 40,000 and 5.9% at 160,000, and no design falls far below 5%. On counts the rate is at
+most 7.4%. Heavy tails still make every test of means reject too often when the arms are small and
+differ in size or shape, and on the Gamma route also when small arms are alike (with 12-row arms
+up to 31%, and 22% with equal tails): no test that uses the sample alone avoids that. The
+measured rates are listed under "What no flag can catch" in the risk-flags page.
+
 ## 3.1.0 (2026-12-15)
 
 A release of fixes that change results: two tests of conversion rates overstated significance
