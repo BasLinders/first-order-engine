@@ -326,51 +326,54 @@ per-visitor cells of §6. A cell fails when its rate is over the band with these
 | Cells | Count | Before (C1.3 slice) | After |
 |---|---|---|---|
 | False positives, light tails (σ 0.5), both routes | 42 | 9 fail, up to 7.2% | 4 fail, up to 7.1% (three challengers of 12 rows) |
-| Heuristic route, heavier tails | 84 | 68 fail, up to 40.7%; per visitor up to 29.4% | 27 fail, up to 11.4%; per visitor up to 9.0% |
+| Heuristic route, heavier tails | 84 | 68 fail, up to 40.7%; per visitor up to 29.4% | 11 fail, up to 7.1%; per visitor up to 5.9% |
 | Gamma route, equal heavier tails | 42 | 33 fail, up to 15.9% | 39 fail, up to 22.4% |
 | Gamma route, unequal tails | 42 | 28 fail, up to 47.5%; down to 0.5% | 41 fail, up to 31.0%; lowest 5.3% |
-| Per visitor, 40,000 and 160,000 control visitors, 1 : 0.25 | 8 | not in the grid (shared φ: 22.3% at 40,000) | Gamma 6.9% / 7.3% at 40,000, 5.8% / 5.9% at 160,000; heuristic 5.5%–5.7% |
+| Per visitor, 40,000 and 160,000 control visitors, 1 : 0.25 | 8 | not in the grid (shared φ: 22.3% at 40,000) | Gamma 6.9% / 7.3% at 40,000, 5.8% / 5.9% at 160,000; heuristic 5.3%–5.6% |
 | Counts, equal dispersions | 12 | all pass, at most 5.4% | 3 fail, up to 6.5% (Welch on counts, 50-row arms) |
 | Counts, unequal dispersions | 12 | 7 fail, up to 16.2%; down to 1.1% | 3 fail, up to 7.4%; lowest 4.9% |
-| Lomax, heuristic route | 105 | not in the grid | 66 fail, up to 14.3% |
+| Lomax, heuristic route | 105 | not in the grid | 60 fail, up to 14.0% |
 | Lomax, Gamma route | 105 | not in the grid | 92 fail, up to 16.5% |
 | Games-Howell intervals | 30 | 16 fail, up to 42.0% | unchanged (computed on every replicate) |
 | Monetary interval tails (nominal 2.5%) | 90 | 35 fail, up to 19.0% | unchanged |
-| Lognormal interval tails (nominal 2.5%, new) | 60 | — | 2 fail, at most 2.98%; lowest 1.57% |
-| Winsorized false positives | 12 | 6 fail, up to 9.7% | all pass, at most 4.98% |
+| Lognormal interval tails (nominal 2.5%, new) | 60 | — | 1 fails, at most 2.96%; lowest 1.58% |
+| Winsorized false positives | 12 | 6 fail, up to 9.7% | all pass, at most 4.69% |
 | Winsorized interval tails | 48 | 18 fail, up to 9.9% | unchanged |
 
-352 of the 692 cells fail with these draws. 250 are strict expected failures (`HEAVY_TAILS`,
-decision 7): more than 5 Monte Carlo standard errors over the band. 194 cells clearly above
-nominal and within 5 standard errors of the band are not strict (`NEAR_TOLERANCE`; 102 of them
-fail with these draws).
+327 of the 692 cells fail with these draws. 237 are strict expected failures (`HEAVY_TAILS`,
+decision 7): more than 5 Monte Carlo standard errors over the band. 185 cells clearly above
+nominal and within 5 standard errors of the band are not strict (`NEAR_TOLERANCE`; 90 of them
+fail with these draws). The check runs at the Šidák level of §9, item 11.
 
 - **The error that did not shrink is gone.** The Gamma route no longer rejects far too rarely
   (lowest rate 0.5% → 5.3% with unequal tails) and its rate falls with the sample: per visitor at
   σ 0.75 / 1.5, 1 : 0.25, one challenger, 12.7% (2,000 control visitors) → 9.5% (10,000) → 7.3%
-  (40,000) → 5.9% (160,000), where the shared φ stayed at 21%–22%. At the grid's small sizes it fails more
-  cells than before, as decision 1 expected: each arm's own φ is noisy and heavy-tailed.
+  (40,000) → 5.9% (160,000), where the shared φ stayed at 21%–22%. At the grid's small sizes it
+  fails more cells than before, as decision 1 expected: each arm's own φ is noisy and
+  heavy-tailed.
 - **The heuristic route mostly holds on lognormal data.** The cells that remain over the band are
-  the routed test's limit of §4.4, larger with four arms: the check on four arms rejects in about
-  20% of replicates, and those go to Welch's test. In the worst cell (σ 0.75 / 1.5, 50 : 12 rows,
-  three challengers) the lognormal test rejects 2.9% of the replicates it gets and Welch's test
-  40% of the 21% it gets (11.4% in all); with one challenger the shares are 89% / 11% and the cell
-  is at 7.4%. A replicate whose check rejects is one with an extreme draw, the case where Welch
-  errs (§4.3), so routing by the check cannot remove it.
-- **Lomax data keep the heavy-tail error** on both routes (up to 14.3% and 16.5%): the check
+  the routed test's limit of §4.4: replicates whose check rejects go to Welch's test, and those
+  are the replicates with an extreme draw, the case where Welch errs (§4.3). With the check at 5%
+  per arm, four arms sent about 20% of replicates to Welch: in the worst cell (σ 0.75 / 1.5,
+  50 : 12 rows, three challengers) the lognormal test rejected 2.9% of the replicates it got and
+  Welch's test 40% of the 21% it got, 11.4% in all. At the Šidák level (§9, item 11) Welch gets
+  9.6% of them and rejects 42%, the lognormal test 3.0% of the rest: 6.7% to 7.1% in all. With
+  one challenger: 7.3% to Welch (24% rejected), 6.8% in all. Routing by the check cannot remove
+  this part.
+- **Lomax data keep the heavy-tail error** on both routes (up to 14.0% and 16.5%): the check
   rejects lognormality in most replicates, and no test of means holds there (§3.3).
 - **Counts:** Welch on counts removes the 16% of unequal dispersions; it is slightly over the
   band in 6 of 24 cells (at most 7.4%), five of them with a 50-row challenger, the small-sample
   skew of §4.2.
 - **Intervals.** The lognormal interval for the difference of the per-visitor means keeps both
-  tails near 2.5% (at most 2.98%, in two non-strict cells). Games-Howell and the monetary
+  tails near 2.5% (at most 2.96%, in one non-strict cell). Games-Howell and the monetary
   z-interval are measured on every replicate, as before, though the engine no longer uses
   Games-Howell where the lognormal test runs; `run_business_case` keeps the z-interval unless the
   caller passes `mean_comparisons`. Winsorized data now pass the false-positive cells (at most
-  4.98%); their interval tails are those of the unchanged monetary z-interval.
-- The module takes about 14 minutes (was about 2; about 10 of them in the lognormal false-positive
-  cells, which reproduce the lognormal test on every replicate); R notebook 12 (209 checks, about 100 s) checks the routes in base R,
-  the engine's lognormal test against R's own draws on 12 data sets, and nine cells on R's draws.
+  4.69%); their interval tails are those of the unchanged monetary z-interval.
+- The module takes about 2 minutes with 8 processes (about 5½ in one; §9, item 9). R notebook 12
+  checks the routes in base R, the engine's lognormal test against R's own draws on 12 data sets,
+  and nine cells on R's draws.
 
 ## 5. Output changes (if §8 is decided as drafted)
 
@@ -523,12 +526,25 @@ accept the cells that follow from it.
    0.009 over five seeds with two arms of 7 values). The two-arm test stays equal-tailed; its "D2"
    statistic is centre²/(v₀ + v₁).
 9. **Calibration on arrays.** The suite reproduces the lognormal route without 100,000 draws per
-   replicate: with two arms the equal-tailed p-value by Gauss–Legendre quadrature over the
-   chi-square quantile of each arm (32 nodes, exact to about 10⁻⁵), with more arms Monte Carlo with
-   2,000 draws per arm per replicate, and the interval tails by Monte Carlo with 2,000 draws. The
-   routes test checks the reproduction against `run_comparison_suite` within the Monte Carlo error
-   of the draws.
+   replicate. With two arms the equal-tailed p-value by Gauss–Legendre quadrature over the
+   chi-square quantile of each arm; with more arms Monte Carlo; the interval tails by Monte Carlo.
+   Only the decision counts, so each replicate is computed coarsely first (8 nodes, error below
+   0.007, or 200 draws per arm) and again at full accuracy (32 nodes, exact to about 10⁻⁵, or
+   1,000 draws) where the coarse value is within its error of the threshold (0.02, or 4 Monte
+   Carlo standard errors), about one replicate in ten under the null. 1,000 draws instead of 2,000
+   moved the rates by at most 0.06 points (Monte Carlo standard error 0.15). The designs are
+   computed in parallel processes (`FOE_CALIBRATION_WORKERS`, default up to 8) when most of the
+   module runs; each design draws from its own seed, so the results do not depend on it. The
+   module went from about 14 minutes to about 2. The routes test checks the reproduction against
+   `run_comparison_suite` within the Monte Carlo error of the draws.
 10. **Cells added** (decision 8 and §6): Lomax spend per buyer (shapes 0.2, 0.3, 0.4 equal, 0.2 /
     0.4 and 0.4 / 0.2) at both units and both routes, the lognormal intervals' tails per visitor,
     and per-visitor cells at 40,000 and 160,000 control visitors (σ 1.5 / 1.5 and 0.75 / 1.5,
     1 : 0.25). Results in §4.6.
+11. **The check's level is adjusted for the number of arms.** Each arm's D'Agostino test runs at
+    the Šidák level 1 − 0.95^(1/G): the arms are independent, so on lognormal data some arm
+    rejects with probability 5% whatever G. At 5% per arm a rejection grew with the arms (about
+    19% with four), and the replicates it sent to Welch's test are those where Welch errs most.
+    On the grid (5,000-replicate screen, then the suite): the four-arm cells at σ 0.75 / 1.5,
+    1 : 0.25 went from 10.0%–10.1% to 6.0%–6.7% per transaction and from 8.8% to 5.6% per visitor;
+    the Lomax cells did not get worse (14.9% → 14.5% at most, per visitor 13.3% → 11.8%).

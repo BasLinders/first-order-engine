@@ -285,7 +285,8 @@ class ContinuousMetricEngine:
                           - normal, equal variance   -> ANOVA        -> Tukey HSD
                           - normal, unequal variance -> Welch ANOVA  -> Games-Howell
                           - non-normal, positive values lognormal in every
-                            variant (D'Agostino on their logs)
+                            variant (D'Agostino on their logs, at a
+                            Sidak level: 5% over all variants)
                                                      -> lognormal test of means
                                                         -> pairs vs the control
                             (Krishnamoorthy-Mathew generalized variable, with
@@ -325,7 +326,7 @@ class ContinuousMetricEngine:
     size or shape reject too often at small samples, and no test that uses
     the sample alone can avoid it; the lognormal test covers data that look
     lognormal. Measured rates (equal means, nominal 5%): heuristic route up
-    to 11.4% on lognormal data, Gamma route up to 31% with 12-row variants
+    to 7.1% on lognormal data, Gamma route up to 31% with 12-row variants
     (12.7% per visitor at 2,000 and 500 visitors, 5.9% at 160,000 and
     40,000), up to 16.5% on Pareto-tailed (Lomax) data; see
     docs/risk-flags.md.

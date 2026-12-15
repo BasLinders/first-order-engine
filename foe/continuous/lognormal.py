@@ -39,7 +39,19 @@ SEED = 20261215
 # Requiring 20 (where its kurtosis part is most accurate) sends small arms to Welch's test, the
 # case where Welch errs most (calibration: 24% instead of 8% at 50 : 12 rows).
 CHECK_MIN_N = 8
+# Level of the check over all groups. Each group is tested at the Sidak level
+# 1 - (1 - CHECK_ALPHA) ** (1 / groups): the groups are independent, so on lognormal data some
+# group rejects with probability CHECK_ALPHA whatever the number of groups. At 5% per group a
+# rejection grows with the groups (about 19% with four), and the data sets it sends to Welch's
+# test are those with an extreme draw, where Welch's test errs most.
 CHECK_ALPHA = 0.05
+
+
+def check_level(groups: int) -> float:
+    """Per-group level of the lognormality check (Sidak), for ``groups`` groups."""
+    return 1.0 - (1.0 - CHECK_ALPHA) ** (1.0 / groups)
+
+
 TEST_NAME = "Lognormal test of means"
 
 

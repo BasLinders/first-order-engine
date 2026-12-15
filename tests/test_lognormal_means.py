@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import normaltest
 
 from foe.continuous import ContinuousMetricEngine
 from foe.continuous import lognormal as ln
@@ -122,6 +123,17 @@ def test_check_passes_lognormal_and_rejects_other_tails():
     assert not looks_lognormal([rng.lognormal(0, 1, 400), pareto])
     assert not looks_lognormal([rng.lognormal(0, 1, 7), rng.lognormal(0, 1, 400)])  # too few
     assert not looks_lognormal([np.r_[rng.lognormal(0, 1, 400), -1.0], rng.lognormal(0, 1, 400)])
+
+
+def test_check_level_holds_five_percent_over_all_groups():
+    assert ln.check_level(1) == pytest.approx(0.05)
+    for groups in (2, 3, 4, 8):
+        assert 1 - (1 - ln.check_level(groups)) ** groups == pytest.approx(0.05)
+    # One arm's log values reject at 4% (p = 0.040): enough to leave the route at 5% per arm, not at
+    # the per-arm level of two arms (2.53%).
+    odd = np.random.default_rng(222).lognormal(0, 1, 60)
+    assert 0.03 < normaltest(np.log(odd)).pvalue < 0.05
+    assert looks_lognormal([np.random.default_rng(1).lognormal(0, 1, 400), odd])
 
 
 def _frame(groups, kpi="revenue"):

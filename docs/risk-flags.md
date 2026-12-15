@@ -52,11 +52,11 @@ rest is measured by the calibration suite, at a nominal 5%, with equal means:
 
 | Data | Route | False positives |
 |---|---|---|
-| lognormal, equal arm sizes and shapes | heuristic | 4.2%–5.3% |
+| lognormal, equal arm sizes and shapes | heuristic | 3.9%–5.3% |
 | lognormal, equal arm sizes and shapes | Gamma | up to 14% with 50-row arms at σ 1.5; close to 5% with light tails |
-| lognormal, arms differing in size or shape (σ up to 1.5) | heuristic (lognormal test where the check passes) | up to 11.4% with 12-row arms, up to 9.0% per visitor at 2,000 and 500 visitors |
+| lognormal, arms differing in size or shape (σ up to 1.5) | heuristic (lognormal test where the check passes) | up to 7.1% with 12-row arms, up to 5.9% per visitor at 2,000 and 500 visitors |
 | lognormal, arms differing in size or shape | Gamma | up to 31% with 12-row arms; per visitor 12.7% at 2,000 and 500 visitors, 7.3% at 40,000 and 10,000, 5.9% at 160,000 and 40,000 |
-| Lomax (a Pareto tail; shape up to 0.4) | heuristic | up to 14.3% |
+| Lomax (a Pareto tail; shape up to 0.4) | heuristic | up to 14.0% |
 | Lomax | Gamma | up to 16.5% |
 
 The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the

@@ -6,12 +6,13 @@ far too often: on lognormal values with equal means at a nominal 5%, up to 29% p
 to 41% per transaction with 12-row arms, as the small arm's tail is mostly not in the sample.
 
 Now, when the log values of every variant's positive values pass D'Agostino's normality test (at
-least 8 positive values per variant), the engine tests the means with the generalized variable of
+least 8 positive values per variant; each variant at the Šidák level 1 − 0.95^(1/G), so that on
+lognormal data the check rejects 5% of the time whatever the number of variants), the engine tests the means with the generalized variable of
 Krishnamoorthy and Mathew (2003) for lognormal means, per visitor with the share of visitors who
 buy: `test_name` "Lognormal test of means", `test_statistic_name` `"D2"`. It uses 100,000 draws
 with a fixed seed, so the same data give the same answer. Two variants get the equal-tailed
 generalized p-value; with more, an overall test from the same draws. On lognormal data the route
-now rejects at most 11.4% (was 41%) and 9.0% per visitor (was 29%); the rest comes from data sets
+now rejects at most 7.1% (was 41%) and 5.9% per visitor (was 29%); the rest comes from data sets
 whose check rejects lognormality, which still go to Welch's ANOVA.
 
 - New optional field `mean_comparisons` on `ContinuousMetricResult` (a list of `MeanComparison`):

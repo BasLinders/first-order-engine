@@ -25,9 +25,9 @@ from foe.continuous.gamma_means import (
     gamma_means_test,
 )
 from foe.continuous.lognormal import (
-    CHECK_ALPHA as LOGNORMAL_CHECK_ALPHA,
     CHECK_MIN_N as LOGNORMAL_CHECK_MIN_N,
     TEST_NAME as LOGNORMAL_TEST_NAME,
+    check_level,
     lognormal_mean_comparisons,
     lognormal_means_test,
     lognormal_vs_control,
@@ -353,9 +353,10 @@ def looks_lognormal(groups) -> bool:
     """
     Whether the lognormal test of means applies: no negative values, at least
     LOGNORMAL_CHECK_MIN_N positive values in every group, and D'Agostino's
-    test on the log of each group's positive values does not reject at
-    LOGNORMAL_CHECK_ALPHA.
+    test on the log of each group's positive values does not reject at the
+    per-group level ``check_level(len(groups))`` (Sidak: 5% over all groups).
     """
+    level = check_level(len(groups))
     for g in groups:
         x = np.asarray(g, dtype=float)
         x = x[~np.isnan(x)]
@@ -367,7 +368,7 @@ def looks_lognormal(groups) -> bool:
         logs = np.log(pos)
         if not np.ptp(logs) > 0:
             return False
-        if normaltest(logs).pvalue < LOGNORMAL_CHECK_ALPHA:
+        if normaltest(logs).pvalue < level:
             return False
     return True
 

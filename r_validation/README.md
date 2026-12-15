@@ -47,7 +47,9 @@ changed only, not re-run, as `TrialSize` is not installed on that machine; for C
 rpy2 3.6.9, scipy 1.16.3) notebook 12 re-run with the new tests, the lognormal oracle and the
 Lomax cells (about 100 s), and notebook 04's sections 2–3 (Welch on counts, the Gamma Welch test)
 re-run; its section 1 (the heuristic route, now with the lognormal test) needs `fBasics`, `car`,
-`rstatix` and `dunn.test`, not installed on that machine, and is to be re-run where they are).
+`rstatix` and `dunn.test`, not installed on that machine, and is to be re-run where they are; notebook 12
+re-run again, about 90 s, after the lognormality check moved to a Šidák level per arm, which
+notebook 04's section 1 now also uses).
 
 ### Tolerances
 

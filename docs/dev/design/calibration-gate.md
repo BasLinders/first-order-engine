@@ -119,8 +119,9 @@ The cells are vectorised over replicates. On the maintainer's laptop the 252 mSP
 51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
 in 13 s, the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1) and the 422 continuous-metric
 tests in about 2 minutes (§8.1), inside the normal test run. After C1.11 the continuous module has
-700 tests and takes about 14 minutes, most of it (about 10) in the lognormal false-positive
-cells, which now reproduce the lognormal test of means on every replicate (§8.5).
+700 tests; it computes its designs in parallel processes (`FOE_CALIBRATION_WORKERS`, default up
+to 8; the results do not depend on it, as every design has its own seed) and takes about 2
+minutes with 8 processes, about 5½ in one (§8.5).
 
 ## 4. mSPRT
 
@@ -612,16 +613,18 @@ Gamma route (Welch's test on the log-means), tests counts with Welch's ANOVA, an
 data whose log values pass D'Agostino's test to a lognormal test of means (Krishnamoorthy and
 Mathew's generalized variable). The cells reproduce the new routes on arrays: the per-arm log
 power sums give the check and the generalized variable, with two arms by quadrature and with more
-by Monte Carlo (note §9, item 9). New cells: Lomax spend at both units, the lognormal interval's
+by Monte Carlo, each in two stages that are exact where the decision is close (note §9,
+item 9). New cells: Lomax spend at both units, the lognormal interval's
 tails, and per-visitor designs at 40,000 and 160,000 control visitors.
 
-692 cells: 352 fail with these draws, 250 strict expected failures (`HEAVY_TAILS`, all heavy
-tails with unequal arm sizes or shapes, the limit of note §3.3) and 194 not strict
+692 cells: 327 fail with these draws, 237 strict expected failures (`HEAVY_TAILS`, all heavy
+tails with unequal arm sizes or shapes, the limit of note §3.3) and 185 not strict
 (`NEAR_TOLERANCE`). The shared-dispersion error, which did not shrink, is gone: the Gamma route's
 rate now falls with the sample (12.7% → 5.9% from 2,000 to 160,000 control visitors at σ 0.75 /
-1.5, 1 : 0.25) and no longer drops to 0.5%. The heuristic route is at most 11.4% on lognormal data
-(was 40.7%); what remains comes from replicates whose check rejects and that go to Welch's test.
-Lomax data keep the heavy-tail error on both routes (up to 16.5%). Counts: at most 7.4% (was
+1.5, 1 : 0.25) and no longer drops to 0.5%. The heuristic route is at most 7.1% on lognormal data
+(was 40.7%), with the lognormality check at a Šidák level per arm (note §9, item 11); what
+remains comes from replicates whose check rejects and that go to Welch's test. Lomax data keep
+the heavy-tail error on both routes (up to 16.5%). Counts: at most 7.4% (was
 16.2%). Results per group in the note's §4.6.
 
 ## 9. Order for the other engines
