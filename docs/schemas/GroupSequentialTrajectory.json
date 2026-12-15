@@ -620,7 +620,7 @@
               "type": "string"
             }
           ],
-          "description": "Pooled two-proportion z (or one-sample z).",
+          "description": "Skewness-corrected score Z (challenger minus control, or minus baseline_cr), the statistic compared with z_bound.",
           "title": "Z Score"
         }
       },

@@ -536,8 +536,187 @@
       "title": "LiftPriorSettings",
       "type": "object"
     },
+    "MeanComparison": {
+      "description": "One challenger's mean against the control's, with intervals for the\ndifference and the ratio of the means.\n\nReported by the lognormal test of means (``method`` \"lognormal\"): the\nestimates are the lognormal model's means (per visitor: conversion share\ntimes mean spend per buyer), and the intervals are equal-tailed\npercentiles of the generalized variables the test draws, at\n``confidence_level`` = 1 - alpha for each comparison (not adjusted for\nthe number of challengers; the post-hoc rows carry the Bonferroni\nintervals). The difference interval excludes 0 exactly when the ratio\ninterval excludes 1.",
+      "properties": {
+        "ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Ci High"
+        },
+        "ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Ci Low"
+        },
+        "confidence_level": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Confidence Level"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "mean_control": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Control"
+        },
+        "mean_diff": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Diff"
+        },
+        "mean_variant": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Variant"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Ratio"
+        },
+        "ratio_ci_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Ratio Ci High"
+        },
+        "ratio_ci_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Ratio Ci Low"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "method",
+        "confidence_level",
+        "mean_variant",
+        "mean_control",
+        "mean_diff",
+        "ci_low",
+        "ci_high",
+        "ratio",
+        "ratio_ci_low",
+        "ratio_ci_high"
+      ],
+      "title": "MeanComparison",
+      "type": "object"
+    },
     "PairwiseComparisonResult": {
-      "description": "One pairwise post-hoc comparison, \"group_a vs group_b\".\n\nShared by every post-hoc the continuous engine runs:\n\n* vs control, Bonferroni-adjusted (group_a the treatment, group_b the\n  control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``\n  is populated, positive z means a higher treatment mean) or LRT\n  (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).\n* All-pairs after the heuristic global test: Tukey HSD (after standard\n  ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal\n  data), Dunn (after Kruskal-Wallis, the fallback when normality could\n  not be tested or Welch failed; Bonferroni-adjusted). group_a is the\n  later label in sort order, group_b the earlier one (the \"B-A\"\n  convention).\n\n``mean_diff`` is always mean(group_a) - mean(group_b), populated for\nTukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /\n``ci_high`` are the family-wise interval on it, for Tukey and\nGames-Howell only.\n\n``p_value`` is the unadjusted pairwise p-value where the method has one\n(LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range\ndistribution itself and have no separate unadjusted p-value, so for those\n``p_value == p_adj``.",
+      "description": "One pairwise post-hoc comparison, \"group_a vs group_b\".\n\nShared by every post-hoc the continuous engine runs:\n\n* vs control, Bonferroni-adjusted (group_a the treatment, group_b the\n  control): Welch t-test of means (Gamma and two-part hurdle on the\n  log scale, Negative Binomial counts on the count scale; ``mean_diff``\n  is populated, positive t means a higher treatment mean) or LRT\n  (``run_gamma_posthoc``'s distribution LRT; the Negative Binomial\n  post-hoc before 3.2.0).\n* All-pairs after the heuristic global test: Tukey HSD (after standard\n  ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal\n  data), Dunn (after Kruskal-Wallis, the fallback when normality could\n  not be tested or Welch failed; Bonferroni-adjusted). group_a is the\n  later label in sort order, group_b the earlier one (the \"B-A\"\n  convention).\n\n``mean_diff`` is always mean(group_a) - mean(group_b), populated for\nTukey, Games-Howell and the Gamma Welch test of means. ``ci_low`` /\n``ci_high`` are the family-wise interval on it, for Tukey and\nGames-Howell only.\n\n``p_value`` is the unadjusted pairwise p-value where the method has one\n(LRT, Wald z, Dunn). Tukey and Games-Howell adjust through the studentized range\ndistribution itself and have no separate unadjusted p-value, so for those\n``p_value == p_adj``.",
       "properties": {
         "adjustment": {
           "title": "Adjustment",
@@ -716,7 +895,7 @@
       "type": "string"
     },
     "TwoPartResult": {
-      "description": "Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor\n= conversion rate x mean spend per buyer, with a test on each part.\n\nThe conversion test is Pearson's chi-squared test of equal conversion\nrates (variants - 1 df). The spend test is a test of means on the\npositive values only: Welch's ANOVA (\"F\") on the heuristic route, the\nGamma GLM Wald test of means (\"Wald\") on the Gamma route. Its fields are\nNone when it could not be computed (e.g. a variant with fewer than two\nbuyers). Neither part names a winner on its own.",
+      "description": "Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor\n= conversion rate x mean spend per buyer, with a test on each part.\n\nThe conversion test is Pearson's chi-squared test of equal conversion\nrates (variants - 1 df). The spend test is a test of means on the\npositive values only: Welch's ANOVA (\"F\") on the heuristic route, the\nGamma GLM Welch test of log-means (\"F\", a dispersion per variant) on the\nGamma route. Its fields are\nNone when it could not be computed (e.g. a variant with fewer than two\nbuyers). Neither part names a winner on its own.",
       "properties": {
         "conversion_is_significant": {
           "title": "Conversion Is Significant",
@@ -1163,6 +1342,21 @@
       ],
       "default": null,
       "title": "Levene Stat"
+    },
+    "mean_comparisons": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/MeanComparison"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mean Comparisons"
     },
     "normality_p": {
       "anyOf": [

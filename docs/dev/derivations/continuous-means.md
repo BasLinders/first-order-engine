@@ -1,6 +1,6 @@
 # Continuous tests of means: dispersion per arm and heavy tails (roadmap item C1.11)
 
-Status: **draft 2026-12-15**; decisions in §8.
+Status: **implemented 2026-12-15**; decisions in §8, settled during implementation in §9.
 
 The continuous-metric engine compares means with three kinds of test: the Gamma Wald test on log
 means (per transaction, and per visitor as a two-part hurdle), the negative-binomial (NB2)
@@ -159,11 +159,13 @@ What remains is to bring in a model of the tail, which is a different assumption
   (the screen of §4.4 drew p from Beta(k + ½, n − k + ½); §4.5 compares the two).
 - **More than two arms: an overall test from the same draws** (this note's construction). With
   draws T_g for every arm, the differences D_g = T_g − T_0 against the control form a cloud of M
-  points in G − 1 dimensions, centred near the observed differences. With m and C the mean and
-  covariance of the cloud, the generalized p-value is the share of draws at least as far from m
-  as the null point 0 in the metric of C: p = #{ (D − m)ᵀC⁻¹(D − m) ≥ mᵀC⁻¹m } / M. For two arms
-  this is the two-sided region symmetric about the centre; the equal-tailed p-value
-  2 min(P(D ≤ 0), P(D ≥ 0)) of the paper stays the two-arm test, and §4.5 compares them.
+  points in G − 1 dimensions, centred near the observed differences. With m the mean of the cloud
+  and C a covariance of the differences, the generalized p-value is the share of draws at least
+  as far from m as the null point 0 in the metric of C: p = #{ (D − m)ᵀC⁻¹(D − m) ≥ mᵀC⁻¹m } / M.
+  The draft took C as the cloud's own covariance (as in §4.5); the implementation uses the
+  large-sample covariance of the log-means instead (§9, item 8). For two arms this is the
+  two-sided region symmetric about the centre; the equal-tailed p-value 2 min(P(D ≤ 0), P(D ≥ 0))
+  of the paper stays the two-arm test, and §4.5 compares them.
 - **A check for lognormality.** D'Agostino's test (the engine's normality test) on the log values
   of each arm's buyers; the lognormal test is used when no arm rejects at 5%, Welch's test
   otherwise. A route chosen by a test on the same data can change the error rate, so the routed
@@ -315,6 +317,61 @@ on every replicate (without the check).
   normal draw of log p and the Beta draw. The normal draw is used.
 - The check on the log values passes in 78%–81% of replicates with four arms (each arm at 5%).
 
+### 4.6 Calibration after the implementation
+
+The C1.3 suite (`tests/calibration/test_continuous_metrics.py`, 20,000 replicates a cell, band
+5.62% at a nominal 5%, 2.95% at 2.5%) with the implemented routes, the Lomax cells and the larger
+per-visitor cells of §6. A cell fails when its rate is over the band with these draws.
+
+| Cells | Count | Before (C1.3 slice) | After |
+|---|---|---|---|
+| False positives, light tails (σ 0.5), both routes | 42 | 9 fail, up to 7.2% | 4 fail, up to 7.1% (three challengers of 12 rows) |
+| Heuristic route, heavier tails | 84 | 68 fail, up to 40.7%; per visitor up to 29.4% | 27 fail, up to 11.4%; per visitor up to 9.0% |
+| Gamma route, equal heavier tails | 42 | 33 fail, up to 15.9% | 39 fail, up to 22.4% |
+| Gamma route, unequal tails | 42 | 28 fail, up to 47.5%; down to 0.5% | 41 fail, up to 31.0%; lowest 5.3% |
+| Per visitor, 40,000 and 160,000 control visitors, 1 : 0.25 | 8 | not in the grid (shared φ: 22.3% at 40,000) | Gamma 6.9% / 7.3% at 40,000, 5.8% / 5.9% at 160,000; heuristic 5.5%–5.7% |
+| Counts, equal dispersions | 12 | all pass, at most 5.4% | 3 fail, up to 6.5% (Welch on counts, 50-row arms) |
+| Counts, unequal dispersions | 12 | 7 fail, up to 16.2%; down to 1.1% | 3 fail, up to 7.4%; lowest 4.9% |
+| Lomax, heuristic route | 105 | not in the grid | 66 fail, up to 14.3% |
+| Lomax, Gamma route | 105 | not in the grid | 92 fail, up to 16.5% |
+| Games-Howell intervals | 30 | 16 fail, up to 42.0% | unchanged (computed on every replicate) |
+| Monetary interval tails (nominal 2.5%) | 90 | 35 fail, up to 19.0% | unchanged |
+| Lognormal interval tails (nominal 2.5%, new) | 60 | — | 2 fail, at most 2.98%; lowest 1.57% |
+| Winsorized false positives | 12 | 6 fail, up to 9.7% | all pass, at most 4.98% |
+| Winsorized interval tails | 48 | 18 fail, up to 9.9% | unchanged |
+
+352 of the 692 cells fail with these draws. 250 are strict expected failures (`HEAVY_TAILS`,
+decision 7): more than 5 Monte Carlo standard errors over the band. 194 cells clearly above
+nominal and within 5 standard errors of the band are not strict (`NEAR_TOLERANCE`; 102 of them
+fail with these draws).
+
+- **The error that did not shrink is gone.** The Gamma route no longer rejects far too rarely
+  (lowest rate 0.5% → 5.3% with unequal tails) and its rate falls with the sample: per visitor at
+  σ 0.75 / 1.5, 1 : 0.25, one challenger, 12.7% (2,000 control visitors) → 9.5% (10,000) → 7.3%
+  (40,000) → 5.9% (160,000), where the shared φ stayed at 21%–22%. At the grid's small sizes it fails more
+  cells than before, as decision 1 expected: each arm's own φ is noisy and heavy-tailed.
+- **The heuristic route mostly holds on lognormal data.** The cells that remain over the band are
+  the routed test's limit of §4.4, larger with four arms: the check on four arms rejects in about
+  20% of replicates, and those go to Welch's test. In the worst cell (σ 0.75 / 1.5, 50 : 12 rows,
+  three challengers) the lognormal test rejects 2.9% of the replicates it gets and Welch's test
+  40% of the 21% it gets (11.4% in all); with one challenger the shares are 89% / 11% and the cell
+  is at 7.4%. A replicate whose check rejects is one with an extreme draw, the case where Welch
+  errs (§4.3), so routing by the check cannot remove it.
+- **Lomax data keep the heavy-tail error** on both routes (up to 14.3% and 16.5%): the check
+  rejects lognormality in most replicates, and no test of means holds there (§3.3).
+- **Counts:** Welch on counts removes the 16% of unequal dispersions; it is slightly over the
+  band in 6 of 24 cells (at most 7.4%), five of them with a 50-row challenger, the small-sample
+  skew of §4.2.
+- **Intervals.** The lognormal interval for the difference of the per-visitor means keeps both
+  tails near 2.5% (at most 2.98%, in two non-strict cells). Games-Howell and the monetary
+  z-interval are measured on every replicate, as before, though the engine no longer uses
+  Games-Howell where the lognormal test runs; `run_business_case` keeps the z-interval unless the
+  caller passes `mean_comparisons`. Winsorized data now pass the false-positive cells (at most
+  4.98%); their interval tails are those of the unchanged monetary z-interval.
+- The module takes about 14 minutes (was about 2; about 10 of them in the lognormal false-positive
+  cells, which reproduce the lognormal test on every replicate); R notebook 12 (209 checks, about 100 s) checks the routes in base R,
+  the engine's lognormal test against R's own draws on 12 data sets, and nine cells on R's draws.
+
 ## 5. Output changes (if §8 is decided as drafted)
 
 - `gamma_means_test` (both units, the two-part breakdown and the post-hocs): a dispersion per
@@ -422,3 +479,56 @@ accept the cells that follow from it.
    tail error ε), for when the scale of the tail cannot be estimated from the experiment itself.
 10. **Release 3.2.0**, a minor release (p-values of the Gamma and NB routes change, the heuristic
     route gains a test, test names change), ahead of A4b, which moves to 3.3.0.
+
+## 9. Settled during implementation
+
+1. **Where the intervals go.** The lognormal route reports each challenger against the control in
+   a new optional field `mean_comparisons` (`MeanComparison`: the model's means, the difference
+   and the ratio with equal-tailed intervals at 1 − alpha, not adjusted for the number of
+   challengers; the post-hoc rows carry the Bonferroni pairs). `run_business_case` takes these
+   rows as an option (`mean_comparisons`, per visitor and two-sided only) and projects from the
+   test's own interval instead of the delta-method interval; each row reports `interval_method`.
+2. **The NB2 fit on the count route** only supplies `dispersion_alpha`. Its likelihood-ratio test
+   against the Poisson is not reported as a distribution test: the route's test of means is
+   Welch's ANOVA on the counts (decision 3) and nothing else is claimed from the fit.
+3. **Constant values.** An arm whose positive values are all equal has a log-mean with zero
+   variance under its own dispersion; the Gamma test of means then fails (`primary_test_failed`)
+   instead of borrowing a dispersion from the other arms.
+4. **Welch's test with one constant group.** Welch's statistic is defined in the limit where one
+   group's variance goes to zero: that group's mean becomes the centre, the other groups give the
+   numerator and Welch's λ, and with two groups it is the one-sample t-test of the other group
+   against the constant mean. `welch_from_summaries` and `welch_anova` use this limit (a count KPI
+   with a variant at zero counts is the common case); with more than one constant group the test
+   is undefined and the route falls back as before.
+5. **Statistic names.** "F" for the Gamma route and Welch's ANOVA on counts, "D2" for the
+   lognormal overall test (also with two arms, where it is the squared standardized distance of
+   §9 item 8), "log_ratio" for the lognormal post-hoc pairs, "t" for the Welch pairs.
+6. **Adjustment.** `mean_comparisons` is not adjusted (one interval per challenger, as in the
+   business case); the post-hocs keep Bonferroni, as on the other routes.
+7. **Smallest arm for the check: 8 positive values** (`CHECK_MIN_N`). A minimum of 20 sent the
+   small arms of the grid to Welch: 24.2% at 50 : 12 rows and 10.2% at 2,000 : 500 visitors
+   (σ 1.5 / 0.75), against 7.6% and 6.2% with a minimum of 8 (D'Agostino's test needs 8); the
+   Lomax cells are no worse.
+8. **Metric of the overall test.** The draft's metric, the covariance of the cloud of draws, is
+   unstable when an arm has 9 or fewer positive values: the term s²/(2U²/(k − 1)) has no fourth
+   moment then (it needs k − 1 > 8), so the sample covariance of 100,000 draws varies from seed to
+   seed. The R oracle found it: on a data set with an arm of 7 buyers FOE and R gave p = 0.544 and
+   0.615 (statistic 0.93 and 0.41). The implementation keeps the cloud's mean as the centre and
+   takes C from the large-sample variances of the log-means instead: v_g = s²/k + s⁴/(2(k − 1)) per
+   arm (the delta method for μ + σ²/2), plus (1 − p̂)/(n p̂) per visitor, and C = diag(v₁, …,
+   v_{G−1}) + v₀ for the differences against the control. Three variants were measured on the null
+   cells with three challengers (2,000 replicates): the cloud's covariance, this metric with the
+   cloud's mean, and this metric centred on the estimates; all three hold alpha (per visitor
+   3.4%–4.9%, per transaction 1.1%–5.2%), and the second is stable across seeds (p moves by at most
+   0.009 over five seeds with two arms of 7 values). The two-arm test stays equal-tailed; its "D2"
+   statistic is centre²/(v₀ + v₁).
+9. **Calibration on arrays.** The suite reproduces the lognormal route without 100,000 draws per
+   replicate: with two arms the equal-tailed p-value by Gauss–Legendre quadrature over the
+   chi-square quantile of each arm (32 nodes, exact to about 10⁻⁵), with more arms Monte Carlo with
+   2,000 draws per arm per replicate, and the interval tails by Monte Carlo with 2,000 draws. The
+   routes test checks the reproduction against `run_comparison_suite` within the Monte Carlo error
+   of the draws.
+10. **Cells added** (decision 8 and §6): Lomax spend per buyer (shapes 0.2, 0.3, 0.4 equal, 0.2 /
+    0.4 and 0.4 / 0.2) at both units and both routes, the lognormal intervals' tails per visitor,
+    and per-visitor cells at 40,000 and 160,000 control visitors (σ 1.5 / 1.5 and 0.75 / 1.5,
+    1 : 0.25). Results in §4.6.

@@ -200,6 +200,7 @@ def run_comparison_suite(
             count_max_unique=config.count_max_unique,
             count_max_unique_ratio=config.count_max_unique_ratio,
             zero_inflated=zero_inflated,
+            unit=unit,
         )
     warnings.extend(outcome.extra_warnings)
 
@@ -263,6 +264,7 @@ def run_comparison_suite(
         distribution_effect_size_name=outcome.distribution_effect_size_name,
         gof_p_values=outcome.gof_p_values,
         two_part=outcome.two_part,
+        mean_comparisons=outcome.mean_comparisons,
     )
 
 
@@ -272,25 +274,33 @@ class ContinuousMetricEngine:
 
     Two analysis paths:
       * Heuristic    -> a count-data gate runs first: discrete, non-negative
-                        count KPIs (e.g. items/tickets per buyer) are routed to
-                        Negative Binomial regression regardless of what a
-                        normality test would report, since count data violates
-                        the continuous-data assumptions those tests are built
-                        on. Everything else falls through to the normality/
-                        variance decision tree, each branch with its own
-                        post-hoc for 3+ groups:
+                        count KPIs (e.g. items/tickets per buyer) get Welch's
+                        test on the counts (Welch t pairs vs the control),
+                        regardless of what a normality test would report,
+                        since count data violates the continuous-data
+                        assumptions those tests are built on; a Negative
+                        Binomial fit reports the dispersion only. Everything
+                        else falls through to the normality/variance decision
+                        tree, each branch with its own post-hoc for 3+ groups:
                           - normal, equal variance   -> ANOVA        -> Tukey HSD
                           - normal, unequal variance -> Welch ANOVA  -> Games-Howell
-                          - non-normal               -> Welch ANOVA  -> Games-Howell
-                            (a test of means; Mann-Whitney U for 2 groups /
+                          - non-normal, positive values lognormal in every
+                            variant (D'Agostino on their logs)
+                                                     -> lognormal test of means
+                                                        -> pairs vs the control
+                            (Krishnamoorthy-Mathew generalized variable, with
+                            intervals for the difference and ratio of means)
+                          - non-normal otherwise     -> Welch ANOVA  -> Games-Howell
+                            (both tests of means; Mann-Whitney U for 2 groups /
                             Kruskal-Wallis for 3+ is reported alongside as
                             the distribution test and never names a winner)
                           - fallback only: fewer than 20 rows, or Welch
                             not computable           -> Mann-Whitney U /
                                                         Kruskal-Wallis -> Dunn
-      * Gamma family -> Wald test of equal means in a Gamma GLM (log link,
-                        one shared Pearson dispersion), with Wald z post-hocs
-                        vs the control. The analysis unit selects the mean:
+      * Gamma family -> Welch test of equal means on the log scale of a
+                        Gamma GLM (log link, a Pearson dispersion per
+                        variant), with Welch t post-hocs vs the control.
+                        The analysis unit selects the mean:
                           - per_transaction: the Gamma mean per variant.
                           - per_visitor:     the two-part hurdle mean per
                                              variant (Bernoulli convert x Gamma
@@ -305,10 +315,20 @@ class ContinuousMetricEngine:
     Per visitor, when at least ``zero_inflation_threshold`` of the rows are
     zero, either route also reports a two-part breakdown (``two_part``):
     Pearson's chi-squared test of conversion and a test of mean spend per
-    buyer (Welch on the heuristic route, Gamma GLM Wald on the Gamma route).
+    buyer (Welch on the heuristic route, the Gamma Welch test of means on the
+    Gamma route).
     The heuristic route then does not report the rank test as the
     distribution test, since on mostly-zero data it mainly compares
-    conversion. Count KPIs routed to Negative Binomial are left as they are.
+    conversion. Count KPIs on the count route are left as they are.
+
+    Known limit: tests of means on heavy-tailed data whose variants differ in
+    size or shape reject too often at small samples, and no test that uses
+    the sample alone can avoid it; the lognormal test covers data that look
+    lognormal. Measured rates (equal means, nominal 5%): heuristic route up
+    to 11.4% on lognormal data, Gamma route up to 31% with 12-row variants
+    (12.7% per visitor at 2,000 and 500 visitors, 5.9% at 160,000 and
+    40,000), up to 16.5% on Pareto-tailed (Lomax) data; see
+    docs/risk-flags.md.
 
     Welch's ANOVA and the Tukey / Games-Howell / Dunn post-hocs are
     implemented natively on numpy + foe.stats distributions.

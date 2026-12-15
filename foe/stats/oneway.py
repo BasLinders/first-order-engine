@@ -99,3 +99,62 @@ def anova(groups: Sequence[Sequence[float]]) -> OneWayAnova:
         f_stat = float(np.float64(ss_between / df_between) / np.float64(ss_within / df_within))
     p_value = float(f.sf(f_stat, df_between, df_within))
     return OneWayAnova(ss_between, ss_within, df_between, df_within, f_stat, p_value)
+
+
+@dataclass(frozen=True)
+class WelchTest:
+    f_stat: float
+    df1: float
+    df2: float
+    p_value: float
+
+
+def welch_from_summaries(means, mean_variances, dfs) -> WelchTest:
+    """
+    Welch's (1951) heteroscedastic test that every group has the same mean, from each group's
+    estimate b_g, the variance v_g of that estimate and the degrees of freedom d_g of v_g:
+
+        w_g = 1 / v_g,  b_bar = sum w b / sum w,  lambda = sum (1 - w_g / sum w)^2 / d_g,
+        F = [sum w (b - b_bar)^2 / (G - 1)] / [1 + 2 (G - 2) lambda / (G^2 - 1)],
+        F ~ F(G - 1, (G^2 - 1) / (3 lambda)).
+
+    With b_g a sample mean, v_g = s_g^2 / n_g and d_g = n_g - 1 this is Welch's ANOVA; for two
+    groups F is the square of Welch's t with the Welch-Satterthwaite df.
+
+    One group c may have v_c = 0 (e.g. a variant whose counts are all zero). F and its df are then
+    their limits as v_c -> 0: b_bar = b_c, the numerator sums w (b - b_c)^2 over the other groups
+    and lambda = sum of 1 / d_g over them (group c's term vanishes). For two groups this is the
+    one-sample t-test of the other group's mean against b_c, with its n - 1 df.
+    """
+    b = np.asarray(means, dtype=float)
+    v = np.asarray(mean_variances, dtype=float)
+    d = np.asarray(dfs, dtype=float)
+    k = b.size
+    if k < 2:
+        raise ValueError("Welch's test needs 2+ groups.")
+    zero = v == 0
+    if np.any(~(v >= 0)) or zero.sum() > 1:
+        raise ValueError(
+            "Welch's test needs a positive variance in every group but at most one."
+        )
+    if np.any(~(d[~zero] > 0)):
+        raise ValueError("Welch's test needs a positive df for every group with a variance.")
+    if zero.any():
+        rest = ~zero
+        w = 1.0 / v[rest]
+        lam = (1.0 / d[rest]).sum()
+        numerator = (w * (b[rest] - b[zero][0]) ** 2).sum() / (k - 1)
+        return _welch_result(numerator, lam, k)
+    w = 1.0 / v
+    w_sum = w.sum()
+    centre = (w * b).sum() / w_sum
+    lam = (((1.0 - w / w_sum) ** 2) / d).sum()
+    numerator = (w * (b - centre) ** 2).sum() / (k - 1)
+    return _welch_result(numerator, lam, k)
+
+
+def _welch_result(numerator, lam, k) -> WelchTest:
+    f_stat = float(numerator / (1.0 + 2.0 * (k - 2) / (k * k - 1) * lam))
+    df1 = float(k - 1)
+    df2 = float((k * k - 1) / (3.0 * lam))
+    return WelchTest(f_stat, df1, df2, float(f.sf(f_stat, df1, df2)))

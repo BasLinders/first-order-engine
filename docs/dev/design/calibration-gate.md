@@ -3,7 +3,8 @@
 Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
 fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14**, with the
 defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
-the defects of §8.4 (roadmap C1.11); decisions in §13. The other engines follow, one PR each (§9).
+the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
+decisions in §13. The other engines follow, one PR each (§9).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
@@ -117,7 +118,9 @@ caller's environment.
 The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
 51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
 in 13 s, the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1) and the 422 continuous-metric
-tests in about 2 minutes (§8.1), inside the normal test run.
+tests in about 2 minutes (§8.1), inside the normal test run. After C1.11 the continuous module has
+700 tests and takes about 14 minutes, most of it (about 10) in the lognormal false-positive
+cells, which now reproduce the lognormal test of means on every replicate (§8.5).
 
 ## 4. mSPRT
 
@@ -601,6 +604,25 @@ Two defects, both in tests of means, at the sample sizes of the grid:
 Roadmap item C1.11 addresses both, starting with the per-visitor test: a dispersion per arm for the
 Gamma route, the hurdle and the NB2 test, and a test of means that holds on heavy tails at these
 sample sizes, from its own derivation note.
+
+### 8.5 After the fix (C1.11)
+
+The [derivation note](../derivations/continuous-means.md) gives each arm its own dispersion on the
+Gamma route (Welch's test on the log-means), tests counts with Welch's ANOVA, and sends non-normal
+data whose log values pass D'Agostino's test to a lognormal test of means (Krishnamoorthy and
+Mathew's generalized variable). The cells reproduce the new routes on arrays: the per-arm log
+power sums give the check and the generalized variable, with two arms by quadrature and with more
+by Monte Carlo (note §9, item 9). New cells: Lomax spend at both units, the lognormal interval's
+tails, and per-visitor designs at 40,000 and 160,000 control visitors.
+
+692 cells: 352 fail with these draws, 250 strict expected failures (`HEAVY_TAILS`, all heavy
+tails with unequal arm sizes or shapes, the limit of note §3.3) and 194 not strict
+(`NEAR_TOLERANCE`). The shared-dispersion error, which did not shrink, is gone: the Gamma route's
+rate now falls with the sample (12.7% → 5.9% from 2,000 to 160,000 control visitors at σ 0.75 /
+1.5, 1 : 0.25) and no longer drops to 0.5%. The heuristic route is at most 11.4% on lognormal data
+(was 40.7%); what remains comes from replicates whose check rejects and that go to Welch's test.
+Lomax data keep the heavy-tail error on both routes (up to 16.5%). Counts: at most 7.4% (was
+16.2%). Results per group in the note's §4.6.
 
 ## 9. Order for the other engines
 

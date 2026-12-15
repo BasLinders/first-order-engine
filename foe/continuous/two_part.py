@@ -18,7 +18,8 @@ on each factor:
                      correction.
     spend per buyer  the route's own test of means on the positive values
                      only: Welch's ANOVA on the heuristic route, the Gamma
-                     GLM Wald test of means on the Gamma route.
+                     GLM Welch test of log-means (a dispersion per variant)
+                     on the Gamma route.
 
 Neither part names a winner by itself: a variant can convert more and spend
 less per buyer. The breakdown explains *where* a difference per visitor
@@ -37,7 +38,7 @@ from foe.continuous.posthoc import welch_anova
 CONVERSION_TEST_NAME = "Pearson's chi-squared test (conversion)"
 SPEND_TEST_NAMES = {
     "welch": "Welch's ANOVA (spend per buyer)",
-    "gamma": "Gamma GLM Wald test of means (spend per buyer)",
+    "gamma": "Gamma GLM Welch test of means (spend per buyer)",
 }
 
 
@@ -133,7 +134,7 @@ def two_part_breakdown(
         },
         spend_test_name=spend_name,
         spend_statistic=spend_stat,
-        spend_test_statistic_name="F" if spend_test == "welch" else "Wald",
+        spend_test_statistic_name="F",
         spend_p_value=spend_p,
         spend_is_significant=None if spend_p is None else bool(spend_p < alpha),
         spend_means={

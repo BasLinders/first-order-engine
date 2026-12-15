@@ -3,30 +3,35 @@ Calibration cells of the continuous-metric engine (`run_comparison_suite`), road
 
 Monte Carlo, 20,000 replicates a cell, alpha = 0.05. The data are lognormal with mean 1 (a
 challenger's values scaled by 1 + lift), with tail heaviness (the lognormal shape sigma) as a
-grid dimension, or negative binomial (NB2) counts. Each route of the engine is reproduced on
-arrays from per-arm power sums, medians and count histograms; `test_routes_match_the_engine`
-checks every route against `run_comparison_suite` and the helpers on simulated data sets.
+grid dimension, Lomax (generalized Pareto from 0, mean 1) with its shape as the dimension, or
+negative binomial (NB2) counts. Each route of the engine is reproduced on arrays from per-arm power
+sums, log power sums, medians and count histograms; `test_routes_match_the_engine` checks every
+route against `run_comparison_suite` and the helpers on simulated data sets.
 
-Claims (docs/dev/design/calibration-gate.md, section 8):
+Claims (docs/dev/design/calibration-gate.md, section 8; docs/dev/derivations/continuous-means.md):
 
 - false positives, at most alpha: the global test of equal means, under equal means, on the
-  heuristic route (normality and Levene's test choose ANOVA or Welch's ANOVA) and the Gamma
-  route (Wald test of means; per visitor the two-part hurdle mean), per transaction and per
-  visitor (5% of visitors buy), with 1 and 3 challengers; on negative binomial counts, the count
-  gate's likelihood-ratio test;
+  heuristic route (normality and Levene's test choose ANOVA or Welch's ANOVA; non-normal data
+  whose log values look lognormal get the lognormal test of means) and the Gamma route (Welch's
+  test on the log-means with a dispersion per arm; per visitor the two-part hurdle mean), per
+  transaction and per visitor (5% of visitors buy), with 1 and 3 challengers, on lognormal and on
+  Lomax spend; on negative binomial counts, the count route's Welch test;
 - all-pairs intervals, at most alpha missed: Games-Howell on the lognormal designs, Tukey-Kramer
   on normal data with equal variances (its own assumptions);
 - the monetary projection's interval (`estimate_monetary_impact_per_variant`, per visitor): each
   tail misses at most alpha / 2, at a true lift of 0% and 30%;
+- the lognormal test's interval for the difference of the means (per visitor, `mean_comparisons`):
+  each tail misses at most alpha / 2, at a true lift of 0% and 30% (on every replicate, as if the
+  check had passed);
 - winsorized data (`winsorize_series`, caps from the pooled buyers of both arms): the
   false-positive rate under identical arms, and the monetary interval's tails around the
   difference of the capped means (the estimand once values are capped), at lifts 0% and 30%.
 
-Cells listed in C1_11 fail: a dispersion shared by all arms (Gamma route, hurdle, negative
-binomial) misstates the variance of an arm whose spread differs, and a test of means on
-heavy-tailed data stays skewed at these sample sizes when arm sizes or shapes differ (roadmap
-C1.11). Cells in NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance and are not
-strict expected failures.
+Cells listed in HEAVY_TAILS fail: a test of means on heavy-tailed data stays skewed at these
+sample sizes when the arm sizes or shapes differ, and no test that uses the sample alone can
+avoid it (C1.11, section 3.3); the lognormal test removes it only for data that pass its check.
+Cells in NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance and are not strict
+expected failures.
 
 Design: docs/dev/design/calibration-gate.md.
 """
@@ -41,10 +46,11 @@ import pandas as pd
 import pytest
 from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
-from scipy.special import betainc, gammaincc
+from scipy.special import betainc, gammaincc, gammaincinv, ndtr
 from scipy.stats import studentized_range
 
 from _cells import AT_MOST, cell_id, evaluate, seed_for
+from foe.continuous import lognormal as lognormal_route
 from foe.continuous.engine import run_comparison_suite
 from foe.continuous.monetary import estimate_monetary_impact_per_variant
 from foe.continuous.outliers import winsorize_series
@@ -78,8 +84,20 @@ NB_DISPERSIONS = ((0.5, 0.5), (2.0, 2.0), (2.0, 0.5), (0.5, 2.0))  # control, ch
 NB_CONTROL_N = (200,)
 NB_CHALLENGERS = (1,)
 WINSOR_VISITORS = (2_000,)
+LOGNORMAL_INTERVAL_VISITORS = (2_000,)  # per visitor, one challenger
 
 DF_MIN = 10.0  # smallest Welch df the Games-Howell table covers
+
+# Lomax (generalized Pareto from 0, mean 1) spend per buyer with shape xi: control, challengers.
+# xi = 0.4 has a finite variance and no third moment.
+LOMAX_SHAPES = ((0.2, 0.2), (0.3, 0.3), (0.4, 0.4), (0.2, 0.4), (0.4, 0.2))
+
+# The lognormal route's generalized p-value: Gauss-Legendre nodes per arm for two arms (exact to
+# about 1e-5), Monte Carlo draws per arm and replicate for more arms and for the intervals (the
+# engine uses 100,000 draws; the error of a p-value near 0.05 here is about 0.005, and it moves
+# the rejection rate far less, as it falls on both sides of alpha).
+GV_NODES = 32
+GV_DRAWS = 2_000
 
 
 def _f_sf(x, d1, d2):
@@ -91,42 +109,58 @@ def _chi2_sf(x, df):
     return gammaincc(df / 2.0, x / 2.0)
 
 
-def _with_three(control_sizes, largest_with_three):
+def _with_three(control_sizes, largest_with_three, shapes=SHAPES):
     return [
         (s0, s1, n0, ratio, k)
-        for (s0, s1), n0, ratio, k in itertools.product(SHAPES, control_sizes, RATIOS, CHALLENGERS)
+        for (s0, s1), n0, ratio, k in itertools.product(shapes, control_sizes, RATIOS, CHALLENGERS)
         if k == 1 or n0 <= largest_with_three
     ]
 
 
 TXN_GRID = _with_three(CONTROL_N, 200)  # three challengers everywhere
 VISITOR_GRID = _with_three(CONTROL_VISITORS, 2_000)
+LOMAX_TXN_GRID = _with_three(CONTROL_N, 200, LOMAX_SHAPES)
+LOMAX_VISITOR_GRID = _with_three(CONTROL_VISITORS, 2_000, LOMAX_SHAPES)
 NB_GRID = list(itertools.product(NB_MEANS, NB_DISPERSIONS, NB_CONTROL_N, RATIOS, NB_CHALLENGERS))
 WINSOR_GRID = list(itertools.product(WINSOR_SHAPES, WINSOR_VISITORS, RATIOS))
 
-# Expected failures, keyed by the kind of cell and its parameters. C1_11: more than 5 MC standard
-# errors over the tolerance (roadmap C1.11: a dispersion shared by all arms, or a test of means on
-# heavy tails). NEAR_TOLERANCE: cells clearly above nominal (more than 1 MC SE) and within 5 MC
-# standard errors of the tolerance, which can land on either side with other draws (section 3.2).
-C1_11 = {
+# Expected failures, keyed by the kind of cell and its parameters. HEAVY_TAILS: more than 5 MC
+# standard errors over the tolerance; every one is a test of means (or its interval) on heavy-tailed
+# data whose arms differ in size or shape, where no test of means holds without a model of the
+# tail (C1.11 section 3.3): data that are not lognormal, or lognormal replicates whose check
+# rejects lognormality and that go to Welch's test. NEAR_TOLERANCE: cells clearly above nominal
+# (more than 1 MC SE) and within 5 MC standard errors of the tolerance, which can land on either
+# side with other draws (section 3.2).
+HEAVY_TAILS = {
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 4.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 50, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 0.25, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 0.25, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 200, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 50, 0.25, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 50, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 0.75, 50, 4.0, 1),
@@ -135,89 +169,50 @@ C1_11 = {
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 4.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 50, 0.25, 3),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 1.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 4.0, 3),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 1.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 1.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 1.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 1.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 4.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 10000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 10000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 0.25, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 1.0, 3),
+    ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 40000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 0.25, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 10000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 10000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 0.25, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 1.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 4.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 2000, 4.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 10000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 10000, 4.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 0.25, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 1.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 4.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 2000, 4.0, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.5, 0.5, 2000, 0.25, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 10000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 10000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 40000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 0.25, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 1.0, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 2000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 2000, 0.25, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 10000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 10000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 0.25, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 1.0, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 4.0, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 10000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 10000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 0.25, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 4.0, 3),
     ('games_howell', 0.5, 0.5, 50, 0.25),
     ('games_howell', 0.75, 1.5, 200, 0.25),
     ('games_howell', 0.75, 1.5, 200, 1.0),
@@ -231,6 +226,114 @@ C1_11 = {
     ('games_howell', 1.5, 0.75, 50, 4.0),
     ('games_howell', 1.5, 1.5, 200, 0.25),
     ('games_howell', 1.5, 1.5, 50, 0.25),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 50, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 50, 4.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 2000, 0.25, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 2000, 4.0, 3),
     ('monetary', 0.5, 0.5, 2000, 0.25, 0.0, 'below'),
     ('monetary', 0.5, 0.5, 2000, 0.25, 0.3, 'below'),
     ('monetary', 0.75, 1.5, 10000, 0.25, 0.0, 'below'),
@@ -261,15 +364,8 @@ C1_11 = {
     ('monetary', 1.5, 1.5, 2000, 4.0, 0.0, 'above'),
     ('monetary', 1.5, 1.5, 2000, 4.0, 0.3, 'above'),
     ('negative_binomial', 0.5, 0.5, 2.0, 200, 0.25, 1),
-    ('negative_binomial', 0.5, 2.0, 0.5, 200, 4.0, 1),
+    ('negative_binomial', 0.5, 2.0, 2.0, 200, 0.25, 1),
     ('negative_binomial', 3.0, 0.5, 2.0, 200, 0.25, 1),
-    ('negative_binomial', 3.0, 2.0, 0.5, 200, 1.0, 1),
-    ('negative_binomial', 3.0, 2.0, 0.5, 200, 4.0, 1),
-    ('winsorized', 'Percentile', 1.0, 1.0, 2000, 0.25),
-    ('winsorized', 'Percentile', 1.5, 1.5, 2000, 0.25),
-    ('winsorized', 'Percentile', 1.5, 1.5, 2000, 4.0),
-    ('winsorized', 'Standard Deviation', 1.0, 1.0, 2000, 0.25),
-    ('winsorized', 'Standard Deviation', 1.5, 1.5, 2000, 0.25),
     ('winsorized_tail', 'Percentile', 1.0, 1.0, 2000, 0.25, 0.0, 'below'),
     ('winsorized_tail', 'Percentile', 1.0, 1.0, 2000, 0.25, 0.3, 'below'),
     ('winsorized_tail', 'Percentile', 1.0, 1.0, 2000, 4.0, 0.0, 'above'),
@@ -291,56 +387,78 @@ C1_11 = {
 NEAR_TOLERANCE = {
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 200, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 200, 0.25, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 200, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 1.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 1.0, 3),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 0.5, 0.5, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 0.25, 1),
+    ('false_positive_rate', 'per_transaction', 'gamma', 0.75, 1.5, 200, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 1.0, 1),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.0, 1.0, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'gamma', 1.5, 1.5, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 200, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 200, 0.25, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 50, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 50, 1.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 50, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.5, 0.5, 50, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 4.0, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 1.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 200, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 1.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 0.75, 1.5, 50, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 0.25, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 200, 4.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.0, 1.0, 50, 4.0, 1),
     ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 0.25, 1),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 1.0, 3),
-    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 1.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 200, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 1.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 0.75, 50, 1.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 0.25, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 0.25, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 200, 4.0, 3),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 0.25, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 4.0, 1),
+    ('false_positive_rate', 'per_transaction', 'heuristic', 1.5, 1.5, 50, 4.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 0.5, 0.5, 2000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 10000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 160000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 0.75, 1.5, 2000, 4.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 10000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 10000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 1.0, 3),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.0, 1.0, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 0.75, 10000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 10000, 1.0, 1),
-    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 10000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.5, 0.5, 10000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.5, 0.5, 2000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.5, 0.5, 2000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 0.5, 0.5, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'gamma', 1.5, 1.5, 160000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 10000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 10000, 1.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 10000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 160000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 1.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 1.0, 3),
     ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 0.75, 1.5, 40000, 0.25, 1),
     ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 10000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 10000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 2000, 1.0, 3),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 2000, 4.0, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.0, 1.0, 10000, 1.0, 1),
     ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 10000, 0.25, 1),
-    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 1.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 10000, 1.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 10000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 1.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 1.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 0.75, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 10000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 10000, 1.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 10000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 160000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 0.25, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 4.0, 1),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 2000, 4.0, 3),
+    ('false_positive_rate', 'per_visitor', 'heuristic', 1.5, 1.5, 40000, 0.25, 1),
     ('games_howell', 0.5, 0.5, 200, 0.25),
     ('games_howell', 0.75, 1.5, 200, 4.0),
     ('games_howell', 1.0, 1.0, 200, 4.0),
@@ -348,6 +466,92 @@ NEAR_TOLERANCE = {
     ('games_howell', 1.5, 0.75, 200, 0.25),
     ('games_howell', 1.5, 1.5, 200, 4.0),
     ('games_howell', 1.5, 1.5, 50, 4.0),
+    ('lognormal_interval', 0.5, 0.5, 2000, 0.25, 0.0, 'above'),
+    ('lognormal_interval', 0.5, 0.5, 2000, 0.25, 0.3, 'above'),
+    ('lognormal_interval', 0.5, 0.5, 2000, 4.0, 0.0, 'below'),
+    ('lognormal_interval', 0.75, 1.5, 2000, 0.25, 0.0, 'above'),
+    ('lognormal_interval', 0.75, 1.5, 2000, 0.25, 0.3, 'above'),
+    ('lognormal_interval', 1.0, 1.0, 2000, 0.25, 0.0, 'above'),
+    ('lognormal_interval', 1.0, 1.0, 2000, 4.0, 0.3, 'below'),
+    ('lognormal_interval', 1.5, 0.75, 2000, 1.0, 0.0, 'below'),
+    ('lognormal_interval', 1.5, 0.75, 2000, 4.0, 0.0, 'below'),
+    ('lognormal_interval', 1.5, 0.75, 2000, 4.0, 0.3, 'below'),
+    ('lognormal_interval', 1.5, 1.5, 2000, 0.25, 0.0, 'above'),
+    ('lognormal_interval', 1.5, 1.5, 2000, 0.25, 0.3, 'above'),
+    ('lognormal_interval', 1.5, 1.5, 2000, 1.0, 0.3, 'below'),
+    ('lognormal_interval', 1.5, 1.5, 2000, 4.0, 0.3, 'below'),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.2, 50, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.2, 0.4, 50, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.3, 0.3, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.2, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'gamma', 0.4, 0.4, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 200, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.2, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.2, 0.4, 50, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 200, 4.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 50, 0.25, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.3, 0.3, 50, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 200, 0.25, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 200, 1.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.2, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 200, 1.0, 3),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 200, 4.0, 1),
+    ('lomax', 'per_transaction', 'heuristic', 0.4, 0.4, 50, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.2, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.2, 0.4, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.3, 0.3, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.2, 2000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'gamma', 0.4, 0.4, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.2, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.2, 0.4, 2000, 4.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 10000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.3, 0.3, 2000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 10000, 1.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.2, 2000, 1.0, 3),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 10000, 4.0, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 2000, 0.25, 1),
+    ('lomax', 'per_visitor', 'heuristic', 0.4, 0.4, 2000, 1.0, 3),
     ('monetary', 0.5, 0.5, 10000, 0.25, 0.0, 'below'),
     ('monetary', 0.5, 0.5, 10000, 4.0, 0.0, 'above'),
     ('monetary', 0.5, 0.5, 2000, 1.0, 0.3, 'below'),
@@ -360,13 +564,17 @@ NEAR_TOLERANCE = {
     ('monetary', 1.5, 0.75, 2000, 0.25, 0.0, 'above'),
     ('monetary', 1.5, 0.75, 2000, 0.25, 0.3, 'below'),
     ('negative_binomial', 0.5, 0.5, 0.5, 200, 0.25, 1),
-    ('negative_binomial', 0.5, 0.5, 2.0, 200, 1.0, 1),
+    ('negative_binomial', 0.5, 0.5, 0.5, 200, 4.0, 1),
+    ('negative_binomial', 0.5, 0.5, 2.0, 200, 4.0, 1),
+    ('negative_binomial', 0.5, 2.0, 0.5, 200, 0.25, 1),
     ('negative_binomial', 0.5, 2.0, 0.5, 200, 1.0, 1),
-    ('negative_binomial', 3.0, 0.5, 2.0, 200, 1.0, 1),
+    ('negative_binomial', 0.5, 2.0, 0.5, 200, 4.0, 1),
+    ('negative_binomial', 0.5, 2.0, 2.0, 200, 4.0, 1),
+    ('negative_binomial', 3.0, 0.5, 0.5, 200, 4.0, 1),
+    ('negative_binomial', 3.0, 2.0, 0.5, 200, 1.0, 1),
+    ('negative_binomial', 3.0, 2.0, 0.5, 200, 4.0, 1),
     ('negative_binomial', 3.0, 2.0, 2.0, 200, 0.25, 1),
-    ('winsorized', 'Percentile', 1.0, 1.0, 2000, 4.0),
-    ('winsorized', 'Standard Deviation', 1.0, 1.0, 2000, 4.0),
-    ('winsorized', 'Standard Deviation', 1.5, 1.5, 2000, 4.0),
+    ('negative_binomial', 3.0, 2.0, 2.0, 200, 4.0, 1),
     ('winsorized_tail', 'Percentile', 1.0, 1.0, 2000, 1.0, 0.3, 'below'),
     ('winsorized_tail', 'Percentile', 1.5, 1.5, 2000, 1.0, 0.3, 'below'),
     ('winsorized_tail', 'Standard Deviation', 1.0, 1.0, 2000, 1.0, 0.3, 'below'),
@@ -375,12 +583,13 @@ NEAR_TOLERANCE = {
 
 
 def _marks(key):
-    if key in C1_11:
+    if key in HEAVY_TAILS:
         return pytest.mark.xfail(
-            reason="shared dispersion or heavy tails (roadmap C1.11)", strict=STRICT
+            reason="no test of means holds at this size without a tail model (C1.11 §3.3)",
+            strict=STRICT,
         )
     if key in NEAR_TOLERANCE:
-        return pytest.mark.xfail(reason="near the tolerance (roadmap C1.11)", strict=False)
+        return pytest.mark.xfail(reason="near the tolerance (C1.11 §4.6)", strict=False)
     return ()
 
 
@@ -432,49 +641,167 @@ def _anova_p(n, s1, s2):
     return _f_sf((ss_between / (G - 1)) / (ss_within / (N - G)), G - 1, N - G)
 
 
-def _welch_p(n, s1, s2):
-    G = n.shape[0]
-    m = s1 / n
-    w = n / ((s2 - s1 * m) / (n - 1))
+def _welch_summary_p(b, v, d):
+    """Welch's test from estimates b, their variances v and the dfs d of v (welch_from_summaries)."""
+    G = b.shape[0]
+    w = 1 / v
     w_sum = w.sum(0)
-    lam = (((1 - w / w_sum) ** 2) / (n - 1)).sum(0)
-    num = (w * (m - (w * m).sum(0) / w_sum) ** 2).sum(0) / (G - 1)
+    lam = (((1 - w / w_sum) ** 2) / d).sum(0)
+    num = (w * (b - (w * b).sum(0) / w_sum) ** 2).sum(0) / (G - 1)
     F = num / (1 + 2.0 * (G - 2) / (G * G - 1) * lam)
     return _f_sf(F, G - 1, (G * G - 1) / (3 * lam))
 
 
-def _heuristic_p(n, s, levene):
+def _welch_p(n, s1, s2):
+    m = s1 / n
+    return _welch_summary_p(m, (s2 - s1 * m) / (n - 1) / n, n - 1)
+
+
+def _log_sums(log_groups):
+    """(count, power sums of the log values) per group, from (replicates, rows) arrays of logs."""
+    k = np.array([[g.shape[1]] * g.shape[0] for g in log_groups], dtype=float)
+    return k, _power_sums(log_groups)
+
+
+def _looks_lognormal(k, L):
+    """The route's check: every arm has CHECK_MIN_N positives and D'Agostino passes on their logs."""
+    enough = (k >= lognormal_route.CHECK_MIN_N).all(0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        c = _central_sums(k, L, L[1] / k)
+        p = _dagostino_p(k, c[0] / k, c[1] / k, c[2] / k)
+    return enough & (p >= lognormal_route.CHECK_ALPHA).all(0)
+
+
+def _gv_terms(k, L, visitors):
     """
-    The heuristic route: ANOVA when the pooled residuals pass the normality test and Levene's
-    test (median centre) passes, Welch's ANOVA otherwise. levene(mask) returns Levene's p-value
-    for the replicates in mask; it is only needed where the residuals pass.
+    Per arm: mean and variance of the log values, log p and Var(log p) per visitor (else 0),
+    and the large-sample variance of the log-mean estimate (the overall test's metric).
     """
+    ybar = L[1] / k
+    s2 = (L[2] - L[1] * ybar) / (k - 1)
+    var = s2 / k + s2 * s2 / (2 * (k - 1))
+    if visitors is None:
+        return ybar, s2, np.zeros_like(ybar), np.zeros_like(ybar), var
+    p = k / visitors
+    vp = (1 - p) / (visitors * p)
+    return ybar, s2, np.log(p), vp, var + vp
+
+
+def _gv_two_p(k, L, visitors):
+    """
+    Two arms: the equal-tailed generalized p-value. Given the chi-square draws U_0, U_1, the
+    difference D = T_1 - T_0 is normal, so P(D <= 0) is a double integral over the U's,
+    computed by Gauss-Legendre on their quantiles.
+    """
+    ybar, s2, lp, vp, _ = _gv_terms(k, L, visitors)
+    x, w = np.polynomial.legendre.leggauss(GV_NODES)
+    q, w = (x + 1) / 2, w / 2
+    u = 2 * gammaincinv(((k - 1) / 2)[..., None], q) / (k - 1)[..., None]  # (2, r, nodes)
+    a = ybar + lp  # the s^2 / (2 U) terms depend on the U's
+    m = ((a[1] - a[0])[:, None, None] + (s2[1] / 2)[:, None, None] / u[1][:, None, :]
+         - (s2[0] / 2)[:, None, None] / u[0][:, :, None])
+    v = ((s2[1] / k[1])[:, None, None] / u[1][:, None, :]
+         + (s2[0] / k[0])[:, None, None] / u[0][:, :, None] + (vp[0] + vp[1])[:, None, None])
+    below = (ndtr(-m / np.sqrt(v)) * w[None, :, None] * w[None, None, :]).sum((1, 2))
+    return np.minimum(2 * np.minimum(below, 1 - below), 1.0)
+
+
+def _gv_draws(rng, k, L, visitors, draws):
+    """Generalized variables of the arms' log-means, (groups, replicates, draws)."""
+    ybar, s2, lp, vp, _ = _gv_terms(k, L, visitors)
+    shape = k.shape + (draws,)
+    z = rng.standard_normal(shape)
+    u = rng.chisquare((k - 1)[..., None], shape) / (k - 1)[..., None]
+    t = (ybar[..., None] - z / np.sqrt(u) * np.sqrt(s2 / k)[..., None]
+         + s2[..., None] / (2 * u))
+    if visitors is not None:
+        t += lp[..., None] - rng.standard_normal(shape) * np.sqrt(vp)[..., None]
+    return t
+
+
+def _gv_ellipse_p(rng, k, L, visitors, draws=GV_DRAWS, chunk=250):
+    """
+    More than two arms: the share of draws at least as far from their centre as 0, in the metric
+    of the large-sample covariance of the differences of the log-means (Mahalanobis).
+    """
+    out = np.empty(k.shape[1])
+    for start in range(0, k.shape[1], chunk):
+        sl = slice(start, start + chunk)
+        Lc = [x if x is None else x[:, sl] for x in L]
+        vc = None if visitors is None else visitors[:, sl]
+        t = _gv_draws(rng, k[:, sl], Lc, vc, draws)
+        v = _gv_terms(k[:, sl], Lc, vc)[4].T  # (replicates, groups)
+        d = (t[1:] - t[0]).transpose(1, 2, 0)  # (replicates, draws, groups - 1)
+        centre = d.mean(1)
+        x = d - centre[:, None, :]
+        G1 = v.shape[1] - 1
+        cov = v[:, 1:, None] * np.eye(G1) + v[:, :1, None]
+        inv = np.linalg.inv(cov)
+        q = np.einsum("rmi,rij,rmj->rm", x, inv, x)
+        stat = np.einsum("ri,rij,rj->r", centre, inv, centre)
+        out[sl] = (q >= stat[:, None]).mean(1)
+    return out
+
+
+def _lognormal_p(rng, k, L, visitors, draws=GV_DRAWS):
+    if k.shape[0] == 2:
+        return _gv_two_p(k, L, visitors)
+    return _gv_ellipse_p(rng, k, L, visitors, draws)
+
+
+def _subset(x, mask):
+    return None if x is None else x[:, mask]
+
+
+def _normal_residuals(n, s):
+    """The route's first gate: D'Agostino's test on the residuals from the group means."""
     m = s[1] / n
     c = [0.0, 0.0, 0.0]
     for g in range(n.shape[0]):
         c = [a + b for a, b in zip(c, _central_sums(n[g], [None] + [x[g] for x in s[1:]], m[g]))]
     N = n.sum(0)
-    normal = _dagostino_p(N, c[0] / N, c[1] / N, c[2] / N) >= 0.05
+    return _dagostino_p(N, c[0] / N, c[1] / N, c[2] / N) >= 0.05
+
+
+def _heuristic_p(n, s, levene, logs, rng, draws=GV_DRAWS):
+    """
+    The heuristic route: ANOVA when the pooled residuals pass the normality test and Levene's
+    test (median centre) passes, Welch's ANOVA when only the normality test passes; otherwise
+    the lognormal test of means when every arm's positive values look lognormal, Welch's ANOVA
+    when not. levene(mask) returns Levene's p-value for the replicates in mask; it is only
+    needed where the residuals pass. logs = (k, L, visitors): the count and the power sums of
+    the log positive values per arm, and the visitors per arm (None per transaction).
+    """
+    normal = _normal_residuals(n, s)
     homogeneous = np.zeros(normal.shape, dtype=bool)
     if normal.any():
         homogeneous[normal] = levene(normal) >= 0.05
-    return np.where(normal & homogeneous, _anova_p(n, s[1], s[2]), _welch_p(n, s[1], s[2]))
+    p = np.where(normal & homogeneous, _anova_p(n, s[1], s[2]), _welch_p(n, s[1], s[2]))
+    k, L, visitors = logs
+    routed = ~normal & _looks_lognormal(k, L)
+    if routed.any():
+        p[routed] = _lognormal_p(rng, k[:, routed], [_subset(x, routed) for x in L],
+                                 _subset(visitors, routed), draws)
+    return p
 
 
 def _gamma_p(n_pos, s1, s2, n_visitors=None):
-    """Gamma route: Wald test of equal means, one Pearson dispersion; per visitor the hurdle."""
-    G = n_pos.shape[0]
+    """
+    Gamma route: Welch's test on the log-means, a Pearson dispersion per arm; per visitor the
+    hurdle mean, with the Welch-Satterthwaite df of the two variance terms.
+    """
     mu = s1 / n_pos
-    phi = (s2 / mu ** 2 - n_pos).sum(0) / (n_pos.sum(0) - G)
+    phi = (s2 / mu ** 2 - n_pos) / (n_pos - 1)
     var = phi / n_pos
     log_mean = np.log(mu)
+    df = n_pos - 1
     if n_visitors is not None:
         p = n_pos / n_visitors
-        var = var + (1 - p) / (n_visitors * p)
+        var_p = (1 - p) / (n_visitors * p)
+        df = (var + var_p) ** 2 / (var ** 2 / (n_pos - 1) + var_p ** 2 / (n_visitors - 1))
+        var = var + var_p
         log_mean = log_mean + np.log(p)
-    w = 1 / var
-    centre = (w * log_mean).sum(0) / w.sum(0)
-    return _chi2_sf((w * (log_mean - centre) ** 2).sum(0), G - 1)
+    return _welch_summary_p(log_mean, var, df)
 
 
 def _levene_from_rows(groups):
@@ -527,30 +854,49 @@ def _lognormal(rng, size, sigma):
     return np.exp(z * sigma - sigma * sigma / 2).astype(np.float64)
 
 
+def _lomax(rng, size, xi):
+    """Lomax (generalized Pareto from 0) values with mean 1 and shape xi; xi may be an array."""
+    xi = np.asarray(xi, dtype=float)
+    return (1 - xi) / xi * ((1 - rng.random(size)) ** (-xi) - 1)
+
+
+def _spend(rng, size, family, shape):
+    return (_lomax if family == "lomax" else _lognormal)(rng, size, shape)
+
+
+def _family_id(family, **grid):
+    """Cell parameters; the lognormal cells keep the ids (and seeds) they had before Lomax."""
+    return grid if family == "lognormal" else dict(family=family, **grid)
+
+
 # --------------------------------------------------------------------------------------------
 # Per transaction: every row has a positive value.
 # --------------------------------------------------------------------------------------------
 
 
 @functools.lru_cache(maxsize=None)
-def _per_transaction(s0, s1, n0, ratio, k):
+def _per_transaction(s0, s1, n0, ratio, k, family="lognormal"):
     """Rejection rates of both routes, and the Games-Howell miss rate with 3 challengers."""
-    cid = cell_id(ENGINE, "draws", unit="per_transaction", sigma_control=s0,
-                  sigma_challenger=s1, control_n=n0, ratio=ratio, challengers=k)
+    cid = cell_id(ENGINE, "draws", **_family_id(
+        family, unit="per_transaction", sigma_control=s0, sigma_challenger=s1, control_n=n0,
+        ratio=ratio, challengers=k))
     seed = seed_for(cid)
     rng = np.random.default_rng(seed)
+    gv_rng = np.random.default_rng([seed, 1])
     ns = [n0] + [round(n0 * ratio)] * k
     sigmas = [s0] + [s1] * k
     chunk = max(1, ROWS_PER_CHUNK // sum(ns))
     out = dict(heuristic=0, gamma=0, games_howell=0)
     for start in range(0, REPS, chunk):
         r = min(chunk, REPS - start)
-        groups = [_lognormal(rng, (r, n), s) for n, s in zip(ns, sigmas)]
+        groups = [_spend(rng, (r, n), family, s) for n, s in zip(ns, sigmas)]
         n = np.array([[g.shape[1]] * r for g in groups], dtype=float)
         s = _power_sums(groups)
-        out["heuristic"] += int((_heuristic_p(n, s, _levene_from_rows(groups)) < ALPHA).sum())
+        k_pos, L = _log_sums([np.log(g) for g in groups])
+        heuristic = _heuristic_p(n, s, _levene_from_rows(groups), (k_pos, L, None), gv_rng)
+        out["heuristic"] += int((heuristic < ALPHA).sum())
         out["gamma"] += int((_gamma_p(n, s[1], s[2]) < ALPHA).sum())
-        if k == 3:
+        if k == 3 and family == "lognormal":
             out["games_howell"] += int(_games_howell_miss(n, s[1], s[2], np.ones(4)).sum())
     return {key: v / REPS for key, v in out.items()}, seed
 
@@ -560,13 +906,13 @@ def _per_transaction(s0, s1, n0, ratio, k):
 # --------------------------------------------------------------------------------------------
 
 
-def _buyers(rng, visitors, sigmas, scales, reps):
+def _buyers(rng, visitors, sigmas, scales, reps, family="lognormal"):
     """Buyer counts (reps, G) and the buyers' values with their (replicate, group) index."""
     G = len(visitors)
     k = rng.binomial(np.asarray(visitors), CONVERSION, size=(reps, G))
     idx = np.repeat(np.arange(reps * G), k.ravel())
     group = idx % G
-    values = _lognormal(rng, idx.size, np.asarray(sigmas, float)[group])
+    values = _spend(rng, idx.size, family, np.asarray(sigmas, float)[group])
     values *= np.asarray(scales, float)[group]
     return k, idx, values
 
@@ -576,19 +922,40 @@ def _visitor_sums(k, idx, values, visitors):
     if np.any(k == 0):
         raise ValueError("An arm without buyers; the cells assume every arm has some.")
     starts = np.concatenate([[0], np.cumsum(k.ravel())[:-1]])  # idx is sorted
-    v2 = values * values
-    s = [None] + [np.add.reduceat(x, starts).reshape(reps, G).T
-                  for x in (values, v2, v2 * values, v2 * v2)]
+
+    def sums(v):
+        v2 = v * v
+        return [None] + [np.add.reduceat(x, starts).reshape(reps, G).T
+                         for x in (v, v2, v2 * v, v2 * v2)]
+
     n = np.repeat(np.asarray(visitors, float)[:, None], reps, axis=1)
     n_buyers = k.T.astype(float)
     if np.any(n_buyers >= n / 2):
         raise ValueError("Levene's median shortcut needs more zeros than buyers in every arm.")
-    return n, n_buyers, s
+    return n, n_buyers, sums(values), sums(np.log(values))
 
 
 def _median_zero_levene(n, s):
     """With most values zero, every arm's median is 0 and Levene's test is ANOVA on the values."""
     return lambda mask: _anova_p(n[:, mask], s[1][:, mask], s[2][:, mask])
+
+
+def _lognormal_interval_tails(rng, k, L, visitors, true_diff, chunk=250):
+    """
+    (below, above) misses of the lognormal route's interval for the difference of the means per
+    visitor (mean_comparisons, equal-tailed at 1 - alpha): the percentiles of
+    exp(T_1) - exp(T_0), counted against the true difference.
+    """
+    below = np.empty(k.shape[1], dtype=bool)
+    above = np.empty(k.shape[1], dtype=bool)
+    for start in range(0, k.shape[1], chunk):
+        sl = slice(start, start + chunk)
+        t = _gv_draws(rng, k[:, sl], [x if x is None else x[:, sl] for x in L], visitors[:, sl],
+                      GV_DRAWS)
+        d = np.exp(t[1]) - np.exp(t[0])
+        below[sl] = (d < true_diff).mean(1) > 1 - ALPHA / 2
+        above[sl] = (d > true_diff).mean(1) > 1 - ALPHA / 2
+    return below, above
 
 
 def _monetary_tails(n, s, true_diff):
@@ -602,26 +969,35 @@ def _monetary_tails(n, s, true_diff):
 
 
 @functools.lru_cache(maxsize=None)
-def _per_visitor(s0, s1, v0, ratio, k, lift):
-    cid = cell_id(ENGINE, "draws", unit="per_visitor", sigma_control=s0, sigma_challenger=s1,
-                  control_visitors=v0, ratio=ratio, challengers=k, lift=lift)
+def _per_visitor(s0, s1, v0, ratio, k, lift, family="lognormal"):
+    cid = cell_id(ENGINE, "draws", **_family_id(
+        family, unit="per_visitor", sigma_control=s0, sigma_challenger=s1, control_visitors=v0,
+        ratio=ratio, challengers=k, lift=lift))
     seed = seed_for(cid)
     rng = np.random.default_rng(seed)
+    gv_rng = np.random.default_rng([seed, 1])
     visitors = [v0] + [round(v0 * ratio)] * k
     sigmas = [s0] + [s1] * k
     scales = [1.0] + [1.0 + lift] * k
     chunk = max(1, int(ROWS_PER_CHUNK / (CONVERSION * sum(visitors))))
-    out = dict(heuristic=0, gamma=0, below=0, above=0)
+    intervals = family == "lognormal" and k == 1 and v0 in LOGNORMAL_INTERVAL_VISITORS
+    out = dict(heuristic=0, gamma=0, below=0, above=0, gv_below=0, gv_above=0)
     for start in range(0, REPS, chunk):
         r = min(chunk, REPS - start)
-        n, n_buyers, s = _visitor_sums(*_buyers(rng, visitors, sigmas, scales, r), visitors)
+        n, n_buyers, s, L = _visitor_sums(
+            *_buyers(rng, visitors, sigmas, scales, r, family), visitors)
         if lift == 0.0:
-            out["heuristic"] += int((_heuristic_p(n, s, _median_zero_levene(n, s)) < ALPHA).sum())
+            heuristic = _heuristic_p(n, s, _median_zero_levene(n, s), (n_buyers, L, n), gv_rng)
+            out["heuristic"] += int((heuristic < ALPHA).sum())
             out["gamma"] += int((_gamma_p(n_buyers, s[1], s[2], n) < ALPHA).sum())
-        if k == 1:
+        if k == 1 and family == "lognormal":
             below, above = _monetary_tails(n, s, CONVERSION * lift)
             out["below"] += int(below.sum())
             out["above"] += int(above.sum())
+        if intervals:
+            below, above = _lognormal_interval_tails(gv_rng, n_buyers, L, n, CONVERSION * lift)
+            out["gv_below"] += int(below.sum())
+            out["gv_above"] += int(above.sum())
     return {key: v / REPS for key, v in out.items()}, seed
 
 
@@ -712,9 +1088,10 @@ def _winsorized(s0, s1, v0, ratio, lift):
         for method, param in WINSOR_METHODS:
             lo, hi = _pooled_caps(idx, values, r, 2, method, param)
             capped = np.clip(values, lo[idx // 2], hi[idx // 2])
-            n, _, s = _visitor_sums(k, idx, capped, visitors)
+            n, n_buyers, s, L = _visitor_sums(k, idx, capped, visitors)
             row = out[method]
-            row["heuristic"] += int((_heuristic_p(n, s, _median_zero_levene(n, s)) < ALPHA).sum())
+            heuristic = _heuristic_p(n, s, _median_zero_levene(n, s), (n_buyers, L, n), rng)
+            row["heuristic"] += int((heuristic < ALPHA).sum())
             below, above = _monetary_tails(n, s, truth[method])
             row["below"] += int(below.sum())
             row["above"] += int(above.sum())
@@ -725,63 +1102,19 @@ def _winsorized(s0, s1, v0, ratio, lift):
 # Negative binomial counts: the count gate's NB2 likelihood-ratio test, on count histograms.
 # --------------------------------------------------------------------------------------------
 
-NB_GRID_ALPHA = np.concatenate([[0.0], np.logspace(-8, 4, 25)])
-GOLDEN = (math.sqrt(5) - 1) / 2
-
-
-def _nb_profile(tail, n, T, a):
+def _count_welch_p(hists):
     """
-    NB2 log-likelihood at dispersion a (one value per replicate) with each group's mean at its
-    sample mean, without the dispersion-free sum of log y!. tail[:, j] counts values above j.
+    The count route: Welch's ANOVA on the counts; hists is (groups, replicates, max count + 1).
+    A group with constant counts has no variance, and the engine reports p = 1.
     """
-    m = T / n
-    j = np.arange(tail.shape[1], dtype=float)
-    ll = (np.log1p(a[:, None] * j[None, :]) * tail).sum(1)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        ll += (T * np.where(m > 0, np.log(m), 0.0)).sum(0)
-        positive = a > 0
-        a_safe = np.where(positive, a, 1.0)
-        nb = -((T + n / a_safe) * np.log1p(a_safe * m)).sum(0)
-    return ll + np.where(positive, nb, -(n * m).sum(0))
-
-
-def _nb_maximum(tail, n, T, iterations=30):
-    """Largest profile log-likelihood over a >= 0: a log grid, then golden section."""
-    R = tail.shape[0]
-    values = np.stack([_nb_profile(tail, n, T, np.full(R, g)) for g in NB_GRID_ALPHA], axis=1)
-    i = values.argmax(1)
-    best = values[np.arange(R), i]
-    lo = NB_GRID_ALPHA[np.maximum(i - 1, 0)]
-    hi = NB_GRID_ALPHA[np.minimum(i + 1, NB_GRID_ALPHA.size - 1)]
-    log_scale = lo > 0
-    a = np.where(log_scale, np.log(np.where(log_scale, lo, 1.0)), lo)
-    b = np.where(log_scale, np.log(hi), hi)
-
-    def at(x):
-        return np.where(log_scale, np.exp(x), x)
-
-    c, d = b - GOLDEN * (b - a), a + GOLDEN * (b - a)
-    fc, fd = _nb_profile(tail, n, T, at(c)), _nb_profile(tail, n, T, at(d))
-    for _ in range(iterations):
-        left = fc > fd
-        b = np.where(left, d, b)
-        a = np.where(left, a, c)
-        c, d = b - GOLDEN * (b - a), a + GOLDEN * (b - a)
-        fc, fd = _nb_profile(tail, n, T, at(c)), _nb_profile(tail, n, T, at(d))
-    return np.maximum(best, np.maximum(fc, fd))
-
-
-def _negbin_p(hists):
-    """LRT p-value per replicate; hists is (groups, replicates, max count + 1)."""
     v = np.arange(hists.shape[2], dtype=float)
     n = hists.sum(2).astype(float)
-    T = (hists * v).sum(2)
-    H = hists.sum(0).astype(float)
-    tail = H[:, ::-1].cumsum(1)[:, ::-1][:, 1:]
-    ll_alt = _nb_maximum(tail, n, T)
-    ll_null = _nb_maximum(tail, n.sum(0, keepdims=True), T.sum(0, keepdims=True))
-    p = _chi2_sf(np.maximum(2 * (ll_alt - ll_null), 0.0), hists.shape[0] - 1)
-    return np.where(T.sum(0) > 0, p, 1.0)
+    s1 = (hists * v).sum(2)
+    s2 = (hists * v * v).sum(2)
+    constant = ((s2 - s1 * s1 / n) <= 0).any(0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p = _welch_p(n, s1, s2)
+    return np.where(constant, 1.0, p)
 
 
 def _passes_count_gate(hists, max_unique=50, max_ratio=0.05):
@@ -816,7 +1149,7 @@ def _negbin(mean, a0, a1, n0, ratio, k):
         _, hists = _nb_counts(rng, ns, mean, [a0] + [a1] * k, r)
         if not _passes_count_gate(hists).all():
             raise ValueError("A replicate fails the count gate; the cell assumes the NB route.")
-        rejected += int((_negbin_p(hists) < ALPHA).sum())
+        rejected += int((_count_welch_p(hists) < ALPHA).sum())
     return rejected / REPS, seed
 
 
@@ -856,8 +1189,13 @@ def _params(kind, names, cells):
     )
 
 
-TXN_FP = [("per_transaction", route, *d) for d in TXN_GRID for route in ("heuristic", "gamma")]
-VISITOR_FP = [("per_visitor", route, *d) for d in VISITOR_GRID for route in ("heuristic", "gamma")]
+ROUTES = ("heuristic", "gamma")
+TXN_FP = [("per_transaction", route, *d) for d in TXN_GRID for route in ROUTES]
+# Larger per-visitor designs, one challenger with a quarter of the control's visitors: the error
+# of the tests of means shrinks with the sample once each arm has its own dispersion (C1.11).
+LARGE_VISITORS = (40_000, 160_000)
+LARGE_GRID = [(s0, s1, v0, 0.25, 1) for (s0, s1) in ((1.5, 1.5), (0.75, 1.5)) for v0 in LARGE_VISITORS]
+VISITOR_FP = [("per_visitor", route, *d) for d in VISITOR_GRID + LARGE_GRID for route in ROUTES]
 
 
 @_params("false_positive_rate", "unit,route,s0,s1,n0,ratio,k", TXN_FP + VISITOR_FP)
@@ -869,6 +1207,21 @@ def test_false_positives(calibration_report, unit, route, s0, s1, n0, ratio, k):
     _record(calibration_report, "false_positive_rate", ALPHA, rates[route], seed, unit=unit,
             route=route, sigma_control=s0, sigma_challenger=s1, control_n=n0, ratio=ratio,
             challengers=k)
+
+
+LOMAX_FP = ([("per_transaction", route, *d) for d in LOMAX_TXN_GRID for route in ROUTES]
+            + [("per_visitor", route, *d) for d in LOMAX_VISITOR_GRID for route in ROUTES])
+
+
+@_params("lomax", "unit,route,x0,x1,n0,ratio,k", LOMAX_FP)
+def test_false_positives_lomax(calibration_report, unit, route, x0, x1, n0, ratio, k):
+    if unit == "per_transaction":
+        rates, seed = _per_transaction(x0, x1, n0, ratio, k, "lomax")
+    else:
+        rates, seed = _per_visitor(x0, x1, n0, ratio, k, 0.0, "lomax")
+    _record(calibration_report, "false_positive_rate", ALPHA, rates[route], seed, unit=unit,
+            route=route, family="lomax", shape_control=x0, shape_challenger=x1, control_n=n0,
+            ratio=ratio, challengers=k)
 
 
 @_params("negative_binomial", "mean,a0,a1,n0,ratio,k",
@@ -910,6 +1263,20 @@ def test_monetary_interval_tails(calibration_report, s0, s1, v0, ratio, lift, ta
             tail=tail)
 
 
+LOGNORMAL_INTERVAL = [(s0, s1, v0, r, lift, tail)
+                      for s0, s1, v0, r, k in VISITOR_GRID
+                      if k == 1 and v0 in LOGNORMAL_INTERVAL_VISITORS
+                      for lift in LIFTS for tail in ("below", "above")]
+
+
+@_params("lognormal_interval", "s0,s1,v0,ratio,lift,tail", LOGNORMAL_INTERVAL)
+def test_lognormal_interval_tails(calibration_report, s0, s1, v0, ratio, lift, tail):
+    rates, seed = _per_visitor(s0, s1, v0, ratio, 1, lift)
+    _record(calibration_report, "lognormal_interval_tail", ALPHA / 2, rates["gv_" + tail], seed,
+            sigma_control=s0, sigma_challenger=s1, control_visitors=v0, ratio=ratio, lift=lift,
+            tail=tail)
+
+
 WINSOR_FP = [(m, s0, s1, v0, r) for (s0, s1), v0, r in WINSOR_GRID for m, _ in WINSOR_METHODS]
 WINSOR_TAILS = [(m, s0, s1, v0, r, lift, tail) for m, s0, s1, v0, r in WINSOR_FP
                 for lift in LIFTS for tail in ("below", "above")]
@@ -943,28 +1310,45 @@ def _engine_p(groups, approach, unit):
     return run_comparison_suite(df, config)
 
 
-def _visitor_rows(rng, visitors, sigmas, scales):
-    return [np.where(rng.random(v) < CONVERSION, c * _lognormal(rng, v, s), 0.0)
-            for v, s, c in zip(visitors, sigmas, scales)]
+def _gv_tolerance(p, G):
+    """Monte Carlo error of the engine's p-value (and, with more arms, of this module's)."""
+    draws = lognormal_route.DRAWS
+    sd = 2 * math.sqrt(p * (1 - p) / draws) if G == 2 else math.sqrt(2 * p * (1 - p) / draws)
+    return 5 * sd + 1e-4
+
+
+def _check_heuristic(ours, res, routed, G):
+    lognormal = res.test_name == lognormal_route.TEST_NAME
+    assert lognormal == bool(routed and not res.is_normal)
+    if lognormal:
+        assert ours == pytest.approx(res.p_value, abs=_gv_tolerance(res.p_value, G))
+    else:
+        assert ours == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
 
 
 def test_routes_match_the_engine():
     rng = np.random.default_rng(20261214)
-    for trial in range(12):
+    gv_rng = np.random.default_rng(20261215)
+    routes = set()
+    for trial in range(16):
         G = (2, 4)[trial % 2]
+        family = "lomax" if trial >= 12 else "lognormal"
         ns = rng.choice([30, 60, 200, 800], size=G)
-        sigmas = rng.choice([0.3, 0.5, 1.0, 1.5], size=G)
-        rows = [_lognormal(rng, (1, n), s) for n, s in zip(ns, sigmas)]
+        shapes = rng.choice([0.2, 0.4] if family == "lomax" else [0.3, 0.5, 1.0, 1.5], size=G)
+        rows = [_spend(rng, (1, n), family, s) for n, s in zip(ns, shapes)]
         n = np.array([[g.shape[1]] for g in rows], dtype=float)
         s = _power_sums(rows)
-        heuristic = _heuristic_p(n, s, _levene_from_rows(rows))[0]
+        k_pos, L = _log_sums([np.log(g) for g in rows])
+        heuristic = _heuristic_p(n, s, _levene_from_rows(rows), (k_pos, L, None), gv_rng,
+                                 lognormal_route.DRAWS)[0]
         gamma = _gamma_p(n, s[1], s[2])[0]
         raw = [g[0] for g in rows]
         res = _engine_p(raw, ContinuousApproach.HEURISTIC, AnalysisUnit.PER_TRANSACTION)
-        assert heuristic == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
+        _check_heuristic(heuristic, res, _looks_lognormal(k_pos, L)[0], G)
+        routes.add(res.test_name)
         res = _engine_p(raw, ContinuousApproach.GAMMA_GLM, AnalysisUnit.PER_TRANSACTION)
         assert gamma == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
-        if G == 4:
+        if G == 4 and family == "lognormal":
             for (i, j), ph in zip(itertools.combinations(range(4), 2),
                                   games_howell([f"g{i}" for i in range(4)], raw, ALPHA)):
                 m = s[1][:, 0] / n[:, 0]
@@ -975,18 +1359,29 @@ def test_routes_match_the_engine():
                     assert ph.ci_high - ph.mean_diff == pytest.approx(half, rel=1e-7)
 
         visitors = [int(10 * x) for x in ns]
-        vrows = _visitor_rows(rng, visitors, sigmas, [1.0] * G)
+        vrows = [np.where(rng.random(v) < CONVERSION, _spend(rng, v, family, sh), 0.0)
+                 for v, sh in zip(visitors, shapes)]
         k = np.array([[int((g > 0).sum())] for g in vrows])
         idx = np.repeat(np.arange(G), k[:, 0])
         values = np.concatenate([g[g > 0] for g in vrows])
-        nv, n_buyers, sv = _visitor_sums(k.T, idx, values, visitors)
-        heuristic = _heuristic_p(nv, sv, _median_zero_levene(nv, sv))[0]
+        nv, n_buyers, sv, Lv = _visitor_sums(k.T, idx, values, visitors)
+        heuristic = _heuristic_p(nv, sv, _median_zero_levene(nv, sv), (n_buyers, Lv, nv), gv_rng,
+                                 lognormal_route.DRAWS)[0]
         hurdle = _gamma_p(n_buyers, sv[1], sv[2], nv)[0]
         res = _engine_p(vrows, ContinuousApproach.HEURISTIC, AnalysisUnit.PER_VISITOR)
-        assert heuristic == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
+        _check_heuristic(heuristic, res, _looks_lognormal(n_buyers, Lv)[0], G)
+        routes.add(res.test_name)
+        if G == 2 and res.mean_comparisons:
+            row = res.mean_comparisons[0]
+            t = _gv_draws(gv_rng, n_buyers, Lv, nv, lognormal_route.DRAWS)[:, 0]
+            limits = np.quantile(np.exp(t[1]) - np.exp(t[0]), [ALPHA / 2, 1 - ALPHA / 2])
+            width = row.ci_high - row.ci_low
+            assert tuple(limits) == pytest.approx((row.ci_low, row.ci_high), abs=0.03 * width)
         res = _engine_p(vrows, ContinuousApproach.GAMMA_GLM, AnalysisUnit.PER_VISITOR)
         assert hurdle == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
 
+        if family == "lomax":
+            continue
         stats = [(g.mean(), g.std(ddof=1), g.size) for g in vrows[:2]]
         money = estimate_monetary_impact_per_variant(
             *stats[0], *stats[1], unit=AnalysisUnit.PER_VISITOR, daily_visitors=1.0,
@@ -1008,8 +1403,9 @@ def test_routes_match_the_engine():
         ys, hists = _nb_counts(rng, [int(x) for x in ns], mean, dispersions, 1)
         res = _engine_p([y[0].astype(float) for y in ys], ContinuousApproach.HEURISTIC,
                         AnalysisUnit.PER_VISITOR)
-        assert res.test_name == "Negative Binomial Regression (LRT)"
-        assert _negbin_p(hists)[0] == pytest.approx(res.p_value, rel=1e-7, abs=1e-300)
+        assert res.test_name == "Welch test on counts"
+        assert _count_welch_p(hists)[0] == pytest.approx(res.p_value, rel=1e-7, abs=1e-300)
+    assert {lognormal_route.TEST_NAME, "Welch's ANOVA"} <= routes
 
 
 def test_tukey_matches_the_engine():

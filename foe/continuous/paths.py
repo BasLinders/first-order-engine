@@ -16,6 +16,7 @@ from foe.continuous.posthoc import (
     games_howell,
     tukey_hsd,
     welch_anova,
+    welch_vs_control,
 )
 from foe.continuous.gamma import fit_unit_model
 from foe.continuous.gamma_means import (
@@ -23,7 +24,15 @@ from foe.continuous.gamma_means import (
     gamma_means_posthoc,
     gamma_means_test,
 )
-from foe.continuous.negbin import is_count_kpi, run_negbin_posthoc, _run_negbin_lrt
+from foe.continuous.lognormal import (
+    CHECK_ALPHA as LOGNORMAL_CHECK_ALPHA,
+    CHECK_MIN_N as LOGNORMAL_CHECK_MIN_N,
+    TEST_NAME as LOGNORMAL_TEST_NAME,
+    lognormal_mean_comparisons,
+    lognormal_means_test,
+    lognormal_vs_control,
+)
+from foe.continuous.negbin import is_count_kpi, _run_negbin_lrt
 from foe.continuous.two_part import two_part_breakdown
 
 
@@ -32,8 +41,9 @@ def _run_gamma_path(
     control_label, zero_inflated: bool = False,
 ) -> _PathOutcome:
     """
-    Gamma route. The primary result (p_value) is the Wald test of equal
-    means from foe.continuous.gamma_means; the likelihood-ratio test on the
+    Gamma route. The primary result (p_value) is the Welch test of equal
+    means on the log scale, each group with its own dispersion, from
+    foe.continuous.gamma_means; the likelihood-ratio test on the
     whole fitted distributions (shape and scale, plus conversion per visitor)
     is reported alongside as the distribution test. Post-hocs follow the
     means test. ``zero_inflated`` (per visitor, mostly zeros) adds the
@@ -41,7 +51,7 @@ def _run_gamma_path(
     """
     outcome = _PathOutcome(
         test_name=_gamma_test_name(unit), p_value=1.0,
-        test_statistic_name="Wald",
+        test_statistic_name="F",
     )
 
     # 1. Means test (primary).
@@ -106,9 +116,9 @@ def _run_gamma_path(
         if control_label:
             outcome.posthoc = gamma_means_posthoc(means.fit, control_label, alpha)
             outcome.posthoc_test_name = (
-                "Two-part hurdle Wald test of means vs control (Bonferroni)"
+                "Two-part hurdle Welch test of means vs control (Bonferroni)"
                 if unit == AnalysisUnit.PER_VISITOR
-                else "Gamma GLM Wald test of means vs control (Bonferroni)"
+                else "Gamma GLM Welch test of means vs control (Bonferroni)"
             )
         else:
             outcome.flags.append(RiskFlag.POSTHOC_NOT_RUN)
@@ -122,9 +132,9 @@ def _run_gamma_path(
 
 def _gamma_test_name(unit: AnalysisUnit) -> str:
     return (
-        "Two-Part Hurdle (Wald test of means)"
+        "Two-Part Hurdle (Welch test of means)"
         if unit == AnalysisUnit.PER_VISITOR
-        else "Gamma GLM (Wald test of means)"
+        else "Gamma GLM (Welch test of means)"
     )
 
 
@@ -142,9 +152,12 @@ def _run_heuristic_path(
     count_max_unique: int = 50,
     count_max_unique_ratio: float = 0.05,
     zero_inflated: bool = False,
+    unit: AnalysisUnit = AnalysisUnit.PER_TRANSACTION,
 ) -> _PathOutcome:
     """
     Heuristic route: count gate, then the normality/variance decision tree.
+    Non-normal data whose positive values look lognormal (``looks_lognormal``)
+    get the lognormal test of means; other non-normal data get Welch's ANOVA.
     ``zero_inflated`` (per visitor, mostly zeros; ignored for count KPIs)
     adds the two-part breakdown and keeps the rank test from being reported
     as the distribution test.
@@ -186,6 +199,7 @@ def _run_heuristic_path(
         levene_stat=levene_stat, levene_p=levene_p,
     )
     posthoc_fn = posthoc_name = None
+    lognormal = None
 
     if zero_inflated:
         outcome.two_part, tp_warnings = two_part_breakdown(
@@ -219,7 +233,7 @@ def _run_heuristic_path(
         # Non-normal. Revenue-like KPIs almost always land here once the
         # sample is large enough for the normality test to have power.
         rank = _rank_test(groups, num_groups)
-        welch = None
+        welch = lognormal = None
         if normality_p is None:
             outcome.flags.append(RiskFlag.RANK_TEST_FALLBACK)
             outcome.extra_warnings.append(
@@ -228,10 +242,21 @@ def _run_heuristic_path(
                 "not means, and cannot name the variant with the highest "
                 "average."
             )
-        else:
-            # A test of means stays valid on non-normal data: what Welch
-            # needs is approximately normal *group means* (CLT), not
-            # normal values.
+        elif looks_lognormal(groups):
+            # A model of the tail: Welch's normal approximation for the
+            # group means fails on heavy tails at these sizes (C1.11).
+            try:
+                lognormal = lognormal_means_test(labels, groups, unit)
+            except ValueError as exc:
+                outcome.extra_warnings.append(
+                    f"The lognormal test of means could not be computed ({exc}); "
+                    "Welch's ANOVA was used."
+                )
+        if normality_p is not None and lognormal is None:
+            # Welch's ANOVA needs approximately normal *group means*. On
+            # heavy-tailed data that are not lognormal it can exceed alpha
+            # when the variants differ in size or spread, and no test that
+            # uses the sample alone can avoid that (C1.11).
             try:
                 welch = welch_anova(groups)
             except ValueError as exc:
@@ -243,7 +268,20 @@ def _run_heuristic_path(
                     "the highest average."
                 )
 
-        if welch is None:
+        if lognormal is not None:
+            outcome.test_name = LOGNORMAL_TEST_NAME
+            outcome.p_value = lognormal.p_value
+            outcome.test_statistic = lognormal.statistic
+            outcome.test_statistic_name = "D2"
+            outcome.effect_size = eta_squared(groups)
+            outcome.effect_size_name = "partial_eta_squared"
+            if lognormal.p_value < alpha:
+                outcome.highest_mean_label = labels[int(np.argmax(lognormal.means))]
+            if control_label:
+                outcome.mean_comparisons = lognormal_mean_comparisons(
+                    lognormal, control_label, alpha
+                )
+        elif welch is None:
             outcome.test_name = rank["name"]
             outcome.p_value = rank["p_value"]
             outcome.test_statistic = rank["statistic"]
@@ -261,7 +299,7 @@ def _run_heuristic_path(
             outcome.effect_size = eta_squared(groups)
             outcome.effect_size_name = "partial_eta_squared"
             posthoc_fn, posthoc_name = games_howell, "Games-Howell"
-        if welch is not None and zero_inflated:
+        if (welch is not None or lognormal is not None) and zero_inflated:
             # On mostly-zero data the rank test mainly compares how many
             # zeros each variant has; the two-part breakdown tests that
             # directly, so the rank test is not reported.
@@ -272,7 +310,7 @@ def _run_heuristic_path(
                 "conversion. See two_part for separate tests of conversion "
                 "and of spend per buyer."
             )
-        elif welch is not None:
+        elif welch is not None or lognormal is not None:
             outcome.distribution_test_name = rank["name"]
             outcome.distribution_p_value = rank["p_value"]
             outcome.distribution_test_statistic = rank["statistic"]
@@ -287,6 +325,17 @@ def _run_heuristic_path(
         means = [float(np.mean(g)) for g in groups]
         outcome.highest_mean_label = labels[int(np.argmax(means))]
 
+    if lognormal is not None and outcome.p_value < alpha and num_groups > 2:
+        if control_label:
+            outcome.posthoc = lognormal_vs_control(lognormal, control_label, alpha)
+            outcome.posthoc_test_name = "Lognormal test of means vs control (Bonferroni)"
+        else:
+            outcome.flags.append(RiskFlag.POSTHOC_NOT_RUN)
+            outcome.extra_warnings.append(
+                "Global lognormal test of means is significant with 3+ groups, "
+                "but no control_label was provided for post-hoc comparisons."
+            )
+
     if posthoc_fn is not None and outcome.p_value < alpha and num_groups > 2:
         try:
             outcome.posthoc = posthoc_fn(labels, groups, alpha)
@@ -298,6 +347,29 @@ def _run_heuristic_path(
             )
 
     return outcome
+
+
+def looks_lognormal(groups) -> bool:
+    """
+    Whether the lognormal test of means applies: no negative values, at least
+    LOGNORMAL_CHECK_MIN_N positive values in every group, and D'Agostino's
+    test on the log of each group's positive values does not reject at
+    LOGNORMAL_CHECK_ALPHA.
+    """
+    for g in groups:
+        x = np.asarray(g, dtype=float)
+        x = x[~np.isnan(x)]
+        if np.any(x < 0):
+            return False
+        pos = x[x > 0]
+        if pos.size < LOGNORMAL_CHECK_MIN_N:
+            return False
+        logs = np.log(pos)
+        if not np.ptp(logs) > 0:
+            return False
+        if normaltest(logs).pvalue < LOGNORMAL_CHECK_ALPHA:
+            return False
+    return True
 
 
 def _rank_test(groups, num_groups) -> dict:
@@ -328,19 +400,33 @@ def _rank_test(groups, num_groups) -> dict:
 def _run_negbin_path(
     work, kpi, group_col, num_groups, alpha, control_label,
 ) -> _PathOutcome:
-    test_name = "Negative Binomial Regression (LRT)"
+    """
+    Count KPIs. The test of means is Welch's on the counts (Welch's ANOVA, a
+    t-test for two variants), each variant with its own variance: an NB2
+    likelihood ratio with one dispersion shared by all variants rejects far
+    too often when the variants' dispersions differ, by an amount that does
+    not shrink with the sample (roadmap C1.11). The NB2 fit with a shared
+    dispersion is still reported as ``dispersion_alpha``.
+    """
+    test_name = "Welch test on counts"
+    grouped = list(work.groupby(group_col, observed=True))
+    labels = [str(name) for name, _ in grouped]
+    groups = [g[kpi].to_numpy(dtype=float) for _, g in grouped]
     mean_val = float(work[kpi].mean())
     var_mean_ratio = float(work[kpi].var()) / mean_val if mean_val > 0 else None
     try:
-        p_value, lr_stat, dispersion_alpha = _run_negbin_lrt(
-            work, kpi, group_col
-        )
+        _, _, dispersion_alpha = _run_negbin_lrt(work, kpi, group_col)
     except Exception:
+        dispersion_alpha = None
+    try:
+        f_stat, _, _, p_value = welch_anova(groups)
+    except ValueError as exc:
         return _PathOutcome(
             test_name=test_name, p_value=1.0,
+            dispersion_alpha=dispersion_alpha,
             variance_mean_ratio=var_mean_ratio,
             extra_warnings=[
-                "The Negative Binomial model could not be fit on all groups; "
+                f"The Welch test on counts could not be computed ({exc}); "
                 "the global test was treated as non-significant."
             ],
             flags=[RiskFlag.PRIMARY_TEST_FAILED],
@@ -348,22 +434,21 @@ def _run_negbin_path(
 
     outcome = _PathOutcome(
         test_name=test_name, p_value=p_value,
-        test_statistic=lr_stat, test_statistic_name="LR",
+        test_statistic=f_stat, test_statistic_name="F",
         dispersion_alpha=dispersion_alpha,
         variance_mean_ratio=var_mean_ratio,
     )
+    if p_value < alpha:
+        means = [float(g.mean()) for g in groups]
+        outcome.highest_mean_label = labels[int(np.argmax(means))]
     if p_value < alpha and num_groups > 2:
         if control_label:
-            outcome.posthoc = run_negbin_posthoc(
-                work, kpi, group_col, control_label, alpha
-            )
-            outcome.posthoc_test_name = (
-                "Negative Binomial LRT vs control (Bonferroni)"
-            )
+            outcome.posthoc = welch_vs_control(labels, groups, control_label, alpha)
+            outcome.posthoc_test_name = "Welch t-test on counts vs control (Bonferroni)"
         else:
             outcome.flags.append(RiskFlag.POSTHOC_NOT_RUN)
             outcome.extra_warnings.append(
-                "Global Negative Binomial test is significant with 3+ groups, "
+                "Global Welch test on counts is significant with 3+ groups, "
                 "but no control_label was provided for post-hoc comparisons."
             )
 
