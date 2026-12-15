@@ -5,8 +5,8 @@ fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14*
 defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
 **Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
-§9.5 (roadmap C1.13); **Bayesian decision rules audited 2026-12-15** (§10), decisions 23–28
-open; decisions in §15. The other engines follow, one PR each (§11).
+§9.5 (roadmap C1.13); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
+of §10.4 (roadmap C1.15); decisions in §15. The other engines follow, one PR each (§11).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
@@ -128,8 +128,8 @@ tests in about 2 minutes (§8.1). After C1.11 the continuous module has
 700 tests; it computes its designs in parallel processes (`FOE_CALIBRATION_WORKERS`, default up
 to 8; the results do not depend on it, as every design has its own seed) and takes about 2
 minutes with 8 processes, about 5½ in one (§8.5).
-The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6). Together the
-modules take about 7 minutes on that laptop, against about 35 s for the rest of the tests, so they
+The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6), and the 332
+Bayesian tests about 1¾ minutes (§10.6). Together the modules take about 9 minutes on that laptop, against about 35 s for the rest of the tests, so they
 run apart from them (decision 1).
 
 ## 4. mSPRT
@@ -844,7 +844,7 @@ base R and simulates six cells with R's draws (§14).
 
 ## 10. Bayesian decision rules
 
-Status: **audit 2026-12-15**; decisions 23–28 in §15 open.
+Status: **implemented 2026-12-15**; decisions 23–28 in §15.
 
 ### 10.1 What the engine computes
 
@@ -1002,30 +1002,54 @@ statement, true under the flat prior; it is not an error rate.
 ### 10.5 Claims
 
 1. **"Strong Winner" at most 5% per challenger** under the null, exact, with the flat prior and
-   lift priors centred at 0 (narrow, medium, wide), one challenger, and with the flat prior also
-   per challenger among three.
+   lift priors centred at 0 (narrow, medium, wide), one challenger. A challenger's own rate among
+   three equals the one-challenger rate (the arms are exchangeable given the control), so the
+   three-challenger designs add only the family-wise reference row.
 2. **Informed prior: "Strong Winner" at most 5%** under the null when the rate has drifted from
    the history (decision 24).
 3. **`mc_margin`: exactly 95%** coverage of the exact `prob_beat_control`, over seeds of the
    engine, for flat and lift priors (decision 26).
 4. **Reference rows**: the family-wise rate with three challengers, "Clear Loser", lift priors
    centred away from 0, the informed prior without drift, and the monetary rules (decision 25).
-5. **Arrays match the engine**: the quadrature against `run_probability_analysis` within the
-   engine's Monte Carlo error.
+5. **Quadrature matches the engine**: the quadrature against `run_probability_analysis` within
+   the engine's Monte Carlo error.
 
-### 10.6 Planned grid
+### 10.6 Grid and results
 
 | Dimension | Values |
 |---|---|
 | Flat prior | base rate 1%, 5%, 20%; control visitors 50, 200, 1,000, 5,000, 20,000; challenger : control 1 : 4, 1 : 1, 4 : 1; 1 and 3 challengers |
 | Lift prior | centred at 0 (narrow, medium, wide; claims) and +5% medium, +10% medium, +10% narrow, +20% narrow (reference); base rate 1% and 5%; control visitors 200, 1,000, 5,000, 20,000; the three splits; one challenger |
 | Informed prior | history 3%; k 1,000 and 10,000; true rate 2.7%, 3%, 3.3%; control visitors 5,000, 20,000, 50,000; the three splits |
-| Monte Carlo margin | six count pairs (flat, narrow at 0, narrow at +10% and +20% against the data); 2,000 seeds each, so the band is 93.0–97.0% |
-| Monetary rules | 1% and 5%; 1,000 : 1,000, 5,000 : 1,250, 5,000 : 5,000, 1,250 : 5,000; 2,000 replicates |
+| Monte Carlo margin | six count pairs (flat; narrow at 0 near the threshold and at 200,000 visitors an arm; narrow at +10% and +20% against the data, and +10% at 200,000); 2,000 seeds each, so the band is 93.05–96.95% |
+| Monetary rules | 1% and 5%; control : challenger 1,000 : 1,000, 5,000 : 1,250, 5,000 : 5,000, 1,250 : 5,000; 2,000 replicates of the engine at 20,000 simulations |
 
-The lift-prior cells need a faster quadrature than the audit's to stay within a few minutes
-(fewer nodes where the posterior is narrow, the designs in parallel processes). Target: about 2
-minutes for the module with 8 processes.
+| Cells | Count | Result |
+|---|---|---|
+| "Strong Winner", flat prior | 45 | 8 fail, all with the challenger at a quarter of the control: up to 8.4% (1%, 200 : 50) |
+| "Strong Winner", lift prior centred at 0 | 72 | All pass, at most 5.25% (wide, 1%, 20,000 : 5,000) |
+| "Strong Winner", informed prior | 54 | 5 fail, up to 10.4% (k 10,000, true rate 2.7%, 50,000 : 12,500) |
+| `mc_margin` coverage | 6 | 3 fail: 77.1% (+10% narrow against the data), 87.8% (+20%), 91.5% (+10% at 200,000 an arm); narrow at 0: 93.2% and 94.3%; flat 95.6% |
+| "Strong Winner", lift prior away from 0 | 96 | Reference: 0–100% (+20% narrow) |
+| "Clear Loser", flat prior | 45 | Reference: 0–14.4% |
+| "Strong Winner" family-wise, three challengers | 45 | Reference: 0–19.0% |
+| Monetary rules | 24 | Reference: "Strong Winner" 3.7–5.7%, "Asymmetric Bet" 21.2–31.6%, "Clear Loser" 8.3–11.8% |
+
+16 of the 387 report rows fail. The 13 exact cells and the two margin cells far past the
+tolerance are strict expected failures under C1.15 (`C1_15`). Three margin cells under a narrow
+lift prior are within 5 MC standard errors of the tolerance and not strict (`NEAR_TOLERANCE`; one
+fails with these seeds). The exact cells do not depend on the seed. With `FOE_CALIBRATION_SEED=1`
+no unmarked cell fails. The quadrature uses 64 nodes for the flat and informed priors, and for
+the lift prior 64 nodes in log p₀ times 64 in t per sign of t, with t limited to where the prior's
+weight is above e⁻⁷² (12 standard deviations). Against base R it agrees to 10⁻⁹; the audit's
+version (in p₀, with t over arm 1's whole range) was off by up to 0.005 when an arm has no
+conversions, far from the thresholds, so no rate moved. The module runs in about 1¾ minutes with
+8 processes.
+`test_quadrature_matches_the_engine` checks the quadrature against `run_probability_analysis` at
+1,000,000 draws for the flat, informed and lift priors, and `test_crossing_matches_a_full_scan`
+checks the bisection against every challenger count. R notebook 15 (138 checks, about 30 s)
+recomputes `prob_beat_control` on 48 count pairs, the decision regions and rates of nine designs,
+and three cells on R's own draws, in base R (§14).
 
 ## 11. Order for the other engines
 
@@ -1061,6 +1085,10 @@ C1.3 and C1.7 both come before A4b.
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the fixed-horizon
   cells. φ from daily counts and the CUPED-ratio route are measured in §9.
 - The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR.
+- The fixes for the Bayesian engine (§10.4, defects 1 and 2): C1.15, in its own PR.
+- A correction of the "Strong Winner" rule for several challengers, and the conclusion texts:
+  C1.7(b). A flag for a result driven by the lift prior: C7.5's `prior_sensitive`.
+- The calibration of the reported probabilities under the prior: C1.7(a).
 - A risk flag for a `reduction_factor` below 1: a new code, so it is on A1's list.
 - `apply_cuped`: a transform with no claim about errors (§9.4).
 
@@ -1107,6 +1135,13 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 - R: notebook 14 (`r_validation/14_lin_calibration.ipynb`) checks the suite's arrays and
   `run_lin_adjustment` against `lm` with HC3 in base R on twelve data sets, φ against its
   definition, the CUPED-ratio rates exactly, and simulates six cells with R's own draws (§9).
+- Bayesian decision rules: `tests/calibration/test_bayesian_rules.py`. The known error rates in
+  the docstrings of `BayesianEngine`, `mc_margin` and `get_informed_beta_prior` and on the
+  risk-flags page (decision 25), and the
+  fragment `changes/bayesian-decision-rule-rates.fixed.md`.
+- R: notebook 15 (`r_validation/15_bayesian_calibration.ipynb`) recomputes `prob_beat_control`
+  in base R by numerical integration, the decision regions of a subset of designs and their
+  exact rates (§10).
 - Released with the next version.
 
 ## 15. Decisions
@@ -1213,9 +1248,9 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
     see the fixed prior. Alternative: reference rows and documented rates only.
 25. **Several challengers, priors away from 0, monetary rules.** Reference rows. The family-wise
     "Strong Winner" rate with three challengers (10.9–19.0%), the rates under lift priors centred
-    away from 0, and the "Asymmetric Bet" rate (21.8–32.4%) go into the docstrings of
-    `run_probability_analysis`, `run_monetary_projection` and `get_lift_prior` and onto the
-    risk-flags page in this slice. No correction for several challengers: the conclusion texts
+    away from 0, and the "Asymmetric Bet" rate (21.8–32.4%) go onto the risk-flags page in this
+    slice, with a summary in the docstrings of `BayesianEngine` and `mc_margin` (the module's
+    size limit leaves no room for the rates in every function's docstring). No correction for several challengers: the conclusion texts
     are C1.7(b)'s, and a flag for a prior-driven result is C7.5's `prior_sensitive`.
     Alternative: gate the family-wise rate, which needs a corrected threshold now.
 26. **Monte Carlo margin.** `mc_margin` is gated at exactly 95% coverage of the exact

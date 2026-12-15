@@ -27,6 +27,16 @@ def get_informed_beta_prior(
     contributes ~50,000 (an extremely strong prior). Adjust weight and the
     historical window together to control prior strength.
 
+    Known issue: the BayesianEngine gives the same prior to every arm, and an
+    arm with fewer visitors is pulled further towards the historical rate.
+    When the rate has moved since the history, the smaller arm (rate now
+    below the history) or the larger arm (rate above it) then wins too often
+    even when the arms do not differ. With 10,000 pseudo-observations at a
+    historical 3% and a true 2.7%, a 1 : 4 split gives a "Strong Winner" in
+    10% of such experiments at 50,000 control visitors; at a true 2%, in 80%
+    at 20,000. With arms of equal size the effect cancels. A fix is planned
+    (roadmap C1.15); until then, use this prior with arms of equal size.
+
     Args:
         hist_conversions: Total conversions observed in the historical period.
                           Must be >= 0 and <= hist_visitors.
