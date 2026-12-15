@@ -577,7 +577,7 @@
       "description": "How this result was computed: settings as used, input_hash, look_id and FOE version (AnalysisSettings). None only in JSON written before FOE 2.3."
     },
     "ci_diff": {
-      "description": "Confidence interval bounds for the difference (lower, upper). One-sided tests produce an unbounded interval: GREATER yields (lower, inf) and LESS yields (-inf, upper).",
+      "description": "Confidence interval bounds for the difference (lower, upper). From run_synthesis, the skewness-corrected score interval that inverts its test. One-sided tests produce an unbounded interval: GREATER yields (lower, inf) and LESS yields (-inf, upper).",
       "maxItems": 2,
       "minItems": 2,
       "prefixItems": [
@@ -659,7 +659,7 @@
         }
       ],
       "default": null,
-      "description": "Confidence interval for the relative lift (uplift), at the same alpha and direction as ci_diff. Fieller's interval, or MOVER with Wilson limits when an arm is at 0% or 100%; see ci_relative_method. None when uplift is None or the challenger has no conversions; (-inf, inf) when the control rate is too imprecise to bound a ratio. Use this, not ci_diff / control rate, which undercovers.",
+      "description": "Confidence interval for the relative lift (uplift), at the same alpha and direction as ci_diff; see ci_relative_method. From run_synthesis the skewness-corrected score interval for the ratio, lower limit -100% when the challenger has no conversions; from run_lin_adjustment Fieller's interval, None when the challenger mean is 0 and (-inf, inf) when the control mean is too imprecise to bound a ratio. None when uplift is None. Use this, not ci_diff / control rate, which undercovers.",
       "title": "Ci Relative"
     },
     "ci_relative_method": {
@@ -672,7 +672,7 @@
         }
       ],
       "default": null,
-      "description": "'fieller' or 'mover_wilson_log'; None when ci_relative is None.",
+      "description": "'scas' or 'fieller'; None when ci_relative is None.",
       "title": "Ci Relative Method"
     },
     "conclusion": {
@@ -783,6 +783,7 @@
           "type": "string"
         }
       ],
+      "description": "Unpooled standard error of the difference, scaled by the reduction factor; a description of the estimate. run_synthesis's score test does not divide by it.",
       "title": "Standard Error"
     },
     "uplift": {

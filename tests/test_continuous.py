@@ -180,13 +180,26 @@ def test_heuristic_small_sample_keeps_rank_test_with_warning(engine):
 
 
 def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
-    """A zero-variance group makes Welch undefined; the rank test takes over."""
+    """Two zero-variance groups make Welch undefined; the rank test takes over."""
     rng = np.random.default_rng(3)
-    df = make_df({"A": [25.0] * 40, "B": rng.exponential(30.0, 300)})
+    df = make_df({"A": [25.0] * 40, "B": [30.0] * 40, "C": rng.exponential(30.0, 300)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
-    assert result.test_name == "Mann-Whitney U"
+    assert result.test_name == "Kruskal-Wallis"
     assert any("Welch's ANOVA could not be computed" in w for w in result.warnings)
     assert result.risk_flags == [RiskFlag.RANK_TEST_FALLBACK]
+
+
+def test_heuristic_one_constant_group_uses_welchs_limit(engine):
+    """One zero-variance group: Welch's test in its limit (a one-sample t-test for two groups)."""
+    from scipy.stats import ttest_1samp
+
+    rng = np.random.default_rng(3)
+    b = rng.exponential(30.0, 300)
+    df = make_df({"A": [25.0] * 40, "B": b})
+    result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
+    assert result.test_name == "Welch's ANOVA"
+    assert result.p_value == pytest.approx(ttest_1samp(b, 25.0).pvalue, rel=1e-10)
+    assert RiskFlag.RANK_TEST_FALLBACK not in result.risk_flags
 
 
 def test_heuristic_summary_stats_shape(engine):
@@ -224,7 +237,7 @@ def test_gamma_per_transaction_detects_winner(engine):
     )
     result = engine.run_comparison_suite(df, config)
 
-    assert result.test_name == "Gamma GLM (Wald test of means)"
+    assert result.test_name == "Gamma GLM (Welch test of means)"
     assert result.is_significant is True
     assert result.distribution_is_significant is True
     assert "'Winner' has the highest mean" in result.conclusion
@@ -269,7 +282,7 @@ def test_gamma_per_visitor_hurdle_model_keeps_zeros(engine):
     )
     result = engine.run_comparison_suite(df, config)
 
-    assert result.test_name == "Two-Part Hurdle (Wald test of means)"
+    assert result.test_name == "Two-Part Hurdle (Welch test of means)"
     assert result.distribution_test_name == (
         "Two-Part Hurdle distribution test (LRT on conversion, shape and scale)"
     )
@@ -307,8 +320,9 @@ def test_gamma_unfittable_group_skips_only_the_distribution_test(engine):
     """
     A group with zero variance (all-identical values) can't fit a Gamma MLE,
     so the distribution LRT's ll_alt is nan: it must be left out with a
-    warning rather than propagating the nan. The test of means only needs a
-    pooled dispersion, which the other group provides, so it still runs.
+    warning rather than propagating the nan. The test of means needs each
+    group's own dispersion, and a constant group has none, so it is reported
+    as not computed (since 3.2.0; before, a pooled dispersion let it run).
     """
     rng = np.random.default_rng(0)
     df = make_df({
@@ -322,8 +336,9 @@ def test_gamma_unfittable_group_skips_only_the_distribution_test(engine):
     assert result.distribution_test_statistic is None
     assert result.distribution_is_significant is None
     assert any("distribution test was not computed" in w for w in result.warnings)
-    assert result.test_statistic_name == "Wald"
-    assert 0.0 <= result.p_value <= 1.0
+    assert any("test of means could not be computed" in w for w in result.warnings)
+    assert RiskFlag.PRIMARY_TEST_FAILED in result.risk_flags
+    assert result.p_value == 1.0
 
 
 def test_gamma_posthoc_unfittable_pair_reports_non_significant(engine):
@@ -437,50 +452,99 @@ def test_gamma_mean_shift_same_shape_significant_on_both_tests(engine):
     assert "'B' has the highest mean revenue per transaction" in result.conclusion
 
 
-def test_gamma_means_test_matches_statsmodels_glm():
+def _welch_by_hand(b, v, d):
+    """Welch (1951) from estimates, their variances and dfs, written out independently."""
+    b, v, d = (np.asarray(x, dtype=float) for x in (b, v, d))
+    k = b.size
+    w = 1 / v
+    centre = np.sum(w * b) / np.sum(w)
+    lam = np.sum((1 - w / np.sum(w)) ** 2 / d)
+    F = np.sum(w * (b - centre) ** 2) / (k - 1) / (1 + 2 * (k - 2) * lam / (k * k - 1))
+    df2 = (k * k - 1) / (3 * lam)
+    return F, df2, stats.f.sf(F, k - 1, df2)
+
+
+def test_gamma_means_test_dispersion_per_group_by_hand():
     """
-    Reference: statsmodels 0.15 GLM(y ~ C(g), Gamma(Log()), scale="X2"),
-    joint wald_test of both group coefficients (use_f=False) and the
-    coefficient z / p-values for the pairwise comparisons vs A.
+    phi_g = s_g^2 / mu_g^2 (Pearson, each group's own), Var(log mu_g) = phi_g / n_g with n_g - 1
+    df, Welch's F on the log-means; post-hocs are Welch t vs the control (scipy's t).
     """
     rng = np.random.default_rng(42)
     groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
     labels = ["A", "B", "C"]
     t = ContinuousMetricEngine.gamma_means_test(labels, groups, AnalysisUnit.PER_TRANSACTION)
+    mu = np.array([g.mean() for g in groups])
+    phi = np.array([g.var(ddof=1) for g in groups]) / mu ** 2
+    n = np.array([g.size for g in groups], dtype=float)
+    v = phi / n
+    F, df2, p = _welch_by_hand(np.log(mu), v, n - 1)
     assert t.df == 2
-    assert t.statistic == pytest.approx(10.095856619159157, rel=1e-10)
-    assert t.p_value == pytest.approx(0.006422625364574233, rel=1e-10)
-    assert t.fit.dispersion == pytest.approx(0.5186511514122202, rel=1e-10)
+    assert t.fit.dispersion == pytest.approx(phi, rel=1e-12)
+    assert t.statistic == pytest.approx(F, rel=1e-12)
+    assert t.df_denominator == pytest.approx(df2, rel=1e-12)
+    assert t.p_value == pytest.approx(p, rel=1e-9)
 
     ph = ContinuousMetricEngine.gamma_means_posthoc(t.fit, "A", alpha=0.05)
     by = {r.comparison: r for r in ph}
-    assert by["B vs A"].statistic == pytest.approx(3.09359914, rel=1e-8)
-    assert by["B vs A"].p_value == pytest.approx(0.00197744, rel=1e-5)
-    assert by["C vs A"].statistic == pytest.approx(0.89222589, rel=1e-8)
-    assert by["C vs A"].p_value == pytest.approx(0.37227187, rel=1e-7)
-    assert by["B vs A"].p_adj == pytest.approx(2 * by["B vs A"].p_value)
-    assert by["B vs A"].statistic_name == "z"
-    assert by["B vs A"].mean_diff == pytest.approx(groups[1].mean() - groups[0].mean())
-    assert by["B vs A"].is_significant is True
-    assert by["C vs A"].is_significant is False
+    for i, name in ((1, "B vs A"), (2, "C vs A")):
+        se2 = v[0] + v[i]
+        tt = (np.log(mu[i]) - np.log(mu[0])) / np.sqrt(se2)
+        df = se2 ** 2 / (v[0] ** 2 / (n[0] - 1) + v[i] ** 2 / (n[i] - 1))
+        assert by[name].statistic == pytest.approx(tt, rel=1e-12)
+        assert by[name].p_value == pytest.approx(2 * stats.t.sf(abs(tt), df), rel=1e-9)
+        assert by[name].p_adj == pytest.approx(min(2 * by[name].p_value, 1.0))
+        assert by[name].statistic_name == "t"
+        assert by[name].mean_diff == pytest.approx(mu[i] - mu[0])
 
 
 def test_gamma_means_per_visitor_delta_method_by_hand():
-    """Var(log p mu) = (1 - p) / (n p) + phi / n_pos, phi pooled over groups."""
+    """
+    Var(log p mu) = (1 - p) / (n p) + phi_g / n_pos, phi_g each group's own, with the
+    Welch-Satterthwaite df of the two terms; for two groups F = t^2.
+    """
     rng = np.random.default_rng(5)
     a = np.where(rng.random(2000) < 0.05, rng.gamma(2.0, 25.0, 2000), 0.0)
     b = np.where(rng.random(2500) < 0.07, rng.gamma(1.5, 30.0, 2500), 0.0)
     fit = ContinuousMetricEngine.fit_gamma_means(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
-    pos = [a[a > 0], b[b > 0]]
-    phi = sum((((x - x.mean()) / x.mean()) ** 2).sum() for x in pos) / (sum(x.size for x in pos) - 2)
-    assert fit.dispersion == pytest.approx(phi, rel=1e-12)
-    for i, (x, xp) in enumerate(zip([a, b], pos)):
+    v, d = [], []
+    for i, x in enumerate([a, b]):
+        xp = x[x > 0]
         p = xp.size / x.size
+        phi = xp.var(ddof=1) / xp.mean() ** 2
+        assert fit.dispersion[i] == pytest.approx(phi, rel=1e-12)
         assert fit.means[i] == pytest.approx(x.mean(), rel=1e-12)
-        assert fit.variances[i] == pytest.approx((1 - p) / (x.size * p) + phi / xp.size, rel=1e-12)
+        vm, vp = phi / xp.size, (1 - p) / (x.size * p)
+        assert fit.variances[i] == pytest.approx(vm + vp, rel=1e-12)
+        df = (vm + vp) ** 2 / (vm ** 2 / (xp.size - 1) + vp ** 2 / (x.size - 1))
+        assert fit.dfs[i] == pytest.approx(df, rel=1e-12)
+        v.append(vm + vp)
+        d.append(df)
     t = ContinuousMetricEngine.gamma_means_test(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
-    z = (fit.log_means[1] - fit.log_means[0]) / math.sqrt(fit.variances.sum())
-    assert t.statistic == pytest.approx(z ** 2, rel=1e-12)
+    tt = (fit.log_means[1] - fit.log_means[0]) / math.sqrt(sum(v))
+    df = sum(v) ** 2 / (v[0] ** 2 / d[0] + v[1] ** 2 / d[1])
+    assert t.statistic == pytest.approx(tt ** 2, rel=1e-12)
+    assert t.df_denominator == pytest.approx(df, rel=1e-12)
+    assert t.p_value == pytest.approx(2 * stats.t.sf(abs(tt), df), rel=1e-9)
+
+
+def test_gamma_means_shared_dispersion_would_understate_the_wide_arm():
+    """
+    The C1.11 defect: with a pooled phi the wide small arm's variance is understated by a factor
+    that does not shrink; per group it is not (ratio of the two variances of the wide arm).
+    """
+    rng = np.random.default_rng(9)
+    narrow, wide = rng.lognormal(0, 0.5, 4000), rng.lognormal(0, 1.5, 1000)
+    fit = ContinuousMetricEngine.fit_gamma_means(["A", "B"], [narrow, wide], AnalysisUnit.PER_TRANSACTION)
+    pooled = sum((((g - g.mean()) / g.mean()) ** 2).sum() for g in (narrow, wide)) / (5000 - 2)
+    assert fit.dispersion[1] > 3 * pooled
+    assert fit.variances[1] == pytest.approx(fit.dispersion[1] / 1000, rel=1e-12)
+
+
+def test_gamma_means_needs_two_positive_values_per_group():
+    with pytest.raises(ValueError, match="one positive value"):
+        ContinuousMetricEngine.fit_gamma_means(
+            ["A", "B"], [np.array([0.0, 3.0]), np.array([1.0, 2.0, 4.0])], AnalysisUnit.PER_VISITOR
+        )
 
 
 def test_gamma_means_per_visitor_without_zeros_equals_per_transaction():
@@ -562,7 +626,7 @@ def test_negbin_two_groups_detects_winner(engine):
     config = ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control")
     result = engine.run_comparison_suite(df, config)
 
-    assert result.test_name == "Negative Binomial Regression (LRT)"
+    assert result.test_name == "Welch test on counts"
     assert result.is_significant is True
     assert result.is_normal is None  # diagnostics don't apply to the count-data path
     assert result.is_homogeneous is None
@@ -582,7 +646,7 @@ def test_negbin_identical_groups_not_significant(engine):
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR)
     )
-    assert result.test_name == "Negative Binomial Regression (LRT)"
+    assert result.test_name == "Welch test on counts"
     assert result.is_significant is False
 
 
@@ -641,7 +705,7 @@ def test_negbin_gate_skips_metrics_with_negative_values(engine):
         "B": rng.normal(12, 5, n).round(),
     }, kpi="profit")
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="profit"))
-    assert result.test_name != "Negative Binomial Regression (LRT)"
+    assert result.test_name != "Welch test on counts"
 
 
 def test_negbin_gate_skips_high_cardinality_integers(engine):
@@ -656,7 +720,7 @@ def test_negbin_gate_skips_high_cardinality_integers(engine):
         "B": rng.integers(1, 5000, n).astype(float),
     }, kpi="units")
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="units"))
-    assert result.test_name != "Negative Binomial Regression (LRT)"
+    assert result.test_name != "Welch test on counts"
 
 
 def test_negbin_gate_thresholds_are_configurable(engine):
@@ -675,8 +739,8 @@ def test_negbin_gate_thresholds_are_configurable(engine):
     custom_result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="tickets", count_max_unique=100)
     )
-    assert default_result.test_name != "Negative Binomial Regression (LRT)"
-    assert custom_result.test_name == "Negative Binomial Regression (LRT)"
+    assert default_result.test_name != "Welch test on counts"
+    assert custom_result.test_name == "Welch test on counts"
 
 
 # --------------------------------------------------------------------- #
@@ -1100,9 +1164,37 @@ def test_eta_squared_matches_reference():
     )
 
 
-def test_welch_anova_rejects_zero_variance_group():
-    with pytest.raises(ValueError, match="zero variance"):
-        ContinuousMetricEngine.welch_anova([[1.0, 2.0, 3.0], [5.0, 5.0, 5.0]])
+def test_welch_anova_with_one_constant_group_is_the_limit():
+    """
+    One constant group: Welch's limit as its variance goes to 0. Two groups: the one-sample
+    t-test of the other group against the constant; more groups: the limit of the statistic.
+    """
+    from scipy.stats import ttest_1samp
+
+    from foe.stats.oneway import welch_from_summaries
+
+    a = np.array([1.0, 2.0, 3.5, 4.0, 2.2])
+    f_stat, df1, df2, p = ContinuousMetricEngine.welch_anova([a, [5.0, 5.0, 5.0]])
+    ref = ttest_1samp(a, 5.0)
+    assert f_stat == pytest.approx(ref.statistic ** 2, rel=1e-12)
+    assert (df1, df2) == (1.0, pytest.approx(a.size - 1, rel=1e-12))
+    assert p == pytest.approx(ref.pvalue, rel=1e-10)
+
+    b = np.array([0.5, 3.0, 2.0, 6.0, 1.0, 2.5])
+    groups = [a, b, [0.0] * 4]
+    f_stat, _, df2, p = ContinuousMetricEngine.welch_anova(groups)
+    means = [a.mean(), b.mean(), 0.0]
+    dfs = [a.size - 1.0, b.size - 1.0, 3.0]
+    near = welch_from_summaries(means, [a.var(ddof=1) / a.size, b.var(ddof=1) / b.size, 1e-14],
+                                dfs)
+    assert f_stat == pytest.approx(near.f_stat, rel=1e-9)
+    assert df2 == pytest.approx(near.df2, rel=1e-9)
+    assert p == pytest.approx(near.p_value, rel=1e-8)
+
+
+def test_welch_anova_rejects_two_constant_groups():
+    with pytest.raises(ValueError, match="more than one group has zero variance"):
+        ContinuousMetricEngine.welch_anova([[1.0, 2.0, 3.0], [5.0, 5.0, 5.0], [2.0, 2.0]])
 
 
 def test_welch_anova_rejects_group_with_one_row():
@@ -1306,13 +1398,13 @@ def test_heuristic_posthoc_labels_match_group_values_for_unsorted_input(engine):
     assert by_comp["C vs A"].mean_diff > 20
 
 
-def test_gamma_path_reports_wald_and_lr_statistics_and_no_heuristic_diagnostics(engine):
+def test_gamma_path_reports_welch_f_and_lr_statistics_and_no_heuristic_diagnostics(engine):
     rng = np.random.default_rng(0)
     df = make_df({"A": rng.gamma(2.0, 30.0, 300), "B": rng.gamma(2.0, 45.0, 300)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(
         kpi="revenue", approach=ContinuousApproach.GAMMA_GLM,
     ))
-    assert result.test_statistic_name == "Wald"
+    assert result.test_statistic_name == "F"
     assert result.test_statistic > 0
     assert result.distribution_test_statistic > 0
     assert result.effect_size is None
@@ -1327,12 +1419,12 @@ def test_negbin_path_reports_variance_mean_ratio(engine):
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(
         kpi="revenue", unit=AnalysisUnit.PER_VISITOR,
     ))
-    assert result.test_name == "Negative Binomial Regression (LRT)"
+    assert result.test_name == "Welch test on counts"
     pooled = np.r_[a, b].astype(float)
     assert result.variance_mean_ratio == pytest.approx(
         pooled.var(ddof=1) / pooled.mean()
     )
-    assert result.test_statistic_name == "LR"
+    assert result.test_statistic_name == "F"
 
 
 # --------------------------------------------------------------------- #
@@ -1543,7 +1635,7 @@ def test_negbin_global_test_unfittable_treated_as_non_significant(engine):
     df = pd.DataFrame({GROUP_COL: ["A"] * 3 + ["B"] * 3, "items": [0.0] * 6})
     out = engine._run_negbin_path(df, "items", GROUP_COL, 2, 0.05, None)
     assert out.p_value == 1.0
-    assert any("could not be fit" in w for w in out.extra_warnings)
+    assert any("could not be computed" in w for w in out.extra_warnings)
     assert out.flags == [RiskFlag.PRIMARY_TEST_FAILED]
 
 
@@ -1564,8 +1656,8 @@ def test_negbin_posthoc_unfittable_pair_reports_non_significant(engine):
 def test_negbin_underdispersed_counts_fit_at_poisson_boundary(engine):
     """
     Items per order (always >= 1, variance < mean) puts the NB2 alpha at the
-    Poisson boundary (exactly 0). That is not separation: the LRT must still
-    run, match R's Poisson GLM LRT, and raise no "could not be fit" warning.
+    Poisson boundary (exactly 0). That is not separation: the reported
+    dispersion is 0.0 and the test of means (Welch on the counts) runs.
     """
     rng = np.random.default_rng(42)
     df = pd.DataFrame({
@@ -1580,15 +1672,18 @@ def test_negbin_underdispersed_counts_fit_at_poisson_boundary(engine):
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="total_item_quantity", unit=AnalysisUnit.PER_TRANSACTION)
     )
-    # anova(glm(y ~ 1, poisson), glm(y ~ g, poisson), test = "LRT"), R 4.6.2
-    ref_lr, ref_p = 12.355849055620013, 0.00043960701722645736
+    ref = stats.ttest_ind(
+        df.loc[df[GROUP_COL] == "B", "total_item_quantity"],
+        df.loc[df[GROUP_COL] == "Control", "total_item_quantity"],
+        equal_var=False,
+    )
 
-    assert result.test_name == "Negative Binomial Regression (LRT)"
-    assert not any("could not be fit" in w for w in result.warnings)
+    assert result.test_name == "Welch test on counts"
+    assert not any("could not be" in w for w in result.warnings)
     assert result.is_significant is True
-    assert result.p_value < 0.05
-    assert result.test_statistic == pytest.approx(ref_lr, rel=1e-10)
-    assert result.p_value == pytest.approx(ref_p, rel=1e-9)
+    assert result.test_statistic_name == "F"
+    assert result.test_statistic == pytest.approx(ref.statistic ** 2, rel=1e-10)
+    assert result.p_value == pytest.approx(ref.pvalue, rel=1e-9)
     assert result.dispersion_alpha == 0.0
 
 
@@ -1636,7 +1731,7 @@ def test_negbin_equidispersed_null_not_significant(engine):
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR)
     )
-    assert result.test_name == "Negative Binomial Regression (LRT)"
+    assert result.test_name == "Welch test on counts"
     assert result.is_significant is False
     assert not any("could not be fit" in w for w in result.warnings)
 
@@ -1880,7 +1975,7 @@ def test_gamma_zero_inflated_two_part_uses_gamma_spend_test(engine):
     assert tp is not None
     pos = [v[v > 0] for v in groups.values()]
     ref = engine.gamma_means_test(list(groups), pos, AnalysisUnit.PER_TRANSACTION)
-    assert tp.spend_test_statistic_name == "Wald"
+    assert tp.spend_test_statistic_name == "F"
     assert tp.spend_statistic == pytest.approx(ref.statistic)
     assert tp.spend_p_value == pytest.approx(ref.p_value)
     # The Gamma route keeps its own distribution test.
@@ -1927,7 +2022,7 @@ def test_two_part_skips_count_kpis_routed_to_negbin(engine):
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR)
     )
-    assert result.test_name.startswith("Negative Binomial")
+    assert result.test_name == "Welch test on counts"
     assert result.two_part is None
 
 
@@ -1944,3 +2039,56 @@ def test_two_part_spend_test_not_computable_warns(engine):
     assert any("spend-per-buyer test" in w for w in result.warnings)
     assert result.risk_flags == [RiskFlag.SECONDARY_TEST_FAILED]
     assert "per buyer could not be tested" in result.conclusion
+
+
+def test_negbin_route_posthoc_is_welch_vs_control(engine):
+    """Three count variants: global Welch's ANOVA, then Welch t vs the control (scipy), Bonferroni."""
+    rng = np.random.default_rng(3)
+    groups = {
+        "Control": rng.negative_binomial(2, 2 / 3.5, 600).astype(float),
+        "Same": rng.negative_binomial(0.5, 0.5 / 2.0, 600).astype(float),
+        "Lift": rng.negative_binomial(2, 2 / 4.5, 600).astype(float),
+    }
+    result = engine.run_comparison_suite(make_df(groups, kpi="items"), ContinuousMetricConfig(
+        kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control",
+    ))
+    assert result.test_name == "Welch test on counts"
+    assert result.is_significant is True
+    assert result.posthoc_test_name == "Welch t-test on counts vs control (Bonferroni)"
+    by = {r.comparison: r for r in result.posthoc_results}
+    for name in ("Same", "Lift"):
+        ref = stats.ttest_ind(groups[name], groups["Control"], equal_var=False)
+        r = by[f"{name} vs Control"]
+        assert r.statistic == pytest.approx(ref.statistic, rel=1e-10)
+        assert r.p_value == pytest.approx(ref.pvalue, rel=1e-9)
+        assert r.p_adj == pytest.approx(min(2 * ref.pvalue, 1.0), rel=1e-9)
+        assert r.mean_diff == pytest.approx(groups[name].mean() - groups["Control"].mean())
+    assert by["Lift vs Control"].is_significant is True
+    assert result.dispersion_alpha is not None
+
+
+def test_negbin_route_variant_with_only_zero_counts(engine):
+    """A variant that sells nothing has zero variance: Welch's limit, not a failed test."""
+    from foe.stats.oneway import welch_from_summaries
+
+    rng = np.random.default_rng(5)
+    groups = {
+        "Control": rng.negative_binomial(1.25, 1.25 / 2.65, 600).astype(float),
+        "Same": rng.negative_binomial(1.25, 1.25 / 2.65, 500).astype(float),
+        "Broken": np.zeros(600),
+    }
+    result = engine.run_comparison_suite(make_df(groups, kpi="items"), ContinuousMetricConfig(
+        kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control",
+    ))
+    assert result.test_name == "Welch test on counts"
+    assert RiskFlag.PRIMARY_TEST_FAILED not in result.risk_flags
+    arrs = list(groups.values())
+    near = welch_from_summaries([a.mean() for a in arrs],
+                                [a.var(ddof=1) / a.size or 1e-15 for a in arrs],
+                                [a.size - 1.0 for a in arrs])
+    assert result.p_value == pytest.approx(near.p_value, rel=1e-6, abs=1e-300)
+    by = {r.comparison: r for r in result.posthoc_results}
+    ref = stats.ttest_1samp(groups["Control"], 0.0)
+    assert by["Broken vs Control"].statistic == pytest.approx(-ref.statistic, rel=1e-10)
+    assert by["Broken vs Control"].p_value == pytest.approx(ref.pvalue, rel=1e-9, abs=1e-300)
+    assert by["Broken vs Control"].is_significant is True

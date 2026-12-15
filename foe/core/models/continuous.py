@@ -105,9 +105,11 @@ class PairwiseComparisonResult(FoeModel):
     Shared by every post-hoc the continuous engine runs:
 
     * vs control, Bonferroni-adjusted (group_a the treatment, group_b the
-      control): Wald z-test of means (Gamma, two-part hurdle; ``mean_diff``
-      is populated, positive z means a higher treatment mean) or LRT
-      (Negative Binomial, and ``run_gamma_posthoc``'s distribution LRT).
+      control): Welch t-test of means (Gamma and two-part hurdle on the
+      log scale, Negative Binomial counts on the count scale; ``mean_diff``
+      is populated, positive t means a higher treatment mean) or LRT
+      (``run_gamma_posthoc``'s distribution LRT; the Negative Binomial
+      post-hoc before 3.2.0).
     * All-pairs after the heuristic global test: Tukey HSD (after standard
       ANOVA), Games-Howell (after Welch's ANOVA, including on non-normal
       data), Dunn (after Kruskal-Wallis, the fallback when normality could
@@ -116,7 +118,7 @@ class PairwiseComparisonResult(FoeModel):
       convention).
 
     ``mean_diff`` is always mean(group_a) - mean(group_b), populated for
-    Tukey, Games-Howell and the Gamma Wald test of means. ``ci_low`` /
+    Tukey, Games-Howell and the Gamma Welch test of means. ``ci_low`` /
     ``ci_high`` are the family-wise interval on it, for Tukey and
     Games-Howell only.
 
@@ -159,6 +161,37 @@ class PairwiseComparisonResult(FoeModel):
         return self.p_adj
 
 
+class MeanComparison(FoeModel):
+    """
+    One challenger's mean against the control's, with intervals for the
+    difference and the ratio of the means.
+
+    Reported by the lognormal test of means (``method`` "lognormal"): the
+    estimates are the lognormal model's means (per visitor: conversion share
+    times mean spend per buyer), and the intervals are equal-tailed
+    percentiles of the generalized variables the test draws, at
+    ``confidence_level`` = 1 - alpha for each comparison (not adjusted for
+    the number of challengers; the post-hoc rows carry the Bonferroni
+    intervals). The difference interval excludes 0 exactly when the ratio
+    interval excludes 1.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    variant: str
+    control: str
+    method: str
+    confidence_level: float = Field(..., gt=0.0, lt=1.0)
+    mean_variant: float
+    mean_control: float
+    mean_diff: float
+    ci_low: float
+    ci_high: float
+    ratio: float
+    ratio_ci_low: float
+    ratio_ci_high: float
+
+
 # Deprecated alias: the LRT post-hocs used to return GammaPosthocResult.
 GammaPosthocResult = PairwiseComparisonResult
 
@@ -188,7 +221,8 @@ class TwoPartResult(FoeModel):
     The conversion test is Pearson's chi-squared test of equal conversion
     rates (variants - 1 df). The spend test is a test of means on the
     positive values only: Welch's ANOVA ("F") on the heuristic route, the
-    Gamma GLM Wald test of means ("Wald") on the Gamma route. Its fields are
+    Gamma GLM Welch test of log-means ("F", a dispersion per variant) on the
+    Gamma route. Its fields are
     None when it could not be computed (e.g. a variant with fewer than two
     buyers). Neither part names a winner on its own.
     """
@@ -203,7 +237,7 @@ class TwoPartResult(FoeModel):
     # Share of rows with a positive value, per variant.
     conversion_rates: Dict[str, float]
     spend_test_name: str
-    spend_test_statistic_name: str  # "F" or "Wald"
+    spend_test_statistic_name: str  # "F" ("Wald" before 3.2.0)
     spend_statistic: Optional[float] = None
     spend_p_value: Optional[float] = Field(None, ge=0.0, le=1.0)
     spend_is_significant: Optional[bool] = None
@@ -226,8 +260,10 @@ class ContinuousMetricResult(FoeModel):
     p_value: float = Field(..., ge=0.0, le=1.0)
     is_significant: bool
     # Global test statistic: "F" (ANOVA, Welch), "H" (Kruskal-Wallis),
-    # "U" (Mann-Whitney, for the first group in sort order), "Wald" (Gamma,
-    # hurdle: chi^2 test of equal means) or "LR" (Negative Binomial). None when the model could not be fit.
+    # "U" (Mann-Whitney, for the first group in sort order). The Gamma route
+    # (Welch's F on the log-means) and the Negative Binomial route (Welch's
+    # ANOVA on the counts) also report "F"; before 3.2.0 they reported "Wald"
+    # and "LR". None when the model could not be fit.
     test_statistic: Optional[float] = None
     test_statistic_name: Optional[str] = None
     # Heuristic path only: "eta_squared" (standard ANOVA), "partial_eta_squared"
@@ -263,9 +299,9 @@ class ContinuousMetricResult(FoeModel):
     variance_mean_ratio: Optional[float] = None
     # Secondary "distribution test", reported next to the test of means and
     # never used to name a winner (None when not computed):
-    # * Gamma route: p_value / is_significant / test_statistic ("Wald", chi^2
-    #   with groups - 1 df) are the test of equal means in a Gamma GLM with log
-    #   link and one shared (Pearson) dispersion; per visitor the mean is
+    # * Gamma route: p_value / is_significant / test_statistic ("F", Welch's
+    #   test on the log-means) are the test of equal means in a Gamma GLM with
+    #   log link and a Pearson dispersion per variant; per visitor the mean is
     #   conversion x spend (two-part hurdle). The distribution test is the
     #   likelihood-ratio test in which every group gets its own Gamma shape and
     #   scale (and conversion rate per visitor): it is also significant when
@@ -290,6 +326,11 @@ class ContinuousMetricResult(FoeModel):
     # zero_inflation_threshold (and the KPI is not routed to Negative
     # Binomial): tests of conversion and of mean spend per buyer.
     two_part: Optional[TwoPartResult] = None
+    # Lognormal test of means only (heuristic route, non-normal data whose log
+    # values pass the check), with a control_label: each challenger vs the
+    # control with intervals for the difference and the ratio of the means.
+    # Pass it to run_business_case to project from these intervals.
+    mean_comparisons: Optional[List[MeanComparison]] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)
     risk_flags: RiskFlags

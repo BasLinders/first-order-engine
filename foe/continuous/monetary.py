@@ -133,6 +133,7 @@ def run_business_case(
     alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
     projection_period: int = 183,
     significance_by_variant: dict | None = None,
+    mean_comparisons: list | None = None,
 ) -> list[dict]:
     """
     Runs estimate_monetary_impact_per_variant for every non-control variant
@@ -144,10 +145,22 @@ def run_business_case(
     ``is_significant`` per variant, never ``distribution_is_significant``
     (the Gamma LRT, or the rank test on the heuristic route), which is also
     true when only the shape of the distribution differs.
+
+    ``mean_comparisons`` (the result's ``mean_comparisons``, from the
+    lognormal test of means) replaces the delta-method interval of each
+    variant it covers by the test's own interval for the difference of the
+    means, so the range agrees with the test. It needs unit per_visitor (a
+    per-transaction interval cannot be combined with the order rates), a
+    two-sided alternative, and rows at confidence 1 - alpha against this
+    control; otherwise ValueError.
     """
     ctrl = group_stats[control_label]
     visitor_counts = visitor_counts or {}
     significance_by_variant = significance_by_variant or {}
+
+    by_variant = _comparisons_by_variant(
+        mean_comparisons, control_label, unit, alpha, alternative
+    )
 
     results = []
     for label, stats_ in group_stats.items():
@@ -164,9 +177,46 @@ def run_business_case(
             alternative=alternative,
             projection_period=projection_period,
         )
+        row = by_variant.get(str(label))
+        if row is not None:
+            scale = daily_visitors * projection_period
+            monetary.update(
+                point_estimate=row.mean_diff * scale,
+                ci_low=row.ci_low * scale,
+                ci_high=row.ci_high * scale,
+                mean_ctrl=row.mean_control,
+                mean_chal=row.mean_variant,
+                interval_method=row.method,
+            )
+        else:
+            monetary["interval_method"] = "delta"
         conclusion = generate_monetary_conclusion(
             label, monetary, significance_by_variant.get(label, False),
         )
         results.append({"variant": label, "conclusion": conclusion, **monetary})
 
     return results
+
+
+def _comparisons_by_variant(rows, control_label, unit, alpha, alternative) -> dict:
+    if not rows:
+        return {}
+    if unit != AnalysisUnit.PER_VISITOR:
+        raise ValueError(
+            "mean_comparisons can only replace the interval per visitor; per "
+            "transaction the projection also needs each variant's order rate."
+        )
+    if alternative != AlternativeHypothesis.TWO_SIDED:
+        raise ValueError("mean_comparisons hold two-sided intervals; use alternative two_sided.")
+    out = {}
+    for row in rows:
+        if str(row.control) != str(control_label):
+            raise ValueError(
+                f"mean_comparisons compare against '{row.control}', not '{control_label}'."
+            )
+        if not math.isclose(row.confidence_level, 1.0 - alpha, abs_tol=1e-12):
+            raise ValueError(
+                f"mean_comparisons are at confidence {row.confidence_level}, not 1 - alpha."
+            )
+        out[str(row.variant)] = row
+    return out

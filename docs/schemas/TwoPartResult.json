@@ -1,5 +1,5 @@
 {
-  "description": "Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor\n= conversion rate x mean spend per buyer, with a test on each part.\n\nThe conversion test is Pearson's chi-squared test of equal conversion\nrates (variants - 1 df). The spend test is a test of means on the\npositive values only: Welch's ANOVA (\"F\") on the heuristic route, the\nGamma GLM Wald test of means (\"Wald\") on the Gamma route. Its fields are\nNone when it could not be computed (e.g. a variant with fewer than two\nbuyers). Neither part names a winner on its own.",
+  "description": "Two-part breakdown of a zero-inflated per-visitor KPI: mean per visitor\n= conversion rate x mean spend per buyer, with a test on each part.\n\nThe conversion test is Pearson's chi-squared test of equal conversion\nrates (variants - 1 df). The spend test is a test of means on the\npositive values only: Welch's ANOVA (\"F\") on the heuristic route, the\nGamma GLM Welch test of log-means (\"F\", a dispersion per variant) on the\nGamma route. Its fields are\nNone when it could not be computed (e.g. a variant with fewer than two\nbuyers). Neither part names a winner on its own.",
   "properties": {
     "conversion_is_significant": {
       "title": "Conversion Is Significant",

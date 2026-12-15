@@ -10,12 +10,14 @@ import numpy as np
 from scipy.stats import rankdata, studentized_range
 
 from foe.stats import distributions as dist
+from foe.stats import oneway
 from foe.core.models import PairwiseComparisonResult
 
 
 def welch_anova(groups: list) -> tuple[float, float, float, float]:
     """
-    Welch's heteroscedastic one-way ANOVA (Welch, 1951).
+    Welch's heteroscedastic one-way ANOVA (Welch, 1951). One group may be constant (zero
+    variance); the test is then Welch's limit (oneway.welch_from_summaries).
 
     Returns (F, df1, df2, p_value).
     """
@@ -26,23 +28,12 @@ def welch_anova(groups: list) -> tuple[float, float, float, float]:
         raise ValueError("Welch's ANOVA needs 2+ groups with 2+ rows each.")
     means = np.array([a.mean() for a in arrs])
     variances = np.array([a.var(ddof=1) for a in arrs])
-    if np.any(variances <= 0):
+    if np.count_nonzero(variances <= 0) > 1:
         raise ValueError(
-            "Welch's ANOVA is undefined when a group has zero variance."
+            "Welch's ANOVA is undefined when more than one group has zero variance."
         )
-
-    w = n / variances
-    w_sum = w.sum()
-    weighted_mean = (w * means).sum() / w_sum
-    lam = (((1.0 - w / w_sum) ** 2) / (n - 1.0)).sum()
-
-    numerator = (w * (means - weighted_mean) ** 2).sum() / (k - 1)
-    denominator = 1.0 + 2.0 * (k - 2) / (k ** 2 - 1) * lam
-    f_stat = numerator / denominator
-    df1 = float(k - 1)
-    df2 = float((k ** 2 - 1) / (3.0 * lam))
-    p_value = float(dist.f.sf(f_stat, df1, df2))
-    return float(f_stat), df1, df2, p_value
+    res = oneway.welch_from_summaries(means, variances / n, n - 1.0)
+    return res.f_stat, res.df1, res.df2, res.p_value
 
 
 def eta_squared(groups: list) -> float:
@@ -182,3 +173,39 @@ def _lrt_posthoc_result(
         p_value=float(p_val), p_adj=adj_p, adjustment="bonferroni",
         is_significant=bool(adj_p < alpha),
     )
+
+
+def welch_vs_control(
+    labels: list, groups: list, control_label: str, alpha: float = 0.05,
+) -> list[PairwiseComparisonResult]:
+    """
+    Welch t-test of each treatment's mean against the control's (each group its own variance,
+    Welch-Satterthwaite df), Bonferroni-adjusted. ``statistic`` is t, positive when the
+    treatment's mean is higher; ``mean_diff`` is mean(treatment) - mean(control).
+    """
+    labels = [str(lbl) for lbl in labels]
+    control_label = str(control_label)
+    if control_label not in labels:
+        raise ValueError(f"control_label '{control_label}' is not one of the variants.")
+    arrs = [np.asarray(g, dtype=float) for g in groups]
+    c = labels.index(control_label)
+    others = [i for i in range(len(labels)) if i != c]
+    results = []
+    for i in others:
+        a, b = arrs[c], arrs[i]
+        res = oneway.welch_from_summaries(
+            [a.mean(), b.mean()],
+            [a.var(ddof=1) / a.size, b.var(ddof=1) / b.size],
+            [a.size - 1.0, b.size - 1.0],
+        )
+        t = math.copysign(math.sqrt(res.f_stat), b.mean() - a.mean())
+        p_adj = float(min(res.p_value * len(others), 1.0))
+        results.append(PairwiseComparisonResult(
+            comparison=f"{labels[i]} vs {control_label}",
+            group_a=labels[i], group_b=control_label,
+            statistic=float(t), statistic_name="t",
+            p_value=float(res.p_value), p_adj=p_adj, adjustment="bonferroni",
+            is_significant=bool(p_adj < alpha),
+            mean_diff=float(b.mean() - a.mean()),
+        ))
+    return results

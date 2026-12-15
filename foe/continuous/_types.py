@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from foe.core.models import PairwiseComparisonResult, RiskFlag, TwoPartResult
+from foe.core.models import MeanComparison, PairwiseComparisonResult, RiskFlag, TwoPartResult
 
 
 # NB2 dispersion at or below this is treated as "at the lower bound", i.e. the
@@ -63,6 +63,8 @@ class _PathOutcome:
     highest_mean_label: str | None = None
     # Zero-inflated per-visitor data: conversion x spend-per-buyer tests.
     two_part: TwoPartResult | None = None
+    # Lognormal test of means: each challenger vs the control.
+    mean_comparisons: list[MeanComparison] | None = None
     extra_warnings: list[str] = field(default_factory=list)
     flags: list[RiskFlag] = field(default_factory=list)
 

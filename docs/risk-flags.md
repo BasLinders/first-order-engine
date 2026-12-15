@@ -30,7 +30,7 @@ Each code has one fixed severity:
 | `high_false_positive_risk` | diagnostic | `DecisionRiskResult` | the false-positive risk at the observed p-value (`fpr_at_p`) is above 0.20 | Treat the win as provisional: replicate it or collect more data. |
 | `fixed_horizon_peeking` | diagnostic | `FrequentistResult`, `BoschlooResult`, Lin's adjustment, `ContinuousMetricResult` | a `look_id` was given: the data are being analyzed more than once, and a fixed-horizon p-value and interval do not keep their error rate under repeated looks | Use the sequential or group-sequential engine for repeated looks, or drop `look_id` for the single pre-planned analysis. |
 | `segment_srm_detected` | diagnostic | rows of `SRMEngine.diagnose_segments` | that segment's traffic split differs from the expected one. Segments are tested without a multiple-testing correction, so some fail by chance | Use it to locate the cause of an overall SRM, not as a verdict on its own. |
-| `primary_test_failed` | diagnostic | `ContinuousMetricResult` | the global test (Gamma test of means or Negative Binomial fit) could not be computed and was reported as non-significant | Do not read the p-value as evidence; see `warnings` for the cause. |
+| `primary_test_failed` | diagnostic | `ContinuousMetricResult` | the global test (the Gamma test of means, or Welch's test on a count KPI) could not be computed and was reported as non-significant | Do not read the p-value as evidence; see `warnings` for the cause. |
 | `secondary_test_failed` | diagnostic | `ContinuousMetricResult` | the distribution test, the two-part spend-per-buyer test or a post-hoc could not be computed | The primary result stands; the missing part is listed in `warnings`. |
 | `rank_test_fallback` | diagnostic | `ContinuousMetricResult` | a rank test replaced the test of means (too few rows to test normality, or Welch's ANOVA failed). It compares typical values, not means | Do not report a winner on the mean (revenue per visitor, order value). |
 | `poor_distribution_fit` | diagnostic | `ContinuousMetricResult` | Gamma route: a variant's positive values fit the Gamma distribution poorly (Kolmogorov-Smirnov p < 0.05) | The test of means stays valid; the distribution test does not. |
@@ -39,3 +39,28 @@ Each code has one fixed severity:
 | `not_converged` | diagnostic | each term of `run_interaction_analysis` | the fit stopped at the iteration cap without separation | Treat the estimates as unreliable. |
 | `term_not_estimable` | diagnostic | that term of `run_interaction_analysis` | the term's variant combinations have no data, so it was left out of the model | The term has no estimate; the others are unaffected. |
 | `continuity_correction_applied` | diagnostic | terms of `InteractionEngine.screen_pairwise_interactions` | a variant combination of the pair is at 0% or 100%, so 0.5 was added to every combination | Treat that pair's estimates with caution. |
+
+## What no flag can catch: heavy tails in tests of means
+
+No code is raised for this, because the data cannot show it. A test of means on heavy-tailed
+values (revenue, order value) needs the arms' means to be nearly normal. When most of an arm's
+mean comes from rare large values that the sample mostly does not contain, no test that uses the
+sample alone keeps its error rate (Bahadur and Savage 1956), and nothing in the sample reveals it.
+`ContinuousMetricEngine.run_comparison_suite` handles the case it can model: on the heuristic
+route, non-normal data whose positive values look lognormal get a lognormal test of means. The
+rest is measured by the calibration suite, at a nominal 5%, with equal means:
+
+| Data | Route | False positives |
+|---|---|---|
+| lognormal, equal arm sizes and shapes | heuristic | 3.9%–5.3% |
+| lognormal, equal arm sizes and shapes | Gamma | up to 14% with 50-row arms at σ 1.5; close to 5% with light tails |
+| lognormal, arms differing in size or shape (σ up to 1.5) | heuristic (lognormal test where the check passes) | up to 7.1% with 12-row arms, up to 5.9% per visitor at 2,000 and 500 visitors |
+| lognormal, arms differing in size or shape | Gamma | up to 31% with 12-row arms; per visitor 12.7% at 2,000 and 500 visitors, 7.3% at 40,000 and 10,000, 5.9% at 160,000 and 40,000 |
+| Lomax (a Pareto tail; shape up to 0.4) | heuristic | up to 14.0% |
+| Lomax | Gamma | up to 16.5% |
+
+The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the
+Gamma route also errs with equal arms when they are small and the tail is heavy. To
+limit it: plan arms of similar size, prefer the heuristic route for revenue, and with few buyers
+per arm (tens) treat a significant result on a revenue mean as provisional. The rates per design
+are in the [derivation note](dev/derivations/continuous-means.md), §4.6.

@@ -1,0 +1,179 @@
+{
+  "description": "One challenger's mean against the control's, with intervals for the\ndifference and the ratio of the means.\n\nReported by the lognormal test of means (``method`` \"lognormal\"): the\nestimates are the lognormal model's means (per visitor: conversion share\ntimes mean spend per buyer), and the intervals are equal-tailed\npercentiles of the generalized variables the test draws, at\n``confidence_level`` = 1 - alpha for each comparison (not adjusted for\nthe number of challengers; the post-hoc rows carry the Bonferroni\nintervals). The difference interval excludes 0 exactly when the ratio\ninterval excludes 1.",
+  "properties": {
+    "ci_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Ci High"
+    },
+    "ci_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Ci Low"
+    },
+    "confidence_level": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Confidence Level"
+    },
+    "control": {
+      "title": "Control",
+      "type": "string"
+    },
+    "mean_control": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mean Control"
+    },
+    "mean_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mean Diff"
+    },
+    "mean_variant": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mean Variant"
+    },
+    "method": {
+      "title": "Method",
+      "type": "string"
+    },
+    "ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Ratio"
+    },
+    "ratio_ci_high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Ratio Ci High"
+    },
+    "ratio_ci_low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Ratio Ci Low"
+    },
+    "variant": {
+      "title": "Variant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant",
+    "control",
+    "method",
+    "confidence_level",
+    "mean_variant",
+    "mean_control",
+    "mean_diff",
+    "ci_low",
+    "ci_high",
+    "ratio",
+    "ratio_ci_low",
+    "ratio_ci_high"
+  ],
+  "title": "MeanComparison",
+  "type": "object"
+}
