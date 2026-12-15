@@ -35,6 +35,12 @@ def apply_cuped(
 
     Requires user-level data with a pre-experiment covariate column.
     The adjusted column is written back as '{target_kpi}_cuped'.
+
+    The ratio Var(Y_cuped) / Var(Y) is not a reduction_factor for
+    run_synthesis: that test uses the unadjusted counts, whose variance the
+    adjustment does not change, so a factor below 1 makes it exceed alpha
+    (docs/dev/design/calibration-gate.md, section 9.3). run_lin_adjustment
+    tests the covariate-adjusted effect directly.
     """
     cov = float(df[[target_kpi, pre_period_kpi]].cov().to_numpy()[0, 1])
     var_pre = float(df[pre_period_kpi].var())
@@ -106,6 +112,20 @@ def run_lin_adjustment(
     The covariate is centered on its mean over all rows with a covariate
     value; the fit then uses the rows complete in outcome, covariate and
     variant. Both match the earlier formula-based version.
+
+    Known issues (calibration suite, docs/dev/design/calibration-gate.md,
+    section 9; roadmap C1.13). With arms of equal size the test keeps
+    alpha. With unequal arms the HC3 z-statistic is skewed: on binary
+    outcomes it rejects too often in the direction "the smaller arm is
+    lower", at a nominal 5% up to 19.6% with 0.5 expected conversions in
+    the smaller arm, 12.3% with 2.5 and 7.6% with 12.5; ci and ci_relative
+    miss on the same side. On heavy-tailed outcomes (lognormal, shape 1.5)
+    it reaches 8.4% and shrinks slowly, as every test of means does. When
+    the challenger changes the covariate's slope, the HC3 variance leaves
+    out the variance of the covariate mean, so ci undercovers the effect in
+    the population (each tail 3.2-4.1% at a nominal 2.5% with the slope
+    doubled or removed); with a lift proportional to the outcome this term
+    is small.
 
     Point of interest (fixed in the native rewrite, dependency-reduction
     step 3): the earlier version built a model formula from the column
