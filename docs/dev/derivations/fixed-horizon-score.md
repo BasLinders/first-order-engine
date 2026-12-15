@@ -237,8 +237,7 @@ and MOVER reach 9.89% and 4.17% on the same grid (decision 6).
 3. **φ.** Variance scaled by φ, standardized skewness kept (§3.5). Alternative: no skewness
    correction when φ ≠ 1.
 4. **`standard_error`.** Stays the unpooled SE of the difference, described as descriptive.
-   Alternative: Ṽ^½ at θ = 0, which changes the field's meaning and is not allowed in a patch
-   release.
+   Alternative: Ṽ^½ at θ = 0, which changes the field's meaning, allowed only in a major release.
 5. **Edge cases.** The 0%/100% fallback branch goes; `insufficient_variance` and a reworded
    `warning` stay for both arms at 0% or 100%. `ci_relative` is reported when the challenger has
    no conversions (lower limit −100%).
@@ -249,4 +248,6 @@ and MOVER reach 9.89% and 4.17% on the same grid (decision 6).
    still disagree with Boschloo's exact test. Whether Boschloo's interval should come from its own
    test stays the open C1.10 question, in a later step.
 7. **Runtime.** A root search per limit, about 130 µs a challenger; no fast path.
-8. **Release.** A `fixed` fragment in a patch release (3.0.1).
+8. **Release.** A `fixed` fragment in minor release 3.1.0, together with the unreleased C1.9 fix
+   and the mSPRT conclusion rewording (text may change only in a minor release, `docs/stability.md`).
+   Alternative: a patch release (3.0.1) without the rewording.

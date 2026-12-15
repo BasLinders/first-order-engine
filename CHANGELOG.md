@@ -5,6 +5,97 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.1.0 (2026-12-15)
+
+A release of fixes that change results: two tests of conversion rates overstated significance
+when the arms had uneven traffic. The fixed-horizon z-test (`FrequentistEngine.run_synthesis`)
+reached 7.4% false positives at a nominal 5% in a one-sided test against a challenger with a
+quarter of the control's traffic, and up to 10% two-sided at small counts. The group-sequential
+test (`GSDEngine`) reached up to 12% in one-sided tests with uneven splits, and up to 11% in
+one-sample tests. Both now use the skewness-corrected score test, and `run_synthesis` reports the
+confidence intervals that match it. If you run either test with uneven traffic, or one-sample
+group-sequential tests, re-run any analysis whose conclusion matters (see "Fixed" below). With
+equal arms results barely move. The mSPRT's futility conclusion is reworded: it no longer rules
+out effects smaller than the MDE. Field names, flag codes and `schema_version` ("1") are as in
+3.0.0. `ci_relative_method` has a new value, `"scas"`, and `ci_relative` from `run_synthesis` is
+now also reported when the challenger has no conversions.
+
+### Fixed: the fixed-horizon z-test no longer overstates significance with unequal arms
+
+`FrequentistEngine.run_synthesis` compared conversion rates with a Wald z-test on the unpooled
+standard error. With unequal arms that statistic is skewed: the direction against the arm with
+less traffic was called significant too often. At a nominal 5%, with a challenger getting a
+quarter of the control's traffic, a one-sided "less" test came out significant 7.4% of the time
+when the rates were equal and the smaller arm expected 12.5 conversions, and 6.1% with 50
+expected conversions; two-sided up to 10%. `ci_diff` and `ci_relative` missed the true value on
+the same side.
+
+The test is now the skewness-corrected score test (Laud 2017), the statistic group-sequential
+tests switched to in this release, and `ci_diff` and `ci_relative` are the intervals that invert
+it (Laud 2017, Appendix A.1 and A.2). Both directions now keep the significance level with unequal
+arms, and the intervals still exclude zero exactly when `is_significant` is true.
+
+What changes in the output:
+
+- **Re-run fixed-horizon analyses with uneven traffic splits.** `p_value`, `is_significant`,
+  `ci_diff` and `ci_relative` have new values; with equal arms the changes are small, with
+  unequal arms and few conversions they can change the decision.
+- `ci_relative_method` is `"scas"` for `run_synthesis` (it was `"fieller"`, or
+  `"mover_wilson_log"` when both arms were at 0% or 100%). `run_lin_adjustment` still reports
+  `"fieller"`.
+- `ci_relative` is now reported when the challenger has no conversions (lower limit −100%), and
+  it is bounded whenever the control has a conversion, so `run_synthesis` no longer raises
+  `relative_interval_undefined` or `relative_interval_unbounded`.
+- `standard_error` is unchanged: the unpooled standard error of the difference, now described as
+  a description of the estimate; the test does not divide by it.
+- With both arms at 0% or 100% the test and intervals no longer switch method; `warning` is
+  reworded and `insufficient_variance` is still raised.
+
+With about two expected conversions in the smaller arm the rate can still sit slightly above the
+level (up to 5.8% at 5%); such results carry `sparse_conversions`, and `BoschlooEngine` is exact.
+Sample-size and power planning still size for the Wald approximation of the test.
+
+### Fixed: group-sequential tests no longer overstate significance with unequal arms or in one-sample tests
+
+`GSDEngine.process_test_trajectory` compared the boundaries with a z-score whose distribution is
+skewed for conversion rates far from 50% at small counts. Two cases overstated significance: a
+one-sided test in favour of a challenger with less traffic than the control (up to 12% false
+positives at a nominal 5% with a 1:4 split and three challengers, 9% with one challenger), and a
+one-sample test against `baseline_cr` (up to 11%). In both, the opposite direction was too strict.
+
+The test statistic is now the skewness-corrected score (Laud 2017, following Gart & Nam 1990),
+reported in `z_score`. One-sided tests with uneven traffic splits now keep their false-positive
+rate at the nominal level, and one-sample tests hit it on average. The boundaries are unchanged.
+
+What changes for callers:
+
+- **Re-run one-sided group-sequential analyses with uneven traffic splits, and one-sample
+  analyses.** Their `z_score` and `status` can change.
+- With equal arms the correction is zero. `z_score` then differs only by the factor
+  √((N − 1)/N), with N the visitors of both arms: 0.05% at 1,000 visitors.
+- Trajectories now carry `sparse_conversions` in `risk_flags` when, at the last look, an arm has
+  fewer than 5 conversions or 5 non-conversions.
+- One limit remains for one-sample tests with few expected conversions. Counts are whole
+  numbers, so the false-positive rate swings around the nominal level as the sample size changes,
+  in both directions. With four looks at a nominal 5%, the highest rate over the sample sizes
+  checked is 6.6% when 10 to 40 conversions are expected over the whole test, 6.0% for 40 to 100,
+  5.5% for 100 to 300 and 5.3% for 300 to 1,000.
+
+### Fixed: mSPRT futility conclusion no longer rules out smaller effects
+
+`SequentialEngine.generate_sequential_conclusion` said a variant that crossed the lower
+(futility) boundary was "highly unlikely to result in a positive impact". The boundary does not
+support that: it means the data favour no difference over a difference of the size the test was
+set up to detect (the MDE). In simulation, with a true gain of a quarter of the MDE, up to 40% of
+tests stop at this boundary first. The text now says that a smaller effect is not ruled out.
+
+The status code `loser` and the boundary itself are unchanged. Callers that match on the old
+sentence should match on the `Futility Reached` prefix or on the status instead.
+
+The mSPRT's false-positive rate is now checked on every build: across 180 settings (base rates
+1–20%, 20 to 2,000 visitors a day, 14 and 56 daily looks, uneven splits, three challengers,
+one-sample tests) it stays at or below 2.3% at a nominal 5%.
+
 ## 3.0.0 (2026-12-13)
 
 A major release that changes how results come back. Every engine now returns a model with a JSON
