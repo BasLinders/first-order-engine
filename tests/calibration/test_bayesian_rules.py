@@ -294,8 +294,8 @@ def _margin_hits(name, chunk):
     hits = 0
     for i in range(chunk * MARGIN_CHUNK, (chunk + 1) * MARGIN_CHUNK):
         r = BayesianEngine().run_probability_analysis(data, lift_prior=lift, seed=base + i)[0]
-        hits += abs(r.prob_beat_control - exact) <= mc_margin(r.prob_beat_control,
-                                                               r.effective_sample_size)
+        margin = mc_margin(r.prob_beat_control, r.effective_sample_size)
+        hits += abs(r.prob_beat_control - exact) <= margin
     return hits
 
 
@@ -318,9 +318,8 @@ def _money(p, n0, n1):
 def _jobs():
     jobs = [("_exact", ("flat", None, p, n0, r))
             for p, n0, r in itertools.product(FLAT_RATES, FLAT_N, RATIOS)]
-    jobs += [("_exact", ("lift", name, p, n0, r))
-             for (name, _, _), p, n0, r in itertools.product(LIFT_PRIORS, LIFT_RATES, LIFT_N,
-                                                              RATIOS)]
+    lift_grid = itertools.product(LIFT_PRIORS, LIFT_RATES, LIFT_N, RATIOS)
+    jobs += [("_exact", ("lift", name, p, n0, r)) for (name, _, _), p, n0, r in lift_grid]
     jobs += [("_exact", ("informed", k, p, n0, r))
              for k, p, n0, r in itertools.product(PSEUDO_N, INFORMED_RATES, INFORMED_N, RATIOS)]
     jobs += [("_margin_hits", (c[0], i)) for c in MARGIN_CASES
