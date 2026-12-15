@@ -21,7 +21,14 @@ class FrequentistResult(FoeModel):
     variant_label: str
     control_label: str
     conversion_rate: float
-    standard_error: float
+    standard_error: float = Field(
+        ...,
+        description=(
+            "Unpooled standard error of the difference, scaled by the reduction "
+            "factor; a description of the estimate. run_synthesis's score test "
+            "does not divide by it."
+        ),
+    )
     p_value: float = Field(..., ge=0.0, le=1.0)
     uplift: Optional[float] = Field(
         ...,
@@ -35,24 +42,27 @@ class FrequentistResult(FoeModel):
         ...,
         description=(
             "Confidence interval bounds for the difference (lower, upper). "
-            "One-sided tests produce an unbounded interval: GREATER yields "
-            "(lower, inf) and LESS yields (-inf, upper)."
+            "From run_synthesis, the skewness-corrected score interval that "
+            "inverts its test. One-sided tests produce an unbounded interval: "
+            "GREATER yields (lower, inf) and LESS yields (-inf, upper)."
         ),
     )
     ci_relative: Optional[Tuple[float, float]] = Field(
         default=None,
         description=(
             "Confidence interval for the relative lift (uplift), at the same "
-            "alpha and direction as ci_diff. Fieller's interval, or MOVER with "
-            "Wilson limits when an arm is at 0% or 100%; see ci_relative_method. "
-            "None when uplift is None or the challenger has no conversions; "
-            "(-inf, inf) when the control rate is too imprecise to bound a "
-            "ratio. Use this, not ci_diff / control rate, which undercovers."
+            "alpha and direction as ci_diff; see ci_relative_method. From "
+            "run_synthesis the skewness-corrected score interval for the ratio, "
+            "lower limit -100% when the challenger has no conversions; from "
+            "run_lin_adjustment Fieller's interval, None when the challenger "
+            "mean is 0 and (-inf, inf) when the control mean is too imprecise "
+            "to bound a ratio. None when uplift is None. Use this, not "
+            "ci_diff / control rate, which undercovers."
         ),
     )
     ci_relative_method: Optional[str] = Field(
         default=None,
-        description="'fieller' or 'mover_wilson_log'; None when ci_relative is None.",
+        description="'scas' or 'fieller'; None when ci_relative is None.",
     )
     conclusion: str = Field(
         ..., description="Definitive, UI-agnostic summary of the result"

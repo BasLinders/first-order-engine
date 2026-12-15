@@ -2,7 +2,7 @@
 
 Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
 fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14**, with the
-defects of §6.4 and §7.4 (roadmap C1.10); **continuous-metric cells implemented 2026-12-15**, with
+defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
 the defects of §8.4 (roadmap C1.11); decisions in §13. The other engines follow, one PR each (§9).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
@@ -378,8 +378,9 @@ Exact rates do not depend on the NumPy version, so every expected failure is str
 | `ci_relative` undefined (reference) | 72 | Up to 63% at 1% with 200 control and 50 challenger visitors; below 10⁻⁶ from 5,000 control visitors on |
 | C1.5 checks | 16 | All pass |
 
-The failing cells are strict expected failures: `UNEQUAL_ARMS` and `UNEQUAL_ARMS_INTERVALS` point
-to C1.10, and `SPARSE_EQUAL_ARMS` and `SPARSE_EQUAL_ARMS_INTERVALS` to the sparse counts.
+The failing cells were strict expected failures: `UNEQUAL_ARMS` and `UNEQUAL_ARMS_INTERVALS`
+pointing to C1.10, and `SPARSE_EQUAL_ARMS` and `SPARSE_EQUAL_ARMS_INTERVALS` to the sparse counts.
+These are the results with the Wald test; §6.5 gives them after the fix.
 
 ### 6.4 Defect: the unpooled z with unequal arms
 
@@ -404,6 +405,21 @@ one challenger: 2 over the band, both with 2.5 expected conversions in the small
 for the Wald z. Laud (2017), the C1.9 source, also gives the intervals of that statistic for the
 difference and the ratio (Appendix A.1, A.2). Roadmap item C1.10 replaces the statistic and both
 intervals, after the other C1.3 slices; the cells here then come off their lists.
+
+### 6.5 After the fix (C1.10)
+
+`run_synthesis` now tests with the skewness-corrected score and reports the intervals that invert
+it ([derivation note](../derivations/fixed-horizon-score.md)). The cells reproduce the score on
+arrays: the p-value from the score at the null, and an interval's miss from the score at the true
+value, since the score decreases in the parameter (the upper limit is below the truth exactly when
+the score there is below −z). No root search is needed, and every design still checks the
+reproduction against `run_synthesis`. The module takes about 40 s instead of 13 s.
+
+866 cells pass. Four remain strict expected failures (`SPARSE`, `SPARSE_INTERVALS`), all with about
+two expected conversions in the smaller arm, where nearly every outcome carries
+`sparse_conversions`: "less" at 1%, 1,000 : 250 (5.70%) and at 5%, 200 : 50 (5.67%); the upper tail
+of `ci_diff` at 1%, 200 : 200, lift 10%, "greater" (5.77%); and the lower tail at 1%, 1,000 : 250,
+lift 10%, "less" (5.76%). Notebook 11 recomputes the rates with the score test in base R.
 
 ## 7. Boschloo's exact test
 
@@ -610,8 +626,8 @@ C1.3 and C1.7 both come before A4b.
 - Confidence sequences for the mSPRT (A6).
 - Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
 - The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
-- The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, after the
-  other C1.3 slices.
+- The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, in its own PR
+  (the fixed-horizon part done, §6.5; Boschloo's intervals open).
 - The fix for the continuous-metric defects (§8.4): C1.11, in its own PR right after this slice.
 - `detect_outliers`: it flags rows for the caller to drop, and dropping rows is a choice about
   the data that the cells cannot model in general. Winsorizing is covered (§8.2).

@@ -27,7 +27,7 @@ def calculate_mde_table(
 
     `baseline_visitors` is total weekly traffic across all variants. Each
     week's MDE is the exact inverse of ``calculate_fixed_sample_size``
-    (unpooled variance, matching ``run_synthesis``); see
+    (unpooled variance, the Wald approximation of ``run_synthesis``); see
     ``_relative_mde_binomial``.
     """
     if baseline_visitors <= 0 or baseline_conversions < 0:
@@ -176,8 +176,8 @@ def calculate_mde_from_forecast(
 
     Pass ``kpi_cv`` for a continuous KPI (variance
     \(\sigma^2 = (\mathrm{CV} \cdot \mu)^2\)); leave it as None for a
-    binomial KPI, whose MDE then uses the unpooled variance of
-    ``run_synthesis`` (see ``_relative_mde_binomial``), so it is the inverse
+    binomial KPI, whose MDE then uses the unpooled Wald variance
+    (see ``_relative_mde_binomial``), so it is the inverse
     of ``calculate_fixed_sample_size``. `variance_scaling` applies to the
     continuous KPI only (see ``relative_mde``); a week too short for any
     lift to reach the target power under CV_CONSTANT gets ``MDE: None``.

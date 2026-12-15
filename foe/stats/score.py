@@ -11,10 +11,18 @@ which Appendix A.5 writes as the quadratic A Z**2 + B Z + C = 0 with A = mu3 / (
 B = sqrt(V), C = -(S + A). The root used, Z = -2C / (B + sqrt(B**2 - 4AC)), equals Laud's
 (-B + sqrt(B**2 - 4AC)) / (2A) and stays exact as A -> 0, where Z = S / sqrt(V).
 
-Derivation and evidence: docs/dev/derivations/two-proportion-skewness.md.
+The score intervals for the rate difference and the rate ratio (roadmap item C1.10) invert the
+same statistic: Laud (2017), Appendix A.1 and A.2, with the restricted maximum-likelihood
+estimates of Miettinen & Nurminen (1985) that Laud reproduces.
+
+Derivation and evidence: docs/dev/derivations/two-proportion-skewness.md (the test) and
+docs/dev/derivations/fixed-horizon-score.md (the intervals and the reduction factor).
 """
 
+import math
+
 import numpy as np
+from scipy.optimize import brentq
 
 
 def corrected_score(s, v, mu3) -> np.ndarray:
@@ -40,7 +48,7 @@ def corrected_score(s, v, mu3) -> np.ndarray:
     return np.where(ok & np.isfinite(z), z, 0.0)
 
 
-def two_sample_score_z(x1, n1, x2, n2) -> np.ndarray:
+def two_sample_score_z(x1, n1, x2, n2, phi: float = 1.0) -> np.ndarray:
     """
     Corrected score Z for H0: p1 = p2 (rate 1 minus rate 2), elementwise.
 
@@ -52,6 +60,9 @@ def two_sample_score_z(x1, n1, x2, n2) -> np.ndarray:
 
     mu3 is 0 for equal arms, so Z is then the pooled z times sqrt((N - 1)/N). An empty arm
     (n1 or n2 = 0) gives 0.
+
+    phi, a variance reduction factor, scales V by phi and mu3 by phi**1.5, keeping the
+    standardized skewness mu3 / V**1.5 (FOE's choice; Laud has no such factor).
     """
     x1, n1, x2, n2 = (np.asarray(a, dtype=float) for a in (x1, n1, x2, n2))
     ok = (n1 > 0) & (n2 > 0)
@@ -61,6 +72,7 @@ def two_sample_score_z(x1, n1, x2, n2) -> np.ndarray:
     s = x1 / n1s - x2 / n2s
     v = p * (1.0 - p) * (1.0 / n1s + 1.0 / n2s) * big_n / (big_n - 1.0)
     mu3 = p * (1.0 - p) * (1.0 - 2.0 * p) * (1.0 / n1s**2 - 1.0 / n2s**2)
+    v, mu3 = v * phi, mu3 * phi**1.5
     return np.where(ok, corrected_score(s, np.where(ok, v, 0.0), mu3), 0.0)
 
 
@@ -80,4 +92,143 @@ def one_sample_score_z(x, n, p0: float) -> np.ndarray:
     return corrected_score(x / ns - p0, v, mu3)
 
 
-__all__ = ["corrected_score", "one_sample_score_z", "two_sample_score_z"]
+# Interval ends: the difference is searched on (-1, 1) and the ratio on log(theta) in
+# (-LOG_RATIO_BOUND, LOG_RATIO_BOUND); a limit that does not cross inside is the end itself
+# (-1 or 1; 0 or inf for the ratio).
+_EDGE = 1e-12
+LOG_RATIO_BOUND = 40.0
+
+
+def _scalar_score(s: float, v: float, mu3: float) -> float:
+    """corrected_score for one value, without array overhead."""
+    if not v > 0:
+        return 0.0
+    a = mu3 / (6.0 * v)
+    b = math.sqrt(v)
+    c = -(s + a)
+    disc = b * b - 4.0 * a * c
+    z = -2.0 * c / (b + math.sqrt(disc)) if disc >= 0 else -b / (2.0 * a)
+    return z if math.isfinite(z) else 0.0
+
+
+def _difference_restricted(x1, n1, x2, n2, theta):
+    """Restricted MLEs (p1, p2) under p1 - p2 = theta: Laud (2017), Appendix A.1, the cubic's
+    closed form, with the arccos input clipped to [-1, 1]."""
+    big_n, x = n1 + n2, x1 + x2
+    a = big_n
+    b = (n1 + 2.0 * n2) * theta - big_n - x
+    c = (n2 * theta - big_n - 2.0 * x2) * theta + x
+    d = x2 * theta * (1.0 - theta)
+    v = b**3 / (3.0 * a) ** 3 - b * c / (6.0 * a * a) + d / (2.0 * a)
+    u = math.copysign(math.sqrt(max(b * b / (3.0 * a) ** 2 - c / (3.0 * a), 0.0)), v)
+    if u == 0.0:
+        p2 = -b / (3.0 * a)
+    else:
+        w = (math.pi + math.acos(min(max(v / u**3, -1.0), 1.0))) / 3.0
+        p2 = 2.0 * u * math.cos(w) - b / (3.0 * a)
+    p2 = min(max(p2, 0.0), 1.0)
+    return min(max(p2 + theta, 0.0), 1.0), p2
+
+
+def _ratio_restricted(x1, n1, x2, n2, theta):
+    """Restricted MLEs (p1, p2) under p1 = p2 * theta: Laud (2017), Appendix A.2.
+
+    Laud's root [-B - sqrt(B**2 - 4AC)] / (2A) is computed as 2C / (-B + sqrt(B**2 - 4AC)), the
+    same number without cancellation as theta -> 0; at theta = 0 it is Laud's X / (x1 + n2).
+    """
+    big_n, x = n1 + n2, x1 + x2
+    a = big_n * theta
+    b = -(n1 * theta + x1 + n2 + x2 * theta)
+    p2 = 2.0 * x / (-b + math.sqrt(max(b * b - 4.0 * a * x, 0.0)))
+    p2 = min(max(p2, 0.0), 1.0)
+    return min(max(p2 * theta, 0.0), 1.0), p2
+
+
+def _third(p: float, n: float) -> float:
+    return p * (1.0 - p) * (1.0 - 2.0 * p) / (n * n)
+
+
+def score_z_difference(x1, n1, x2, n2, theta: float, phi: float = 1.0) -> float:
+    """
+    Corrected score Z(theta) for H0: p1 - p2 = theta, Laud (2017) eq. (3) with Appendix A.1:
+    S = x1/n1 - x2/n2 - theta, V = [p1(1-p1)/n1 + p2(1-p2)/n2] N/(N-1),
+    mu3 = p1(1-p1)(1-2p1)/n1**2 - p2(1-p2)(1-2p2)/n2**2 at the restricted MLEs.
+    Decreasing in theta; at theta = 0 it equals two_sample_score_z.
+    """
+    x1, n1, x2, n2 = float(x1), float(n1), float(x2), float(n2)
+    p1, p2 = _difference_restricted(x1, n1, x2, n2, theta)
+    big_n = n1 + n2
+    v = (p1 * (1.0 - p1) / n1 + p2 * (1.0 - p2) / n2) * big_n / (big_n - 1.0)
+    mu3 = _third(p1, n1) - _third(p2, n2)
+    return _scalar_score(x1 / n1 - x2 / n2 - theta, v * phi, mu3 * phi**1.5)
+
+
+def score_z_ratio(x1, n1, x2, n2, theta: float, phi: float = 1.0) -> float:
+    """
+    Corrected score Z(theta) for H0: p1 / p2 = theta, Laud (2017) eq. (3) with Appendix A.2:
+    S = x1/n1 - theta x2/n2, V = [p1(1-p1)/n1 + theta**2 p2(1-p2)/n2] N/(N-1),
+    mu3 = p1(1-p1)(1-2p1)/n1**2 - theta**3 p2(1-p2)(1-2p2)/n2**2 at the restricted MLEs.
+    Decreasing in theta; at theta = 1 it equals two_sample_score_z.
+    """
+    x1, n1, x2, n2 = float(x1), float(n1), float(x2), float(n2)
+    p1, p2 = _ratio_restricted(x1, n1, x2, n2, theta)
+    big_n = n1 + n2
+    v = (p1 * (1.0 - p1) / n1 + theta * theta * p2 * (1.0 - p2) / n2) * big_n / (big_n - 1.0)
+    mu3 = _third(p1, n1) - theta**3 * _third(p2, n2)
+    return _scalar_score(x1 / n1 - theta * x2 / n2, v * phi, mu3 * phi**1.5)
+
+
+def _solve(f, target: float, lo: float, hi: float) -> float:
+    """The t in [lo, hi] with f(t) = target for decreasing f; an end when it is not crossed."""
+    f_lo, f_hi = f(lo) - target, f(hi) - target
+    if f_lo <= 0.0:
+        return lo
+    if f_hi >= 0.0:
+        return hi
+    return brentq(lambda t: f(t) - target, lo, hi, xtol=1e-14, rtol=4 * np.finfo(float).eps)
+
+
+def score_interval_difference(x1, n1, x2, n2, z: float, phi: float = 1.0) -> tuple:
+    """
+    Limits (lower, upper) for p1 - p2 that solve Z(theta) = z and Z(theta) = -z (Laud 2017,
+    Appendix A.1). z is the critical value: the 1 - alpha/2 normal quantile for a two-sided
+    interval, 1 - alpha for one bound. The interval excludes 0 exactly when |Z(0)| > z.
+    Limits stay within [-1, 1]. Needs n1, n2 > 0.
+    """
+    def f(t):
+        return score_z_difference(x1, n1, x2, n2, t, phi)
+
+    lo, hi = -1.0 + _EDGE, 1.0 - _EDGE
+    low, high = _solve(f, z, lo, hi), _solve(f, -z, lo, hi)
+    return (-1.0 if low == lo else low), (1.0 if high == hi else high)
+
+
+def score_interval_ratio(x1, n1, x2, n2, z: float, phi: float = 1.0) -> tuple:
+    """
+    Limits (lower, upper) for p1 / p2 that solve Z(theta) = z and Z(theta) = -z (Laud 2017,
+    Appendix A.2), searched on log(theta). The lower limit is 0 when x1 = 0 and the upper is
+    inf when x2 = 0. The interval excludes 1 exactly when |Z(1)| > z. Needs n1, n2 > 0.
+    """
+    def f(t):
+        return score_z_ratio(x1, n1, x2, n2, math.exp(t), phi)
+
+    lo, hi = -LOG_RATIO_BOUND, LOG_RATIO_BOUND
+    low, high = 0.0, math.inf
+    if x1 != 0:
+        t = _solve(f, z, lo, hi)
+        low = 0.0 if t == lo else (math.inf if t == hi else math.exp(t))
+    if x2 != 0:
+        t = _solve(f, -z, lo, hi)
+        high = math.inf if t == hi else (0.0 if t == lo else math.exp(t))
+    return low, high
+
+
+__all__ = [
+    "corrected_score",
+    "one_sample_score_z",
+    "score_interval_difference",
+    "score_interval_ratio",
+    "score_z_difference",
+    "score_z_ratio",
+    "two_sample_score_z",
+]

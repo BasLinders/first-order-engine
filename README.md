@@ -285,7 +285,7 @@ APIs. See `foe/data/engine.py` and `foe/core/models/extraction.py`,
 ## Core Algorithmic Pillars
 
 ### 1. Hybrid Inference (Bayesian & Frequentist)
-FOE calculates both traditional **p-values** for significance thresholds and **Bayesian Posterior Probabilities** to provide intuitive "Probability of Being Best" metrics for stakeholders. Relative lift comes with its own confidence interval (Fieller's interval, or MOVER with Wilson limits for small counts): dividing the absolute interval by the control rate understates the uncertainty for gains.
+FOE calculates both traditional **p-values** for significance thresholds and **Bayesian Posterior Probabilities** to provide intuitive "Probability of Being Best" metrics for stakeholders. The fixed-horizon test of conversion rates is the skewness-corrected score test, which keeps its false-positive rate with uneven traffic splits. Relative lift comes with its own confidence interval (the score interval for the ratio; Fieller's interval for Lin's adjustment; MOVER with Wilson limits for Boschloo's test): dividing the absolute interval by the control rate understates the uncertainty for gains.
 
 ### 2. "Always Valid" Sequential Analysis
 Unlike traditional alpha-spending models, FOE employs an **Always Valid** sequential method. By utilizing **Log-Likelihood Ratios (LLR)** and dynamic upper/lower bounds based on $\alpha$ and $\beta$, the engine allows for continuous monitoring and early-exit functionality without inflating Type I error or requiring a fixed sample size.

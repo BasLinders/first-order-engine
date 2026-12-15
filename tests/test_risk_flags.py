@@ -6,6 +6,7 @@ test_continuous.py, test_interaction.py and test_interaction_pairwise.py.
 """
 
 import dataclasses
+import math
 import re
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from foe.core.models import (
 )
 from foe.core.models.flags import flag_codes, ordered_flags
 from foe.frequentist import BoschlooEngine, FrequentistEngine, risk
+from foe.frequentist.flags import relative_interval_flags
 from foe.interaction import InteractionEngine
 from foe.interaction import engine as _interaction_engine
 from foe.srm import SRMEngine
@@ -67,9 +69,9 @@ def test_ordered_flags_dedups_in_declaration_order():
 
 
 def test_model_field_validates_into_declaration_order():
-    r = synth([200, 200], [1, 4])
+    r = synth([50, 50], [50, 50])
     assert r.model_dump(mode="json")["risk_flags"] == [
-        "sparse_conversions", "relative_interval_unbounded",
+        "insufficient_variance", "sparse_conversions",
     ]
     raw = r.model_dump()
     raw["risk_flags"] = list(reversed(raw["risk_flags"])) * 2
@@ -130,10 +132,15 @@ def test_degenerate_arms_flag_insufficient_variance_next_to_the_warning():
 
 
 def test_relative_interval_flags():
-    undefined = synth([1000, 1000], [20, 0])
-    assert RiskFlag.RELATIVE_INTERVAL_UNDEFINED in undefined.risk_flags
-    unbounded = synth([200, 200], [1, 4])
-    assert unbounded.ci_relative is not None and RiskFlag.RELATIVE_INTERVAL_UNBOUNDED in unbounded.risk_flags
+    # run_synthesis's score interval (C1.10) is defined and bounded whenever the control has
+    # a conversion, so neither flag is raised there; Fieller (Lin) and MOVER (Boschloo) still
+    # raise them, through the same helper.
+    for visitors, conversions in (([1000, 1000], [20, 0]), ([200, 200], [1, 4])):
+        r = synth(visitors, conversions)
+        assert r.ci_relative is not None
+        assert not {RiskFlag.RELATIVE_INTERVAL_UNDEFINED, RiskFlag.RELATIVE_INTERVAL_UNBOUNDED} & set(r.risk_flags)
+    assert relative_interval_flags(0.5, None) == [RiskFlag.RELATIVE_INTERVAL_UNDEFINED]
+    assert relative_interval_flags(0.5, (-math.inf, math.inf)) == [RiskFlag.RELATIVE_INTERVAL_UNBOUNDED]
     # Control rate 0: no relative lift at all, so no relative-interval flag.
     no_lift = synth([1000, 1000], [0, 5])
     assert no_lift.uplift is None

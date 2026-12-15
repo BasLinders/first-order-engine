@@ -6,15 +6,9 @@ run_synthesis, the high-level entry point.
 from typing import List
 
 from foe.core.models import ExperimentInput, FrequentistResult, RiskFlag
-from foe.frequentist.confidence import (
-    RELATIVE_CI_FIELLER,
-    RELATIVE_CI_MOVER,
-    compute_interval_difference,
-    compute_mover_relative_interval,
-    compute_newcombe_interval,
-    compute_relative_interval,
-)
-from foe.frequentist.inference import apply_sidak, run_ztest
+from foe.frequentist.confidence import RELATIVE_CI_SCAS, compute_score_intervals
+from foe.frequentist.inference import apply_sidak, p_value_from_z
+from foe.stats.score import two_sample_score_z
 from foe.frequentist.flags import is_sparse, relative_interval_flags
 from foe.core.settings_echo import experiment_settings, peeking_flags
 from foe.frequentist.conclusions import generate_conclusion_statement
@@ -31,44 +25,47 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
     High-level entry point: takes a validated ExperimentInput and returns a
     FrequentistResult per challenger vs control.
 
-    If a reduction_factor \(\varphi\) is set on ExperimentInput — from
-    calculate_aggregate_variance_factor, a CUPED variance ratio, or
-    elsewhere — it scales the variance of the (unpooled) difference before
-    the square root:
+    The test is the skewness-corrected score test of Laud (2017), eq. (3),
+    on the difference of rates (foe.stats.score.two_sample_score_z; roadmap
+    C1.10, derivation in docs/dev/derivations/fixed-horizon-score.md). It
+    standardizes by the variance under the null (pooled rate, with Laud's
+    N/(N - 1)) and corrects for the skewness that unequal arms give the
+    difference, so both directions keep alpha with unequal arms.
+
+    ci_diff and ci_relative are the intervals that invert the same statistic
+    (Laud 2017, Appendix A.1 for the difference, A.2 for the ratio, minus 1
+    for the relative lift), at the same alpha and direction. They exclude 0
+    exactly when the result is significant.
+
+    If a reduction_factor \(\varphi\) is set on ExperimentInput, from
+    calculate_aggregate_variance_factor, a CUPED variance ratio or elsewhere,
+    the statistic's variance is multiplied by \(\varphi\) and its third
+    moment by \(\varphi^{3/2}\), keeping the standardized skewness (FOE's
+    choice; the source has no such factor). standard_error is the unpooled
+    standard error of the difference,
 
     \[
     \mathrm{SE} = \sqrt{\varphi \left(
         \frac{p_{\text{ctrl}}(1 - p_{\text{ctrl}})}{n_{\text{ctrl}}}
         + \frac{p_{\text{chal}}(1 - p_{\text{chal}})}{n_{\text{chal}}}
-    \right)}
+    \right)},
     \]
 
-    so SE is multiplied by \(\sqrt{\varphi}\), not \(\varphi\) directly.
-
-    ci_relative is Fieller's interval for the relative lift (Fieller 1954),
-    using the same φ-scaled arm variances and alpha, so it excludes 0 exactly
-    when the result is significant.
+    reported as a description of the estimate; the test does not divide by it.
 
     Edge cases:
       * Control rate 0: uplift and ci_relative are None (relative lift
         undefined); the conclusion's direction comes from the absolute
         difference.
-      * Challenger rate 0 (control > 0): ci_relative is None, since Fieller's
-        set collapses to a point at -100%.
-      * Control rate too imprecise to bound a ratio: ci_relative is
-        (-inf, inf). Neither case sets `warning`; risk_flags gets
-        relative_interval_undefined or relative_interval_unbounded.
-      * Both arms at 0% or 100% (unpooled SE = 0): the test falls back to
-        the pooled SE (the textbook SE under H0, still φ-scaled) and the
-        interval to Newcombe's score interval (no φ), and `warning` is set.
-        Identical degenerate arms then give p = 1; opposite ones (0% vs
-        100%) are correctly significant instead of reported as flat.
-        ci_relative then uses MOVER with Wilson limits (no φ), the relative
-        counterpart of Newcombe's interval. risk_flags gets
+      * Challenger rate 0 (control > 0): ci_relative has the lower limit
+        -100%.
+      * Both arms at 0% or 100%: the pooled rate is 0 or 1, the score is 0
+        and p = 1; opposite arms (0% vs 100%) are significant. The
+        intervals stay defined. `warning` is set and risk_flags gets
         insufficient_variance.
       * Fewer than 5 conversions or 5 non-conversions in either arm:
-        risk_flags gets sparse_conversions (normal approximation suspect;
-        BoschlooEngine is exact).
+        risk_flags gets sparse_conversions (the tails can swing around
+        alpha; BoschlooEngine is exact).
       * data.look_id set: risk_flags gets fixed_horizon_peeking (a
         fixed-horizon test analysed more than once).
 
@@ -100,36 +97,16 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
         flags = []
         if is_sparse(c_ctrl, n_ctrl) or is_sparse(c_chal, n_chal):
             flags.append(RiskFlag.SPARSE_CONVERSIONS)
-        if se_diff > 0:
-            p_value = run_ztest(diff, se_diff, data.alternative)
-            ci = compute_interval_difference(diff, se_diff, alpha, data.alternative)
-            ci_rel = compute_relative_interval(
-                p_chal,
-                p_ctrl,
-                p_chal * (1 - p_chal) * phi / n_chal,
-                p_ctrl * (1 - p_ctrl) * phi / n_ctrl,
-                alpha=alpha,
-                alternative=data.alternative,
-            )
-            rel_method = RELATIVE_CI_FIELLER
-        else:
-            p_pool = (c_ctrl + c_chal) / (n_ctrl + n_chal)
-            se_pooled = (
-                p_pool * (1 - p_pool) * phi * (1 / n_ctrl + 1 / n_chal)
-            ) ** 0.5
-            p_value = run_ztest(diff, se_pooled, data.alternative)
-            ci = compute_newcombe_interval(
-                c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative
-            )
-            ci_rel = compute_mover_relative_interval(
-                c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative
-            )
-            rel_method = RELATIVE_CI_MOVER
+        z_score = float(two_sample_score_z(c_chal, n_chal, c_ctrl, n_ctrl, phi))
+        p_value = p_value_from_z(z_score, data.alternative)
+        ci, ci_rel = compute_score_intervals(
+            c_ctrl, n_ctrl, c_chal, n_chal, alpha, data.alternative, phi
+        )
+        if se_diff == 0:
             warning = (
-                "Both arms converted at 0% or 100%, so the unpooled standard "
-                "error is zero. The p-value uses the pooled standard error and "
-                "the interval is Newcombe's score interval. Counts this extreme "
-                "are better analysed with an exact test (Boschloo)."
+                "Both arms converted at 0% or 100%. The score test and its "
+                "intervals still apply, but counts this extreme are better "
+                "analysed with an exact test (Boschloo)."
             )
             flags.append(RiskFlag.INSUFFICIENT_VARIANCE)
         flags += relative_interval_flags(uplift, ci_rel)
@@ -151,7 +128,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
                 is_significant=is_sig,
                 ci_diff=ci,
                 ci_relative=ci_rel,
-                ci_relative_method=rel_method if ci_rel is not None else None,
+                ci_relative_method=RELATIVE_CI_SCAS if ci_rel is not None else None,
                 conclusion=conclusion,
                 warning=warning,
                 risk_flags=flags,

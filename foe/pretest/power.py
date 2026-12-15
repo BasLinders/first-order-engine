@@ -22,7 +22,8 @@ def calculate_power_binomial(
 ) -> Dict[str, Any]:
     r"""Probability of detecting a relative `expected_lift` for a binomial KPI.
 
-    Targets ``FrequentistEngine.run_synthesis``'s unpooled Wald z-test:
+    Targets the unpooled Wald z-test, a normal approximation of
+    ``FrequentistEngine.run_synthesis``'s score test (roadmap C1.10):
     the rejection threshold is \(z_\alpha \sqrt{(p_1 q_1 + p_2 q_2) / n}\),
     so the critical value uses the H1 summed variance, not \(2 p_1 q_1\).
     """
@@ -68,7 +69,7 @@ def calculate_power_continuous(
 ) -> Dict[str, Any]:
     """Probability of detecting a relative `expected_lift` for a continuous KPI.
 
-    Targets ``FrequentistEngine.run_synthesis``'s unpooled z-test: both
+    Targets an unpooled z-test of means: both
     the critical value and the spread of the statistic use the summed
     variance ``variance + var_treat``, so CV-constant scaling (larger
     treatment variance) raises the threshold too. Exact inverse of

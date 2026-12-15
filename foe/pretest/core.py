@@ -84,8 +84,9 @@ def _relative_mde_binomial(
     baseline_rate: float, n_per_variant: float, z_alpha: float, z_power: float
 ) -> float:
     """
-    Relative MDE (%) for a binomial KPI under ``run_synthesis``'s unpooled
-    z-test: the lift whose required sample size
+    Relative MDE (%) for a binomial KPI under the unpooled Wald z-test (a
+    normal approximation of ``run_synthesis``'s score test, roadmap C1.10):
+    the lift whose required sample size
     ``(z_alpha + z_power)**2 * (p1*q1 + p2*q2) / delta**2`` equals
     `n_per_variant`, so it is the exact inverse of
     ``calculate_fixed_sample_size``.
@@ -136,7 +137,7 @@ def _power_two_sample(
     Exact two-sample z-test power. `z_alpha` is the already-tail-adjusted
     critical value (so TWO_SIDED passes the alpha/2 value).
 
-    The public callers target ``run_synthesis``'s unpooled test, so they
+    The public callers target the unpooled Wald test, so they
     pass the H1 summed variance for both `var_null_sum` and
     `var_alt_sum`; power then reduces to ``Phi(delta/SE1 - z_alpha)``
     (plus ``Phi(-delta/SE1 - z_alpha)`` when two-sided). Separate
