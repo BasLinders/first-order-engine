@@ -5,14 +5,16 @@ fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14*
 defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
 **Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
-§9.5 (roadmap C1.13); decisions in §14. The other engines follow, one PR each (§10).
+§9.5 (roadmap C1.13); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
+of §10.4 (roadmap C1.15); decisions in §15. The other engines follow, one PR each (§11).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
 fills it engine by engine: the mixture sequential test (mSPRT, §4), the group-sequential test
 (§5), the fixed-horizon z-test with its intervals (§6), Boschloo's exact test (§7), the
-continuous-metric engine (§8) and Lin's adjustment with the reduction factor (§9).
+continuous-metric engine (§8), Lin's adjustment with the reduction factor (§9) and the Bayesian
+decision rules (§10).
 
 ## 1. Goal
 
@@ -126,8 +128,8 @@ tests in about 2 minutes (§8.1). After C1.11 the continuous module has
 700 tests; it computes its designs in parallel processes (`FOE_CALIBRATION_WORKERS`, default up
 to 8; the results do not depend on it, as every design has its own seed) and takes about 2
 minutes with 8 processes, about 5½ in one (§8.5).
-The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6). Together the
-modules take about 7 minutes on that laptop, against about 35 s for the rest of the tests, so they
+The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6), and the 332
+Bayesian tests about 1¾ minutes (§10.6). Together the modules take about 9 minutes on that laptop, against about 35 s for the rest of the tests, so they
 run apart from them (decision 1).
 
 ## 4. mSPRT
@@ -485,7 +487,7 @@ minutes; with the cap the module runs in 67 s.
 | Test and `ci_diff` disagree (reference) | 81 | Up to 7.3% (5%, 20 : 5 visitors, "greater") |
 | `ci_relative` undefined (reference) | 81 | Up to 99% (1%, 20 : 5 visitors) |
 
-R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§13).
+R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§14).
 
 ### 7.4 Defect: interval tails at small counts
 
@@ -578,7 +580,7 @@ The draws of a design are shared by the claims on them, seeded from the design.
 220 of the 420 cells fail: 177 are strict expected failures under C1.11 (`C1_11`), and 82 cells
 clearly above nominal and within 5 MC standard errors of the tolerance are not strict
 (`NEAR_TOLERANCE`, §3.2; 43 of them fail with these draws). R notebook 12 checks the routes on
-data sets and six cells on R's own draws (§13).
+data sets and six cells on R's own draws (§14).
 
 ### 8.4 Defects
 
@@ -636,7 +638,7 @@ the heavy-tail error on both routes (up to 16.5%). Counts: at most 7.4% (was
 
 ## 9. Lin's adjustment and the reduction factor
 
-Status: **implemented 2026-12-15**; decisions 18–22 in §14.
+Status: **implemented 2026-12-15**; decisions 18–22 in §15.
 
 ### 9.1 What the engine computes
 
@@ -838,9 +840,218 @@ outcomes clearly above nominal and within 5 MC standard errors of the tolerance 
 standard error, p-value, `ci`, `ci_relative`) for every outcome with 1 and 3 challengers and
 every alternative; the φ cells check their arrays against `calculate_aggregate_variance_factor`
 and `run_synthesis`. R notebook 14 checks the arrays and the engine against `lm` with HC3 in
-base R and simulates six cells with R's draws (§13).
+base R and simulates six cells with R's draws (§14).
 
-## 10. Order for the other engines
+## 10. Bayesian decision rules
+
+Status: **implemented 2026-12-15**; decisions 23–28 in §15.
+
+### 10.1 What the engine computes
+
+`BayesianEngine.run_probability_analysis` (`foe/bayesian/engine.py`) gives every arm the same
+Beta prior, Beta(1, 1) unless the caller passes another, and draws 100,000 values from each arm's
+Beta posterior. `prob_beat_control` is the share of draws in which the challenger's rate exceeds
+the control's, and `prob_being_best` the share in which it is the highest. With a lift prior
+(`get_lift_prior`: a normal prior on log(p₁/p₀), centred at log(1 + expected lift), with standard
+deviation 0.10, 0.25 or 1.00 for "narrow", "medium" and "wide") each draw is weighted by the
+prior's density of every challenger's log lift, and the probabilities are weighted shares. The
+result reports the Kish effective sample size of the weights, and `mc_margin(p, ess)` returns
+1.96 √(p(1 − p)/ess) as "the half-width of an approximate 95% interval for the Monte Carlo
+error".
+
+The conclusion text has three rules:
+
+| Rule | Text |
+|---|---|
+| `prob_beat_control` ≥ 0.95 | "Strong Winner … You can confidently roll this out." |
+| `prob_beat_control` ≤ 0.10 | "Clear Loser … It is recommended to discard this variant." |
+| otherwise | "Inconclusive … Collect more data." |
+
+`run_monetary_projection` uses the same posterior (its Beta prior defaults to the business case's
+`alpha_prior` and `beta_prior`, 1 and 1), values each draw's rate difference at the arms' AOVs,
+and adds a fourth rule: when the expected upside exceeds three times the expected risk it
+returns "Asymmetric Bet … Consider rolling out if you have a high risk tolerance".
+
+`get_informed_beta_prior` (`foe/core/priors.py`) turns history into Beta(h·k + 1, (1 − h)·k + 1),
+with h the historical rate and k = weight × historical visitors pseudo-observations. The caller
+gives that prior to every arm.
+
+`prob_beat_control` for given counts is an integral, ∫ f₁(p) F₀(p) dp for Beta densities, and
+with a lift prior a two-dimensional one (over p₀ and t = log(p₁/p₀), split at t = 0). The
+audit computes it by Gauss–Legendre quadrature. It matches the engine to within the engine's
+Monte Carlo error at 2,000,000 draws on ten count pairs, with and without a lift prior. The
+rule's rate under the null is then exact: P rises with the challenger's count, so for each
+control count a bisection finds the smallest challenger count that crosses 0.95, and the rate
+is a sum over the binomial distribution of the control count. With three challengers of equal
+size the challengers are independent given the control count, so the family-wise rate is exact
+too (flat and informed priors only: a lift prior's weight couples the challengers).
+
+### 10.2 Claims the engine makes
+
+The engine makes no frequentist promise: the probabilities are posterior statements, and their
+calibration under the prior is C1.7(a). The text makes one. "You can confidently roll this out"
+at 0.95 reads as a decision rule with a 5% error, and with a flat prior and one challenger the
+rule is close to a one-sided test at 5% (below). The audit measures the rule under the null:
+equal rates in every arm, so every "Strong Winner" is a false positive. The cells are exact and
+are held to the band of a 20,000-replicate cell (decision 9): 5.62% one-sided.
+
+### 10.3 Audit
+
+**Flat prior, one challenger.** With equal arms the rule fires in 4.7–5.0% of null experiments
+from 1,000 visitors an arm up, and less often below (2.4% at 200 and 0.1% at 50 visitors with a
+1% base rate). With unequal arms the
+smaller arm wins too often:
+
+| Base rate | 50 : 12 | 200 : 50 | 1,000 : 250 | 5,000 : 1,250 | 20,000 : 5,000 |
+|---|---|---|---|---|---|
+| 1% | 7.1% | 8.4% | 6.2% | 6.0% | 5.5% |
+| 5% | 7.2% | 6.9% | 5.8% | 5.4% | 5.2% |
+| 20% | 5.8% | 5.6% | 5.3% | 5.1% | 5.1% |
+
+(Control : challenger visitors.) When the challenger is the larger arm the rule fires less often
+(0–5.0%), and the control would win too often in the same way: P ≤ 0.05 happens in 8.4% of
+experiments at 50 : 200 and a 1% base rate, 6.1% at 200 : 800. The cause is the prior, not the
+draws: Beta(1, 1) has its mean at 50%, and it moves the posterior mean of an arm with fewer
+visitors further towards it. At low base rates that lifts the smaller arm. Under Jeffreys's
+Beta(½, ½) the same cells give 5.0–5.7% at a 5% base rate and at most 6.0% at 1% (from 2.5
+expected conversions in the smaller arm up); a near-improper Beta(0.05, 0.05) overshoots the
+other way (36% at 200 : 50, 1%). Which prior removes the skew is for the fix (§10.4).
+
+**Three challengers.** The 0.95 threshold applies to each challenger, with no correction, so
+the chance that at least one is called a "Strong Winner" under the null is 10.9–11.8% with equal
+arms from 1,000 visitors an arm up, and up to 19.0% when the challengers are the smaller arms (200 : 50
+each, 1%).
+
+**"Clear Loser".** P ≤ 0.10 happens in 9.5–10.0% of null experiments with equal arms from 1,000 visitors an
+arm up, and up to
+14.4% when the challenger is the larger arm (200 : 800, 1%). Discarding a variant that is no
+worse costs nothing in expectation, and the rule claims no error rate.
+
+**Lift prior centred at 0.** Narrow and medium priors shrink the lift towards 0, so the rule
+fires less often: at most 4.0% (narrow) and 4.8% (medium) on a grid of 1% and 5% base rates,
+200 to 20,000 control visitors and the three splits. The wide prior gives at most 5.3% (1%,
+20,000 : 5,000), within the band. The flat prior's skew is still there underneath, but the
+centred prior pulls against it.
+
+**Lift prior centred elsewhere.** The prior alone moves the rate, as `prior_prob_positive_lift`
+documents. Under the null: +5% medium at most 5.1%; +10% medium up to 5.7%; +10% narrow up to
+9.4% (5% base rate, 20,000 : 5,000); +20% narrow 13–100%. The +20% narrow prior alone gives
+P(lift > 0) = 0.966, above the threshold, so with little data the engine reports a "Strong
+Winner" that the data did not produce (every null experiment at 200 : 50 and a 1% base rate,
+94% at 5%).
+
+**Informed prior shared by the arms.** The mechanism of the flat prior, with the prior's mean
+near the true rate but k pseudo-observations instead of 2. When the true rate equals the
+historical rate h, the rule fires less often (at most 4.6%). When the rate has moved since the
+history was taken, the arm with fewer visitors is pulled towards h, and a "Strong Winner" appears
+from the drift alone. History rate 3%:
+
+| k | True rate | 5,000 : 1,250 | 20,000 : 5,000 | 50,000 : 12,500 |
+|---|---|---|---|---|
+| 1,000 | 2.7% | 3.8% | 5.6% | 5.7% |
+| 5,000 | 2.7% | 0.9% | 6.1% | 8.0% |
+| 10,000 | 2.7% | 0.1% | 5.7% | 10.4% |
+| 10,000 | 2% | 7.9% | 80.2% | — |
+| 100,000 | 2% | 0.0% | 55.7% | — |
+
+When the true rate is above h the larger arm wins instead (at 3.3% and k = 10,000, the control
+is called better at P ≤ 0.05 in 9.5% at 50,000 : 12,500; at 4%, k = 100,000 and 20,000 : 80,000
+the challenger wins in every experiment). k = 10,000 is `get_informed_beta_prior`'s default weight of 0.1 on
+100,000 historical visitors. With equal arms the drift cancels and the rule is conservative.
+
+**Monte Carlo margin.** Over 400 seeds per count pair, the share of seeds whose
+`prob_beat_control` lies within `mc_margin` of the exact value, at a nominal 95% (Monte Carlo
+SE of the share 1.1%): 94.3% with a flat prior; 92.5% and 95.5% with a narrow prior centred at 0;
+93.0%, 87.7% and 75.5% with narrow priors at +10% and +20% whose centre the data contradict. In
+the worst case (20,000 visitors an arm, 1,000 against 900 conversions, +10% narrow) the Kish
+effective sample size is 61,000 of 100,000, which implies a Monte Carlo SD of 0.00079; the SD
+over the seeds is 0.00135. Kish's formula assumes the weights are unrelated to the quantity
+estimated. Here the prior's weight is largest where the challenger wins, so the variance of the
+weighted share, Σ wᵢ²(1[winᵢ] − P̂)² for normalised weights, is larger than P̂(1 − P̂)/ess. The
+absolute error is small at these sizes (0.003 at most), but the stated 95% is not met.
+
+**Monetary rules.** With equal rates and AOVs (1% and 5%, 1,000 to 5,000 visitors, three splits,
+2,000 replicates of the engine at 20,000 simulations), "Strong Winner" fires in 3.6–5.7% (Monte
+Carlo SE 0.5%), "Asymmetric Bet" in 21.8–32.4%, and together they suggest a roll-out in 25–37% of
+null experiments; "Clear Loser" in 7.5–10.7%. Upside three times the risk is the posterior's
+statement, true under the flat prior; it is not an error rate.
+
+**Cost.** The flat-prior sweep (90 designs, three rules each) took 60 s. The lift-prior sweep
+(168 designs) took 21 minutes with 96 × 96 quadrature nodes per pair, in one process.
+
+### 10.4 Defects
+
+1. **A shared level prior favours the smaller arm.** Every arm gets the same Beta prior, and an
+   arm with fewer visitors is pulled further towards that prior's mean. When the mean is far
+   from the true rate the smaller arm is favoured (low base rate) or penalised (rate above the
+   mean). With the default Beta(1, 1) this inflates the "Strong Winner" rate to 8.4% at 0.5
+   expected conversions and 6.0–6.2% at 2.5–12.5; with an informed prior built from history whose
+   rate has drifted by a tenth it reaches 10%, by a third 80%. A prior on the common rate and the
+   lift instead of on each arm's rate, or a prior with less pull, removes the mechanism; which,
+   and how the informed prior carries over, is for a design note. New roadmap item C1.15
+   (decision 24).
+2. **`mc_margin` under a lift prior.** The Kish effective sample size understates the Monte Carlo
+   error when the weights depend on the event, so the margin covers 75.5% instead of 95% in the
+   worst case. A margin per quantity from the weighted variance fixes it. C1.15 (decision 26).
+3. **Text.** "Strong Winner … You can confidently roll this out" appears when the prior alone
+   exceeds 0.95 (+20% narrow) and, with three challengers, for at least one challenger in 11–12% of
+   null experiments. The rates go into the docstrings and the risk-flags page in this slice; a
+   flag for a prior-driven result is C7.5's `prior_sensitive`, and the conclusion texts are checked
+   against their fields by C1.7(b) (decision 25).
+
+### 10.5 Claims
+
+1. **"Strong Winner" at most 5% per challenger** under the null, exact, with the flat prior and
+   lift priors centred at 0 (narrow, medium, wide), one challenger. A challenger's own rate among
+   three equals the one-challenger rate (the arms are exchangeable given the control), so the
+   three-challenger designs add only the family-wise reference row.
+2. **Informed prior: "Strong Winner" at most 5%** under the null when the rate has drifted from
+   the history (decision 24).
+3. **`mc_margin`: exactly 95%** coverage of the exact `prob_beat_control`, over seeds of the
+   engine, for flat and lift priors (decision 26).
+4. **Reference rows**: the family-wise rate with three challengers, "Clear Loser", lift priors
+   centred away from 0, the informed prior without drift, and the monetary rules (decision 25).
+5. **Quadrature matches the engine**: the quadrature against `run_probability_analysis` within
+   the engine's Monte Carlo error.
+
+### 10.6 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Flat prior | base rate 1%, 5%, 20%; control visitors 50, 200, 1,000, 5,000, 20,000; challenger : control 1 : 4, 1 : 1, 4 : 1; 1 and 3 challengers |
+| Lift prior | centred at 0 (narrow, medium, wide; claims) and +5% medium, +10% medium, +10% narrow, +20% narrow (reference); base rate 1% and 5%; control visitors 200, 1,000, 5,000, 20,000; the three splits; one challenger |
+| Informed prior | history 3%; k 1,000 and 10,000; true rate 2.7%, 3%, 3.3%; control visitors 5,000, 20,000, 50,000; the three splits |
+| Monte Carlo margin | six count pairs (flat; narrow at 0 near the threshold and at 200,000 visitors an arm; narrow at +10% and +20% against the data, and +10% at 200,000); 2,000 seeds each, so the band is 93.05–96.95% |
+| Monetary rules | 1% and 5%; control : challenger 1,000 : 1,000, 5,000 : 1,250, 5,000 : 5,000, 1,250 : 5,000; 2,000 replicates of the engine at 20,000 simulations |
+
+| Cells | Count | Result |
+|---|---|---|
+| "Strong Winner", flat prior | 45 | 8 fail, all with the challenger at a quarter of the control: up to 8.4% (1%, 200 : 50) |
+| "Strong Winner", lift prior centred at 0 | 72 | All pass, at most 5.25% (wide, 1%, 20,000 : 5,000) |
+| "Strong Winner", informed prior | 54 | 5 fail, up to 10.4% (k 10,000, true rate 2.7%, 50,000 : 12,500) |
+| `mc_margin` coverage | 6 | 3 fail: 77.1% (+10% narrow against the data), 87.8% (+20%), 91.5% (+10% at 200,000 an arm); narrow at 0: 93.2% and 94.3%; flat 95.6% |
+| "Strong Winner", lift prior away from 0 | 96 | Reference: 0–100% (+20% narrow) |
+| "Clear Loser", flat prior | 45 | Reference: 0–14.4% |
+| "Strong Winner" family-wise, three challengers | 45 | Reference: 0–19.0% |
+| Monetary rules | 24 | Reference: "Strong Winner" 3.7–5.7%, "Asymmetric Bet" 21.2–31.6%, "Clear Loser" 8.3–11.8% |
+
+16 of the 387 report rows fail. The 13 exact cells and the two margin cells far past the
+tolerance are strict expected failures under C1.15 (`C1_15`). Three margin cells under a narrow
+lift prior are within 5 MC standard errors of the tolerance and not strict (`NEAR_TOLERANCE`; one
+fails with these seeds). The exact cells do not depend on the seed. With `FOE_CALIBRATION_SEED=1`
+no unmarked cell fails. The quadrature uses 64 nodes for the flat and informed priors, and for
+the lift prior 64 nodes in log p₀ times 64 in t per sign of t, with t limited to where the prior's
+weight is above e⁻⁷² (12 standard deviations). Against base R it agrees to 10⁻⁹; the audit's
+version (in p₀, with t over arm 1's whole range) was off by up to 0.005 when an arm has no
+conversions, far from the thresholds, so no rate moved. The module runs in about 1¾ minutes with
+8 processes.
+`test_quadrature_matches_the_engine` checks the quadrature against `run_probability_analysis` at
+1,000,000 draws for the flat, informed and lift priors, and `test_crossing_matches_a_full_scan`
+checks the bisection against every challenger count. R notebook 15 (138 checks, about 30 s)
+recomputes `prob_beat_control` on 48 count pairs, the decision regions and rates of nine designs,
+and three cells on R's own draws, in base R (§14).
+
+## 11. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
@@ -853,12 +1064,13 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
    (lognormal shape) as a grid dimension, and winsorized data.
 6. Lin's adjustment and the reduction factor (§9): binary, normal and lognormal outcomes, intervals,
    heterogeneous slopes, φ from daily counts and as applied by the fixed-horizon test.
-7. Bayesian decision rules: the false-positive rate of the default decision threshold under the
-   null. The calibration of reported probabilities is C1.7, which follows C1.3.
+7. Bayesian decision rules (§10): the false-positive rate of the default decision threshold under
+   the null, exact, with flat, lift and informed priors, and the Monte Carlo margin. The
+   calibration of reported probabilities is C1.7, which follows C1.3.
 
 C1.3 and C1.7 both come before A4b.
 
-## 11. Not in scope
+## 12. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
@@ -873,10 +1085,14 @@ C1.3 and C1.7 both come before A4b.
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the fixed-horizon
   cells. φ from daily counts and the CUPED-ratio route are measured in §9.
 - The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR.
+- The fixes for the Bayesian engine (§10.4, defects 1 and 2): C1.15, in its own PR.
+- A correction of the "Strong Winner" rule for several challengers, and the conclusion texts:
+  C1.7(b). A flag for a result driven by the lift prior: C7.5's `prior_sensitive`.
+- The calibration of the reported probabilities under the prior: C1.7(a).
 - A risk flag for a `reduction_factor` below 1: a new code, so it is on A1's list.
 - `apply_cuped`: a transform with no claim about errors (§9.4).
 
-## 12. Sources
+## 13. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
@@ -887,7 +1103,7 @@ The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 13. Tests and release
+## 14. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -919,9 +1135,16 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 - R: notebook 14 (`r_validation/14_lin_calibration.ipynb`) checks the suite's arrays and
   `run_lin_adjustment` against `lm` with HC3 in base R on twelve data sets, φ against its
   definition, the CUPED-ratio rates exactly, and simulates six cells with R's own draws (§9).
+- Bayesian decision rules: `tests/calibration/test_bayesian_rules.py`. The known error rates in
+  the docstrings of `BayesianEngine`, `mc_margin` and `get_informed_beta_prior` and on the
+  risk-flags page (decision 25), and the
+  fragment `changes/bayesian-decision-rule-rates.fixed.md`.
+- R: notebook 15 (`r_validation/15_bayesian_calibration.ipynb`) recomputes `prob_beat_control`
+  in base R by numerical integration, the decision regions of a subset of designs and their
+  exact rates (§10).
 - Released with the next version.
 
-## 14. Decisions
+## 15. Decisions
 
 1. **Where it runs.** In CI, in its own job on every pull request and push: one runner per module,
    on one Python version, so the slowest module (about 2 minutes) sets the wall time. A plain
@@ -947,7 +1170,7 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
    Alternative: no report until A10.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
-   §10. Alternative: A4b after the mSPRT PR.
+   §11. Alternative: A4b after the mSPRT PR.
 8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
    stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
    strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
@@ -1009,3 +1232,38 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
     cells at 200 and 1,000 rows, in parallel processes (`FOE_CALIBRATION_WORKERS`). The module
     runs in about 70 s. Lognormal data at larger sizes are covered by the continuous module.
     Alternative: 5,000-row continuous cells as well, about 10 minutes.
+23. **Bayesian claims.** The "Strong Winner" rule is gated at most 5% per challenger under the
+    null, with the flat prior and with lift priors centred at 0, in exact cells held to the band
+    of a 20,000-replicate cell (§10.2, decision 9). The probabilities are posterior statements,
+    but the conclusion text reads as a decision rule with a 5% error, and with the flat prior and
+    equal arms the rule meets it. Alternative: reference rows only, leaving the probabilities to
+    C1.7.
+24. **Shared level prior.** The skew of §10.4, defect 1, becomes roadmap item C1.15, a fix from
+    its own design note with an R check, released as a fix. The cells over the tolerance (flat
+    prior with unequal arms, informed prior after drift) are strict expected failures, `C1_15`;
+    the cells near it are not strict. Candidate directions, none checked against a source yet:
+    a prior on the common rate and the lift instead of on each arm, Jeffreys's prior as the
+    default, and for the informed prior, history on the control only or on the common rate.
+    C1.15 comes after C1.13 and before C1.7, which measures the same probabilities and should
+    see the fixed prior. Alternative: reference rows and documented rates only.
+25. **Several challengers, priors away from 0, monetary rules.** Reference rows. The family-wise
+    "Strong Winner" rate with three challengers (10.9–19.0%), the rates under lift priors centred
+    away from 0, and the "Asymmetric Bet" rate (21.8–32.4%) go onto the risk-flags page in this
+    slice, with a summary in the docstrings of `BayesianEngine` and `mc_margin` (the module's
+    size limit leaves no room for the rates in every function's docstring). No correction for several challengers: the conclusion texts
+    are C1.7(b)'s, and a flag for a prior-driven result is C7.5's `prior_sensitive`.
+    Alternative: gate the family-wise rate, which needs a corrected threshold now.
+26. **Monte Carlo margin.** `mc_margin` is gated at exactly 95% coverage of the exact
+    `prob_beat_control` over seeds of the engine. The cells that fail with a lift prior the data
+    contradict are strict expected failures under C1.15, whose fix gives a margin per quantity
+    from the weighted variance. Alternative: fix it in this slice, which changes a public
+    helper's arguments.
+27. **Bayesian grid and cost.** As in §10.6: exact cells for the flat, informed and lift priors
+    (lift priors with one challenger, since their weight couples the challengers), seeds of the
+    engine for the margin, and engine draws for the monetary rules as reference rows; about 2
+    minutes with 8 processes. Alternative: lift-prior cells from engine draws, with three
+    challengers.
+28. **R check of the Bayesian slice.** A new notebook 15 recomputes `prob_beat_control` in base R
+    by numerical integration (`integrate`, nested for the lift prior) on count pairs from the
+    grid, the decision regions for a subset of designs and their exact rates. Alternative: no R
+    notebook, as the cells already compare the quadrature with the engine.

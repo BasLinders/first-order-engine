@@ -79,3 +79,25 @@ population. A fix is planned (roadmap C1.13). Until then, plan arms of equal siz
 covariate-adjusted analysis of conversions, or analyse conversion counts with `run_synthesis`,
 which corrects for the skew. The rates per design are in the
 [calibration note](dev/design/calibration-gate.md), §9.
+
+## Bayesian decision rules
+
+No code is raised for this yet. `BayesianEngine` calls a challenger a "Strong Winner" when
+`prob_beat_control` is at least 0.95. When the arms do not differ, with the flat prior and arms of
+equal size, that happens in at most 5% of experiments. Three cases go beyond that:
+
+| Case | "Strong Winner" when nothing changed |
+|---|---|
+| Flat prior, challenger with a quarter of the control's visitors, 1% base rate | 8.4% at 50 and 200 visitors, 6.2% at 250 and 1,000, 6.0% at 1,250 and 5,000 |
+| Informed prior (`get_informed_beta_prior`, 10,000 pseudo-observations at 3%), true rate 2.7%, 1 : 4 split | 10% at 12,500 and 50,000 visitors; at a true 2%, 80% at 5,000 and 20,000 |
+| Three challengers, flat prior, equal arms | 11–12% that at least one is called a "Strong Winner" |
+| Lift prior +20% / narrow | 13–100%: the prior alone is above 0.95 |
+
+Every arm gets the same Beta prior, and the arm with fewer visitors is pulled further towards the
+prior's mean, so the smaller arm wins too often when that mean is far from the true rate. A fix is
+planned (roadmap C1.15). Until then, plan arms of equal size for a Bayesian analysis, especially
+with an informed prior, check `prior_prob_positive_lift` before reading a result under a lift
+prior, and with several challengers read `prob_being_best` rather than each challenger's
+`prob_beat_control`. `run_monetary_projection` also says "Asymmetric Bet" in 21–32% of experiments
+with no difference: the upside-to-risk ratio is a statement about the posterior, not an error
+rate. The rates per design are in the [calibration note](dev/design/calibration-gate.md), §10.

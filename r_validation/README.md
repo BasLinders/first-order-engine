@@ -26,8 +26,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [12_continuous_calibration](12_continuous_calibration.ipynb) | the continuous-metric calibration cells (`tests/calibration/test_continuous_metrics.py`): the heuristic route with the lognormal test of means, the Gamma and hurdle Welch tests with a dispersion per arm, Welch's test on counts, Games-Howell, Tukey–Kramer, the monetary and lognormal intervals, winsorizing caps, Lomax cells; the engine's lognormal test of means (`foe.continuous.lognormal`) on 12 data sets, its overall test included | calibration (C1.3), continuous tests of means (C1.11) | base R only: `oneway.test`, Levene's test by `lm`, the D'Agostino–Pearson test from its formulas, `glm(family = Gamma(link = "log"))`, Welch's test from its definition, Krishnamoorthy and Mathew's generalized variable with R's own draws (`rnorm`, `rchisq`) and its Table 1 limits, `qtukey`, `quantile`; nine cells simulated with R's own draws (`rlnorm`, `rbinom`, `rnbinom`, and Lomax by inversion of `runif`) | 209 |
 | [13_fixed_horizon_score](13_fixed_horizon_score.ipynb) | `run_synthesis` → `p_value`, `is_significant`, `ci_diff`, `ci_relative`; `foe.stats.score.score_interval_difference`, `score_interval_ratio` | fixed-horizon test of conversion rates (fixed in C1.10) | base R only: the restricted estimates by `optimize` on the binomial likelihood, eq. (3) of the skewness-corrected score by `uniroot` at each parameter value, the limits by `uniroot`; eq. (2) as a cross-check where no arm is at 0%; the intervals published in Laud (2017), Table 2 | 732 |
 | [14_lin_calibration](14_lin_calibration.ipynb) | the calibration cells of `run_lin_adjustment` and the reduction factor (`tests/calibration/test_lin_adjustment.py`): the per-arm arrays from rows and from (sessions, converted) counts, `run_lin_adjustment` (effect, standard error, p-value, `ci`, `ci_relative`), the raw φ of `calculate_aggregate_variance_factor`, the CUPED ratio as φ in `run_synthesis` | calibration (C1.3), Lin's adjustment with unequal arms (C1.13) | base R only: `lm(y ~ arm * xc)` with HC3 from `hatvalues` and the model matrix, Fieller's limits from the quadratic with the arms' covariance, φ from its definition, exact rates by `dbinom` enumeration; six cells simulated with R's own draws (`rpois`, `rbinom`, `rnorm`, `rlnorm`) | 264 |
+| [15_bayesian_calibration](15_bayesian_calibration.ipynb) | the calibration cells of the Bayesian decision rules (`tests/calibration/test_bayesian_rules.py`): `prob_beat_control` by quadrature with flat, informed and lift priors, the decision regions found by bisection, the exact "Strong Winner" and "Clear Loser" rates; `run_probability_analysis` at 1,000,000 draws | calibration (C1.3), the shared Beta prior and the Monte Carlo margin (C1.15) | base R only: `integrate` of the Beta posteriors (`dbeta`, `pbeta`), nested for the lift prior's weight; the probability on both sides of every crossing; rates from `dbinom` and `pbinom`; three cells simulated with R's own draws (`rbinom`) | 138 |
 
-All 3889 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 4027 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -52,7 +53,9 @@ re-run; its section 1 (the heuristic route, now with the lognormal test) needs `
 re-run again, about 90 s, after the lognormality check moved to a Šidák level per arm, which
 notebook 04's section 1 now also uses); for the Lin calibration slice (R 4.6.1, rpy2 3.6.9,
 scipy 1.16.3, NumPy 2.3.5) notebook 14 added and run the same way, about 30 s, with R's `bin\x64`
-folder on `PATH` and `R_HOME` set so that base R's `stats` package loads.
+folder on `PATH` and `R_HOME` set so that base R's `stats` package loads; for the Bayesian
+calibration slice (R 4.6.1, rpy2 3.6.9, scipy 1.16.3) notebook 15 added and run the same way, about
+30 s.
 
 ### Tolerances
 
@@ -165,6 +168,8 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C1.10 fixed-horizon score test and intervals | Done in notebook 13 (base R); notebook 11 recomputes the exact rates with the score test |
 | C1.11 continuous tests of means | Done in notebooks 12 and 04 (base R in notebook 12) |
 | C1.3 Lin's adjustment and reduction factor calibration | Done in notebook 14 (base R) |
+| C1.3 Bayesian decision rules calibration | Done in notebook 15 (base R) |
+| C1.15 Bayesian shared prior and Monte Carlo margin | base R `integrate` of the posteriors; the oracle for the fix comes with its design note |
 | C1.13 Lin's adjustment with unequal arms | base R `lm` with HC3 from `hatvalues`; simulation with R's draws; the oracle for the fix comes with its derivation note |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |

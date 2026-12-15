@@ -128,7 +128,8 @@ def mc_margin(p: float, ess: float, z: float = 1.96) -> float:
     effective_sample_size. With the default \(z = 1.96\) this is the half-width
     of an approximate 95% interval for the Monte Carlo error alone; it says
     nothing about uncertainty from the data, which the probability itself
-    already expresses.
+    already expresses. Known issue (C1.15): under a lift prior the data
+    contradict, it covers the exact value in only about three runs in four.
     """
     if not 0.0 <= p <= 1.0:
         raise ValueError(f"p must be in [0, 1], got {p!r}.")
@@ -145,6 +146,12 @@ class BayesianEngine:
     Monte Carlo simulations for Probability of Being Best, lift-prior
     importance weighting, and Decision Theory-based monetary risk projections
     with log-normal AOV sampling.
+
+    Known issues (roadmap C1.15; rates in docs/risk-flags.md): the Beta prior
+    shared by the arms favours the smaller arm, so "Strong Winner" (P >= 0.95)
+    fires in up to 8.4% of experiments with no difference under the flat
+    prior, and 10% or more under an informed prior whose rate has drifted;
+    with three challengers one is called a winner in 11-12% of them.
     """
 
     def __init__(self, seed: Optional[int] = None):
