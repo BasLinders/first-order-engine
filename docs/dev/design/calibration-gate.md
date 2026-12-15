@@ -43,8 +43,11 @@ The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its test
   pytest imports test files by base name, so `tests/calibration/test_frequentist.py` and
   `tests/test_frequentist.py` cannot both exist (hence `test_fixed_horizon.py`,
   `test_boschloo_exact.py`, `test_continuous_metrics.py`).
-- Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
-  `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
+- Every test carries the pytest marker `calibration`, registered in `pyproject.toml`. A plain
+  `pytest` skips the suite (`addopts` holds `-m "not calibration"`), and `pytest -m calibration`
+  runs it alone. In CI it is its own job, `calibration` in `.github/workflows/test.yml`, with one
+  runner per module (decision 1); `tests/test_ci_calibration.py` checks that the job lists every
+  module.
 - The two existing calibration files moved into the suite with their engine's slice: C1.8's
   checks with the group-sequential cells (§5), C1.5's with the fixed-horizon cells (§6).
 
@@ -109,21 +112,23 @@ error, replicates, seed, pass (null for reference rows), method (`monte_carlo` o
 slack (§6.2; 0 elsewhere). An exact row has 0 replicates and seed 0, and its MC standard error is
 the one its band is computed from. With
 `pytest -m calibration --calibration-report=PATH`, the suite writes the rows to `PATH` as JSON. A
-normal test run writes nothing. In CI the file can be kept as a job artifact. A10 turns it into
-`docs/validation.md`, a page committed at release time. The suite stores no results anywhere else
-and needs no database: it runs when the tests run, on every pull request and push, and never in a
-caller's environment.
+run without the option writes nothing. In CI each module's runner keeps its file as a job
+artifact. A10 turns the files into `docs/validation.md`, a page committed at release time. The
+suite stores no results anywhere else and needs no database: it runs in CI on every pull request
+and push, and never in a caller's environment.
 
 ### 3.6 Cost
 
 The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
 51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
 in 13 s, the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1) and the 422 continuous-metric
-tests in about 2 minutes (§8.1), inside the normal test run. After C1.11 the continuous module has
+tests in about 2 minutes (§8.1). After C1.11 the continuous module has
 700 tests; it computes its designs in parallel processes (`FOE_CALIBRATION_WORKERS`, default up
 to 8; the results do not depend on it, as every design has its own seed) and takes about 2
 minutes with 8 processes, about 5½ in one (§8.5).
-The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6).
+The 607 Lin and reduction-factor tests take about 70 s with 8 processes (§9.6). Together the
+modules take about 7 minutes on that laptop, against about 35 s for the rest of the tests, so they
+run apart from them (decision 1).
 
 ## 4. mSPRT
 
@@ -918,10 +923,14 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
 ## 14. Decisions
 
-1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
-   run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
-   report (decision 6). Alternative: a separate CI job or a nightly schedule. Revisit this per
-   engine if a later one (Bayesian sampling, Boschloo) is slow.
+1. **Where it runs.** In CI, in its own job on every pull request and push: one runner per module,
+   on one Python version, so the slowest module (about 2 minutes) sets the wall time. A plain
+   `pytest` skips it; `pytest -m calibration` runs it (§3.1). With six modules the suite takes
+   about 7 minutes of the 9½ that the whole test run took, and ran on all five test jobs (four
+   Python versions and the minimum versions). One environment also keeps the strict expected
+   failures to the NumPy version they were measured on (§3.4). Results are kept only in the JSON
+   reports, one artifact per module (decision 6). Alternatives: in the normal test run of every
+   job, as for the first slices; a nightly schedule.
 2. **Tolerance.** 4 MC SE at the nominal value: one-sided for "at most" claims, two-sided for
    "exactly" claims. Conservative results pass and are reported (§3.2–3.3). This keeps the rule of
    the C1.5 and C1.8 checks. Alternative: 3 MC SE, which is tighter but gives more spurious

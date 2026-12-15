@@ -188,9 +188,15 @@ def test_fit_regressor_gap_in_history_raises():
 #  fit(): end-to-end (real Prophet fits, kept small for speed)
 # --------------------------------------------------------------------- #
 
+# Daily fits with cross-validation use two years of history. The engine's default model
+# (multiplicative seasonality, yearly seasonality on) takes about 8 s per cross-validation refit
+# on under a year of daily data, where the yearly term is not identified, and well under 1 s
+# with two years.
+CV_HISTORY_DAYS = 730
+
 
 def test_fit_conversions_only_returns_forecast():
-    df = make_daily_df(n_days=90)
+    df = make_daily_df(n_days=CV_HISTORY_DAYS)
     config = ForecastingEngineConfig(
         date_col="date", conversions_col="conversions", periods=7
     )
@@ -198,7 +204,7 @@ def test_fit_conversions_only_returns_forecast():
 
     assert set(result.targets.keys()) == {"conversions"}
     target = result.targets["conversions"]
-    assert len(target.forecast) == 90 + 7
+    assert len(target.forecast) == CV_HISTORY_DAYS + 7
     assert all(p.yhat_lower <= p.yhat <= p.yhat_upper for p in target.forecast)
     assert "trend" in target.components
     assert target.cv_metrics is not None
@@ -208,7 +214,7 @@ def test_fit_conversions_only_returns_forecast():
 
 
 def test_fit_both_targets_are_independent_models():
-    df = make_daily_df(n_days=90, revenue_col="revenue")
+    df = make_daily_df(n_days=CV_HISTORY_DAYS, revenue_col="revenue")
     config = ForecastingEngineConfig(
         date_col="date",
         conversions_col="conversions",
@@ -266,7 +272,8 @@ def test_fit_logistic_growth_applies_cap():
 
 
 def test_fit_monthly_short_history_warns():
-    df = make_daily_df(n_days=200)  # ~6-7 months, well under 24 months
+    # ~5 months, well under 24; under three 2-month horizons, so cross-validation is skipped
+    df = make_daily_df(n_days=150)
     config = ForecastingEngineConfig(
         date_col="date",
         conversions_col="conversions",
@@ -279,7 +286,7 @@ def test_fit_monthly_short_history_warns():
 
 
 def test_fit_holidays_on_weekly_granularity_warns():
-    df = make_daily_df(n_days=90)
+    df = make_daily_df(n_days=CV_HISTORY_DAYS)
     config = ForecastingEngineConfig(
         date_col="date",
         conversions_col="conversions",

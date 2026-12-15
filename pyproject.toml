@@ -70,7 +70,10 @@ exclude = ["tests*"]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 pythonpath = ["."]
-addopts = "--cov=foe"
+# The calibration cells (tests/calibration, several minutes) are left out of a plain run; run them
+# with `pytest -m calibration`. CI runs them in their own job, one module per runner. Coverage is
+# on request (--cov=foe), as the CI test job does.
+addopts = '-m "not calibration"'
 markers = [
     "calibration: calibration gate, Monte Carlo and exact cells (roadmap C1.3); select with -m calibration",
 ]
