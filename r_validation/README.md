@@ -23,8 +23,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [09_group_sequential_boundaries](09_group_sequential_boundaries.ipynb) | `foe.stats.group_sequential.boundaries`, `GSDEngine.lan_demets_alpha_spent`, `process_test_trajectory` | group-sequential boundaries (fixed in C1.8) | base R only: each boundary solved with `uniroot` on the exit probability from nested adaptive quadrature (`integrate`) of the conditional normal densities; spending, Šidák level and information rebuilt from the counts; false-positive rate simulated with `rnorm` and `rbinom`; published tables (Reboussin et al. 1996) | 117 |
 | [10_score_statistic](10_score_statistic.ipynb) | `foe.stats.score` (`two_sample_score_z`, `one_sample_score_z`, `corrected_score`), the `GSDEngine` test statistic | group-sequential test statistic (fixed in C1.9) | base R only: eq. (3) of the skewness-corrected score solved directly with `uniroot`; the restricted estimate by `optimize` on the binomial likelihood; exact one-look false-positive rates by enumerating every outcome with `dbinom` and a Newton iteration for the statistic; four-look two-sample group-sequential rates with boundaries by nested quadrature and `rbinom` paths; exact four-look one-sample rates (`dbinom`, `convolve`) | 818 |
 | [11_exact_calibration](11_exact_calibration.ipynb) | the exact calibration cells of `run_synthesis` and `BoschlooEngine` (`tests/calibration/test_fixed_horizon.py`, `tests/calibration/test_boschloo_exact.py`) | calibration (C1.3) | base R only: enumeration with `dbinom`; the Wald test, its pooled-SE fallback, Fieller's quadratic, Wilson limits, Newcombe's and MOVER's intervals from their formulas; every table's Boschloo p-value from its definition (`phyper`, supremum over the common rate on a grid refined by `optimize`) | 552 |
+| [12_continuous_calibration](12_continuous_calibration.ipynb) | the continuous-metric calibration cells (`tests/calibration/test_continuous_metrics.py`): the heuristic, Gamma, hurdle and negative-binomial routes, Games-Howell, Tukey–Kramer and monetary intervals, winsorizing caps | calibration (C1.3) | base R only: `oneway.test`, Levene's test by `lm`, the D'Agostino–Pearson test from its formulas, `glm(family = Gamma(link = "log"))`, the NB2 likelihood by `dnbinom` and `optimize`, `qtukey`, `quantile`; six cells simulated with R's own draws (`rlnorm`, `rbinom`, `rnbinom`) | 142 |
 
-All 2695 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 2837 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -36,7 +37,8 @@ path's non-normal branch moved to Welch's ANOVA with the rank test alongside; no
 re-run (R 4.6.1, rpy2 3.6.9) after the interaction GLM moved to native IRLS, without statsmodels;
 notebook 08 added and run on Windows with R 4.6.1, base R only, with the `sitecustomize.py`
 workaround below; notebook 09 added and run the same way; notebook 10 added and run the same way,
-with R 4.6.1 and rpy2 3.6.9; notebook 11 added and run the same way).
+with R 4.6.1 and rpy2 3.6.9; notebook 11 added and run the same way; notebook 12 added and run the same way, in
+about a minute).
 
 ### Tolerances
 
@@ -145,6 +147,8 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C1.8 group-sequential boundaries | Done in notebook 09 (base R) |
 | C1.9 skewness-corrected score | Done in notebook 10 (base R) |
 | C1.3 exact calibration rates (fixed-horizon z-test, Boschloo) | Done in notebook 11 (base R) |
+| C1.3 continuous-metric calibration | Done in notebook 12 (base R) |
+| C1.11 continuous tests of means | Base R, as in notebook 12: the corrected tests from their definitions and simulated rates |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |

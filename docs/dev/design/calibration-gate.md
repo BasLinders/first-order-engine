@@ -2,13 +2,15 @@
 
 Status: **suite, mSPRT and group-sequential cells implemented 2026-12-13**, and the defect of §5.3
 fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14**, with the
-defects of §6.4 and §7.4 (roadmap C1.10); decisions in §12. The other engines follow, one PR each (§8).
+defects of §6.4 and §7.4 (roadmap C1.10); **continuous-metric cells implemented 2026-12-15**, with
+the defects of §8.4 (roadmap C1.11); decisions in §13. The other engines follow, one PR each (§9).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
 build fails when a measurement is outside tolerance. This note defines the suite once (§3) and
 fills it engine by engine: the mixture sequential test (mSPRT, §4), the group-sequential test
-(§5), the fixed-horizon z-test with its intervals (§6) and Boschloo's exact test (§7).
+(§5), the fixed-horizon z-test with its intervals (§6), Boschloo's exact test (§7) and the
+continuous-metric engine (§8).
 
 ## 1. Goal
 
@@ -38,7 +40,7 @@ The mSPRT engine (`foe/sequential/engine.py`) had no calibration check. Its test
   the report row. A module's file name must differ from every file name in `tests/`:
   pytest imports test files by base name, so `tests/calibration/test_frequentist.py` and
   `tests/test_frequentist.py` cannot both exist (hence `test_fixed_horizon.py`,
-  `test_boschloo_exact.py`).
+  `test_boschloo_exact.py`, `test_continuous_metrics.py`).
 - Every test carries the pytest marker `calibration`, registered in `pyproject.toml`.
   `pytest -m calibration` runs the suite alone, and `-m "not calibration"` skips it.
 - The two existing calibration files moved into the suite with their engine's slice: C1.8's
@@ -114,8 +116,8 @@ caller's environment.
 
 The cells are vectorised over replicates. On the maintainer's laptop the 252 mSPRT cells run in
 51 s, the 445 group-sequential cells in 91 s and the 870 fixed-horizon tests (880 report rows)
-in 13 s and the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1),
-inside the normal test run.
+in 13 s, the 784 Boschloo tests in 67 s (both exact, §6.1, §7.1) and the 422 continuous-metric
+tests in about 2 minutes (§8.1), inside the normal test run.
 
 ## 4. mSPRT
 
@@ -456,7 +458,7 @@ minutes; with the cap the module runs in 67 s.
 | Test and `ci_diff` disagree (reference) | 81 | Up to 7.3% (5%, 20 : 5 visitors, "greater") |
 | `ci_relative` undefined (reference) | 81 | Up to 99% (1%, 20 : 5 visitors) |
 
-R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§11).
+R notebook 11 recomputes the regions and rates of a subset of these cells in base R (§12).
 
 ### 7.4 Defect: interval tails at small counts
 
@@ -469,7 +471,122 @@ source of C1.9, is about equal-tailed intervals and compares Newcombe's hybrid i
 item C1.10 now covers these intervals as well. The failing tails are strict expected failures
 (`SMALL_COUNTS_INTERVALS`).
 
-## 8. Order for the other engines
+## 8. Continuous metrics
+
+### 8.1 What the engine computes, and how the cells compute it
+
+`run_comparison_suite` (`foe/continuous/engine.py`) runs one global test of equal means over all
+arms, at α = 0.05, on one of two routes:
+
+- **Heuristic route.** A count gate first: non-negative whole numbers with few distinct values
+  go to a negative-binomial (NB2) likelihood-ratio test with one dispersion for all arms.
+  Otherwise the D'Agostino–Pearson test on the residuals and Levene's test (median centre) choose
+  ANOVA (both pass) or Welch's ANOVA. On lognormal data the residuals fail the normality test
+  in almost every replicate, so the route is Welch's ANOVA.
+- **Gamma route.** A Wald test that the arms' log means are equal, in a Gamma GLM with log link
+  and one Pearson dispersion φ for all arms. Per visitor, the mean is the two-part hurdle
+  mean, conversion rate times mean spend per buyer, and the conversion part adds
+  (1 − p)/(n p) to each log mean's variance.
+
+Per transaction every row has a positive value; per visitor 5% of the visitors buy and the rest
+are zeros. Alongside the global test the engine reports Games-Howell (after Welch) or
+Tukey–Kramer (after ANOVA) all-pairs intervals, and `estimate_monetary_impact_per_variant`
+projects the difference in mean per visitor with a z-interval. `winsorize_series` caps values
+before the analysis, at the caller's choice; with `exclude_zeros` the caps come from the positive
+values.
+
+The cells simulate 20,000 replicates and reproduce each route on arrays: power sums per arm
+give the means, variances and residual moments; medians are taken only where the normality test
+passes, as Levene's test matters only there; per visitor only the buyers are drawn, and with
+most values zero every arm's median is 0, so Levene's test is ANOVA on the values. The NB2
+likelihood is maximised over the dispersion on count histograms (a log grid, then golden
+section). `test_routes_match_the_engine` checks every route, the interval half-widths and both
+caps against the engine and its helpers on simulated data sets (p-values to a relative 10⁻⁹).
+The draws of a design are shared by the claims on them, seeded from the design.
+
+### 8.2 Claims
+
+1. **False-positive rate: at most α**, for the global test under equal means, on both routes,
+   per transaction and per visitor, with 1 and 3 challengers; on negative-binomial counts, the
+   NB2 test.
+2. **All-pairs intervals: at most α missed** (any of the six pairs, three challengers): Games-
+   Howell on the lognormal designs at equal means, Tukey–Kramer on normal data with equal
+   variances, its own assumptions.
+3. **Monetary interval: each tail misses at most α/2**, per visitor, at a true lift of 0% and 30%
+   (the challenger's values scaled by 1.3).
+4. **Winsorized data**, capped at the 1st and 99th percentiles or at the mean ± 3 SD of the pooled
+   buyers of both arms: the false-positive rate at most α with identical arms, and the monetary
+   interval's tails at most α/2 around the difference of the capped means. Capping changes the
+   estimand: the analysis then estimates the mean of the capped metric, so the truth is the
+   difference of the arms' means capped at the caps the pooled caps estimate (those of the mixture
+   of both arms' buyers).
+
+### 8.3 Grid and results
+
+| Dimension | Values |
+|---|---|
+| Lognormal shape σ, control and challengers | (0.5, 0.5), (1, 1), (1.5, 1.5), (1.5, 0.75), (0.75, 1.5); mean 1 |
+| Per transaction: control rows | 50, 200 |
+| Per visitor: control visitors | 2,000, 10,000 (three challengers at 2,000 only) |
+| Challenger : control | 1 : 4, 1 : 1, 4 : 1 |
+| Challengers | 1, 3 |
+| Negative binomial | mean 0.5 and 3; dispersion (control, challenger) (0.5, 0.5), (2, 2), (2, 0.5), (0.5, 2); 200 control rows; one challenger |
+| Monetary interval | the per-visitor designs with one challenger; lift 0%, and 30% at 2,000 visitors |
+| Winsorizing | σ (1, 1) and (1.5, 1.5); 2,000 control visitors; lift 0% and 30% |
+
+| Cells | Count | Result |
+|---|---|---|
+| False positives, light tails (σ 0.5), both routes | 42 | 9 fail, up to 7.2%, all with an arm of 50 rows or fewer, or of 500 visitors (about 25 buyers) |
+| False positives, heuristic route (Welch), heavier tails | 84 | 68 fail, up to 40.7% (three challengers of 12 rows); per visitor up to 29.4% |
+| False positives, Gamma route, equal heavier tails | 42 | 33 fail, up to 15.9% |
+| False positives, Gamma route, unequal tails | 42 | 28 fail, up to 47.5%; 0.5% when the larger arm has the heavier tail |
+| False positives, negative binomial, equal dispersion | 12 | All pass, at most 5.44% |
+| False positives, negative binomial, unequal dispersion | 12 | 7 fail, up to 16.2%; 1.1% the other way |
+| Games-Howell intervals | 30 | 16 fail, up to 42.0% |
+| Tukey–Kramer intervals, normal data | 6 | All pass, at most 5.04% |
+| Monetary interval tails | 90 | 35 fail, up to 19.0% at a nominal 2.5% |
+| Winsorized false positives | 12 | 6 fail, up to 9.7% |
+| Winsorized interval tails | 48 | 18 fail, up to 9.9% |
+
+220 of the 420 cells fail: 177 are strict expected failures under C1.11 (`C1_11`), and 82 cells
+clearly above nominal and within 5 MC standard errors of the tolerance are not strict
+(`NEAR_TOLERANCE`, §3.2; 43 of them fail with these draws). R notebook 12 checks the routes on
+data sets and six cells on R's own draws (§12).
+
+### 8.4 Defects
+
+Two defects, both in tests of means, at the sample sizes of the grid:
+
+1. **One dispersion for all arms.** The Gamma route (per transaction), the hurdle (per visitor)
+   and the NB2 test estimate one dispersion from all arms. When the arms' spreads differ (equal
+   means, different coefficients of variation), the pooled dispersion misstates the variance of
+   each arm's mean, as a pooled-variance t-test does: when the smaller arm has the heavier tail
+   the test rejects far too often, otherwise far too rarely. Per visitor with 10,000 and 2,500
+   visitors: 21.8% with the heavier tail (σ 1.5 against 0.75) in the 2,500-visitor challenger and
+   21.2% with it in a 2,500-visitor control, against 1.3% and 0.7% with the heavier tail in the
+   larger arm. The error does not shrink with the sample: an audit with
+   the engine gave 22.3% with 40,000 and 10,000 visitors. The module docstring of
+   `foe/continuous/gamma_means.py` says the Pearson dispersion stays consistent for the variance
+   when the Gamma shape is wrong; that holds for one shape shared by all arms, not when the arms'
+   shapes differ. Negative binomial counts: 16.2% with dispersion 2 in the 200-row control and
+   0.5 in the 800-row challenger.
+2. **Heavy tails.** A test of means on heavy-tailed data relies on the means being nearly normal.
+   With σ = 1.5 (skewness about 33) a mean of hundreds of values is still skewed. With equal arms
+   and shapes the skews cancel in the difference; with unequal arm sizes or shapes they do not,
+   and Welch's ANOVA, Games-Howell and the monetary z-interval reject or miss too often: 9.2% at
+   1,000 rows an arm with unequal shapes and about 9% at 2,000 and 500 rows (an engine audit at
+   400 replicates), up to 40.7%
+   with 12-row arms. The error shrinks as the sample grows. The engine's comment that Welch
+   stays valid on non-normal data because group means are approximately normal is right only
+   asymptotically. Winsorizing at the 1st and 99th percentiles or at 3 SD does not remove it at
+   σ = 1.5 (9.7%). The Gamma route's Wald test on the log means with a normal reference also
+   exceeds α with equal heavy tails at small samples (up to 15.9%).
+
+Roadmap item C1.11 addresses both, starting with the per-visitor test: a dispersion per arm for the
+Gamma route, the hurdle and the NB2 test, and a test of means that holds on heavy tails at these
+sample sizes, from its own derivation note.
+
+## 9. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
 
@@ -478,18 +595,15 @@ One PR each. Each moves its existing checks into the suite or adds new cells, wi
 3. Fixed-horizon z-test and relative lift (§6): the C1.5 checks moved, `ci_diff` and
    `ci_relative` tails, one-sided tests and three challengers added.
 4. Boschloo (§7): an exact test, so the claim is "at most α", on small n; its intervals too.
-5. Continuous metrics: Welch, negative binomial and hurdle models, with tail heaviness (lognormal
-   shape) as a grid dimension. FOE's outlier helpers (`detect_outliers`, `winsorize_series`)
-   change the estimand: the analysis then estimates the mean of the capped metric, not of the
-   metric. Their cells measure two things: coverage of the capped-metric difference, and the
-   false-positive rate when the cap is chosen from the pooled data of both arms.
+5. Continuous metrics (§8): Welch, negative binomial and hurdle models, with tail heaviness
+   (lognormal shape) as a grid dimension, and winsorized data.
 6. Lin's adjustment.
 7. Bayesian decision rules: the false-positive rate of the default decision threshold under the
    null. The calibration of reported probabilities is C1.7, which follows C1.3.
 
 C1.3 and C1.7 both come before A4b.
 
-## 9. Not in scope
+## 10. Not in scope
 
 - The `power` and `est_beta` fields. They are documented as an optimistic fixed-horizon
   approximation. Their accuracy can be reported later; it is not a claim about errors.
@@ -498,10 +612,13 @@ C1.3 and C1.7 both come before A4b.
 - The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
 - The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, after the
   other C1.3 slices.
+- The fix for the continuous-metric defects (§8.4): C1.11, in its own PR right after this slice.
+- `detect_outliers`: it flags rows for the caller to drop, and dropping rows is a choice about
+  the data that the cells cannot model in general. Winsorizing is covered (§8.2).
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the cells. Whether a
   given φ is right belongs to the method that estimates it (the Lin and CUPED slices).
 
-## 10. Sources
+## 11. Sources
 
 | Source | Used for | Access | ☐/☑ |
 |---|---|---|---|
@@ -511,7 +628,7 @@ The check is at tier 1, on the arXiv full text, version 3. The roadmap's stage-3
 cites a 2022 journal version with a fourth author; that version was not checked. The
 closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 
-## 11. Tests and release
+## 12. Tests and release
 
 - `tests/calibration/_cells.py`, `tests/calibration/conftest.py` (the report fixture),
   `tests/calibration/test_msprt.py`.
@@ -525,13 +642,18 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
   `slack` report fields in `_cells.py`. The C1.5 checks left `tests/test_calibration_relative_lift.py`,
   which is gone. Test-only, no changelog fragment.
 - Boschloo: `tests/calibration/test_boschloo_exact.py`. Test-only, no changelog fragment.
+- Continuous metrics: `tests/calibration/test_continuous_metrics.py`. Test-only, no changelog
+  fragment.
 - R: notebook 11 (`r_validation/11_exact_calibration.ipynb`) recomputes, in base R, a subset of
   the exact rates of §6 and §7: fixed-horizon false-positive rates and interval tails, Boschloo
   rejection regions (from the definition of the test, with R's own supremum over the nuisance
   rate) and rates, and the Newcombe and MOVER tails.
+- R: notebook 12 (`r_validation/12_continuous_calibration.ipynb`) recomputes the continuous
+  routes, interval half-widths and caps in base R on data sets drawn by the suite, and simulates
+  six cells with R's own draws (§8).
 - Released with the next version.
 
-## 12. Decisions
+## 13. Decisions
 
 1. **Where it runs.** In the normal test run on every CI job, marked `calibration` so it can be
    run or skipped alone (§3.1). It is cheap (§3.6). Results are kept only in the optional JSON
@@ -553,7 +675,7 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 6. **Report.** JSON via `--calibration-report`, one row per cell (§3.5). A10 renders it.
    Alternative: no report until A10.
 7. **Order.** C1.3 for all existing engines, then C1.7, both before A4b. Within C1.3, the order of
-   §8. Alternative: A4b after the mSPRT PR.
+   §9. Alternative: A4b after the mSPRT PR.
 8. **Known defects in the gate.** A cell that fails because of a defect already on the roadmap
    stays in the grid as an expected failure with the item's ID, and the tolerance is unchanged:
    strict when clearly over the tolerance, not strict near it (§3.2). The 41 group-sequential cells of §5.3 point to C1.9, which brings a derivation
@@ -575,3 +697,17 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
 13. **R check of exact rates.** Exact cells get a base-R recomputation of a subset of their rates
     (notebook 11), as the simulated slices got R checks (notebooks 09, 10). Alternative: rely on
     the engine checks inside the cells.
+14. **Continuous defects.** The failing continuous cells are strict expected failures under a new
+    item, C1.11, covering both defects of §8.4; cells near the tolerance are not strict.
+    Alternative: heavy-tail cells as reference rows only, with the engine's wording corrected.
+15. **Continuous grid.** As in §8.3: 50 and 200 control rows per transaction, 2,000 and 10,000
+    control visitors per visitor, the negative binomial at 200 control rows with one challenger,
+    winsorizing at 2,000 visitors, so the module runs in about 2 minutes. Larger samples are
+    covered by the per-visitor designs (up to 2,000 buyers an arm). Alternative: up to 1,000
+    rows per transaction and three challengers everywhere, about 10 minutes.
+16. **Order after the continuous slice.** C1.11 comes right after this slice, starting with the
+    per-visitor test, before the remaining C1.3 slices (Lin, Bayesian) and C1.10. This departs
+    from decision 10 for this item. Alternative: C1.11 after all C1.3 slices.
+17. **R check of simulated rates.** Notebook 12 recomputes the routes on data sets in base R and
+    simulates six cells with R's draws, compared within 4 combined MC standard errors; it runs in
+    a few minutes. Alternative: R checks of the routes only.
