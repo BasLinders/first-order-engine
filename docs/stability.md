@@ -90,16 +90,16 @@ field. It records how the result was computed:
 
 - **Settings as used:** defaults are filled in and alpha is given both before and after correction
   (`alpha`, `alpha_per_comparison`, `correction`), along with the alternative, φ, the priors,
-  `n_samples`, the continuous engine's routing thresholds, the SRM `expected_ratio`, and the
-  sequential settings (`tau`, `type_ii_error`, `max_visitors`, `spending_function`,
+  `n_samples`, the continuous engine's routing thresholds, the SRM `expected_ratio` (and
+  `srm_alpha`, the level of the SRM check `analyze()` runs first), and the sequential settings (`tau`, `type_ii_error`, `max_visitors`, `spending_function`,
   `baseline_rate`). A field is `null` when the method does not use that setting. Fields for later
   methods (folds, ROPE, margin, estimand, plan hash) are added, as optional fields, when those
   methods arrive.
 - **`seed`** (Bayesian): pass it back as `run_probability_analysis(..., seed=...)` to reproduce the
   result exactly, on any engine.
 - **`look_id`:** your identifier for this look at the data, echoed unchanged. Set it on
-  `ExperimentInput`, or pass it to `run_lin_adjustment`, `run_comparison_suite` and the two
-  `process_test_trajectory` methods. A fixed-horizon result with a `look_id` gets the
+  `ExperimentInput`, or pass it to `analyze`, `run_lin_adjustment`, `run_comparison_suite` and
+  the two `process_test_trajectory` methods. A fixed-horizon result with a `look_id` gets the
   `fixed_horizon_peeking` flag; a sequential one does not.
 - **`foe_version`:** the release that computed the result.
 - **`input_hash`:** a fingerprint of the data, described below.
@@ -145,6 +145,7 @@ The data become one table of float64 values, written after a JSON header:
 | `SRMEngine.diagnose_segments` | `arm`, then one `segment` per dimension present in the data |
 | `InteractionEngine` (both methods) | one `test` per test column, `conversions`, `visitors` |
 | `assess_risk` | `p_value`; one row |
+| `analyze()` | the method's: `ExperimentInput`'s columns for `fixed`, `exact` and `bayesian`; for `sequential` and `group_sequential`, `process_test_trajectory`'s, on the `looks` in the order given |
 | `process_test_trajectory` (sequential and group-sequential) | `arm` (challenger index, in order of first appearance), `look` (index in date order), `visitors`, `conversions`, `control_visitors`, `control_conversions` (NaN in a one-sample test); one row per challenger and look, as the trajectory sees them (control counts filled forward). Dates are excluded. |
 
 The format (`"format": 1`) changes only in a major release.

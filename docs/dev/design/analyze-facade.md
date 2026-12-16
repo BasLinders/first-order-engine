@@ -1,7 +1,8 @@
 # One `analyze()` facade for experiments (roadmap item A4)
 
-Status: **accepted 2026-12-13**; decisions in §9. A4a (the models, §3) is implemented for 3.0.0; A4b
-(the facade) is next.
+Status: **implemented 2026-12-16**; decisions in §9. A4a (the models, §3) shipped in 3.0.0; A4b (the
+facade, §4) is for 3.4.0. Decisions 8–13 (2026-12-16) bring §4 and §5 in line with the engines as
+they are after the C1 items.
 
 ## 1. Goal
 
@@ -125,7 +126,7 @@ result = analyze(
     conversions=[500, 560, 512],
     method="fixed",                       # fixed | exact | bayesian | sequential | group_sequential
     expected_split=None,                  # None: equal
-    alpha=0.05,
+    alpha=None,                           # None: 0.05; the Bayesian method takes none
     look_id=None,
     looks=None,                           # cumulative counts per date, required for the
                                           # sequential methods
@@ -135,14 +136,24 @@ result = analyze(
 
 - **Input.** One conversion metric, as counts. The sequential methods also take `looks`: a list of
   `SequentialDataPoint` (already a model), and the counts must equal the last look's. `options` is
-  one model per method: `FixedOptions` (`alternative`, `reduction_factor`), `BayesianOptions`
-  (priors, `n_samples`, `seed`), `SequentialOptions` (`tau`, `type_ii_error`, `max_visitors`),
-  `GroupSequentialOptions` (`max_visitors`, `spending_function`). Wrong options for the method
-  raise.
+  one model per method:
+
+  | Method | Options | Fields (default) |
+  |---|---|---|
+  | `fixed` | `FixedOptions` | `alternative` (two-sided), `reduction_factor` (1.0) |
+  | `exact` | `ExactOptions` | `alternative` (two-sided), `max_visitors_per_arm` (1,000), `sampling_points` (32) |
+  | `bayesian` | `BayesianOptions` | `beta_prior` (Beta(1, 1)), `lift_prior` (N(0, 1) on log lift), `history` (none), `n_samples` (100,000), `seed` (drawn) |
+  | `sequential` | `SequentialOptions` | `tau` (required), `type_ii_error` (0.2), `max_visitors` (no cap) |
+  | `group_sequential` | `GroupSequentialOptions` | `max_visitors` (required), `spending_function` (O'Brien–Fleming-type), `alternative` (two-sided) |
+
+  `options=None` takes the defaults; the two sequential methods have a required field, so they
+  need options. Options of another method raise. `alpha` becomes the `ExperimentInput`'s
+  `confidence_level = 1 - alpha` (decision 8). The sequential methods compare every challenger with
+  the control, `variants[0]` (decision 12).
 - **Steps.**
   1. Build and validate an `ExperimentInput`.
   2. SRM: `calculate_chi_squared` on the visitor counts against `expected_split`, at FOE's SRM
-     alpha (0.01, as today). A mismatch adds the gating flag `srm_detected` and the analysis still
+     alpha (0.01, as today; echoed as the new optional `AnalysisSettings.srm_alpha`). A mismatch adds the gating flag `srm_detected` and the analysis still
      runs (decision 4).
   3. The method: `run_synthesis`, Boschloo, the Bayesian engine, or the trajectory of one of the
      sequential engines.
@@ -161,13 +172,18 @@ result = analyze(
     secondary: list[...]       always [] until B3
     recommendation: None       always None until A2
     risk_flags                 the union of every part's flags, in enum order
-    analysis_settings          the method's settings, input_hash over the arm counts,
-                               look_id, plus srm_alpha and expected_split
+    analysis_settings          the method's settings (input_hash and look_id as the
+                               engine set them), plus srm_alpha and expected_ratio
+                               (expected_split, equal weights when None)
   ```
 
   `AnalysisResult.to_arrays()` returns one NumPy array per numeric comparison field, one entry per
-  challenger in arm order (for trajectories, the final look). With `to_json` / `from_json` that
+  challenger in arm order (for trajectories, the final look). An interval field becomes two arrays,
+  `<name>_lower` and `<name>_upper`; a missing value is NaN. With `to_json` / `from_json` that
   meets the JSON + NumPy rule.
+- **`input_hash`.** For `fixed`, `exact` and `bayesian` it is the hash of the arm counts, as on
+  the engines' results. For the sequential methods it is the engine's trajectory hash, which covers
+  every look; the arm counts are the last look's, so it covers them too (decision 13).
 - **What the facade does not do.** It invents no new statistics: every number comes from an engine
   that exists today, unchanged. It runs one method per call (C1.1 adds sensitivity methods). It
   writes no files and keeps no state (A6 adds state).
@@ -177,12 +193,16 @@ summaries are already in each `BayesianResult`.
 
 ## 5. Where the code goes
 
-- `foe/analysis/` (new): `facade.py` (`analyze`), `options.py`; models in
-  `foe/core/models/analysis.py` and `foe/core/models/sequential.py`.
+- `foe/analysis/` (new): `facade.py` (`analyze`). The options and `AnalysisResult` /
+  `ArmSummary` are models in `foe/core/models/analysis.py`, exported from `foe.core.models`, so
+  `foe.schemas` publishes their JSON schemas with the other inputs and outputs; `foe.analysis`
+  re-exports them.
 - `foe/sequential/engine.py` and `gsd_engine.py` build models instead of DataFrames; the vectorized
   NumPy code stays.
 - `foe/viz/engine.py` takes a `SequentialTrajectory` (or a list of them).
-- `foe.analyze` re-exported from `foe/__init__.py` (new; today `foe` has no top-level module).
+- `foe.analyze` re-exported from `foe/__init__.py` (new; today `foe` has no top-level module and
+  is a namespace package). The new module loads `analyze` on first use (a module-level
+  `__getattr__`), so `import foe` alone imports no engine, NumPy, SciPy or pandas (decision 11).
 - All modules stay under the 600-line limit; the facade imports engines through their packages.
 
 ## 6. Versions and pull requests
@@ -257,3 +277,34 @@ No estimator changes, so no derivation note, oracle or calibration entry applies
    guardrail outcome. A guardrail run now as a plain two-sided test would invite reading "not
    significant" as "safe". Alternative: run secondary conversion metrics now with the primary
    method and no correction across metrics.
+8. **`alpha` in the facade.** `analyze()` takes `alpha` (default 0.05), as the A4 signature has
+   it, and passes `confidence_level = 1 - alpha` to `ExperimentInput`, which the fixed and exact
+   engines read. `alternative` is a method option (fixed, exact, group-sequential), because
+   the mixture sequential test and the Bayesian method have no direction. Alternative:
+   `confidence_level` as the facade argument, as on `ExperimentInput`.
+9. **`alpha` and the Bayesian method.** The Bayesian method has no significance level, so
+   `alpha=None` is the default and an `alpha` given with `method="bayesian"` raises. Alternative:
+   ignore it, which lets a caller believe a level was applied.
+10. **Options models.** `BayesianOptions` carries the C1.15 priors: `beta_prior`, `lift_prior`
+    (default N(0, 1) on log lift, as on the engine), `history`, `n_samples` and `seed`, as the
+    pydantic settings models (`BetaPriorSettings`, `LiftPriorSettings`, `HistorySettings`, the
+    same fields as the engine's `BetaPrior`, `LiftPrior` and `History`, which it also accepts).
+    `ExactOptions` is added for Boschloo's `max_visitors_per_arm` and `sampling_points`.
+    `SequentialOptions.tau` and `GroupSequentialOptions.max_visitors` have no default: the
+    mixing variance comes from the MDE (`tau = MDE²`) and the horizon from the plan, and no
+    value is right for every test. Alternative: the defaults of `SequentialConfig` (`tau` 0.01,
+    an absolute MDE of 10 points, and `max_visitors` 10,000).
+11. **`foe/__init__.py`.** `from foe import analyze` needs a package module, which turns `foe` from
+    a namespace package into a regular one. It loads `analyze` lazily, so `import foe` stays
+    cheap, and exports only `analyze`. Alternative: `from foe.analysis import analyze` only, with
+    no top-level module.
+12. **Looks.** `looks` is a list of `SequentialDataPoint`; its `date` becomes the engines'
+    `measurement_date`. Every variant needs looks, no other variant may have any, and each arm's
+    latest look must equal its `visitors` and `conversions`. The sequential methods are always
+    two-sample, against `variants[0]`; the one-sample tests stay on the engines. The facade
+    counts the challengers for the mixture test's Bonferroni boundary. Alternative: take the
+    counts from the last look and drop `visitors` and `conversions` for these methods.
+13. **`input_hash` of the sequential methods.** The top-level `analysis_settings` is the
+    engine's, with `srm_alpha` and `expected_ratio` added, so its `input_hash` is the trajectory
+    hash over every look, the hash a direct engine call gives. Alternative: the hash of the arm
+    counts for every method, which would not change when an earlier look does.

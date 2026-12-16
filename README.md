@@ -217,6 +217,24 @@ for r in bayes_results:
     print(f"{r.variant_label}: {r.prob_being_best:.1%} probability of being best")
 ```
 
+**One call for an experiment.** `analyze()` runs the sample ratio mismatch check and then one
+method (`fixed`, `exact`, `bayesian`, `sequential` or `group_sequential`), and returns one
+`AnalysisResult` with every challenger's comparison, the union of the risk flags and the settings:
+
+```python
+from foe import analyze
+
+result = analyze(
+    variants=["Control", "Challenger"],
+    visitors=[2000, 2000],
+    conversions=[200, 260],
+    method="fixed",            # options=FixedOptions(alternative="greater"), ...
+)
+print([f.value for f in result.risk_flags])   # e.g. ["srm_detected"] gates the rest
+print(result.comparisons[0].conclusion)
+arrays = result.to_arrays()                    # one NumPy array per numeric field
+```
+
 **Installation**, pinned to a release:
 ```bash
 pip install git+https://github.com/BasLinders/first-order-engine.git@v3.3.0

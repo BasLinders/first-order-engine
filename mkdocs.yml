@@ -26,6 +26,7 @@ nav:
   - Stability and JSON: stability.md
   - API reference:
       - Overview: reference/index.md
+      - foe.analysis: reference/analysis.md
       - foe.core.models: reference/core-models.md
       - foe.frequentist: reference/frequentist.md
       - foe.bayesian: reference/bayesian.md

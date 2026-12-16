@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    }
+  },
+  "description": "Options of ``method=\"fixed\"``: the score test of ``FrequentistEngine.run_synthesis``.",
+  "properties": {
+    "alternative": {
+      "$ref": "#/$defs/AlternativeHypothesis",
+      "default": "two-sided"
+    },
+    "reduction_factor": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 1.0,
+      "description": "Variance factor φ (see ExperimentInput.reduction_factor).",
+      "title": "Reduction Factor"
+    }
+  },
+  "title": "FixedOptions",
+  "type": "object"
+}

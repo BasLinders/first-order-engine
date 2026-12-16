@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "GSDSpendingMethod": {
+      "description": "Lan-DeMets spending function of a group-sequential test.",
+      "enum": [
+        "pocock",
+        "obrien_fleming"
+      ],
+      "title": "GSDSpendingMethod",
+      "type": "string"
+    }
+  },
+  "description": "Options of ``method=\"group_sequential\"`` (``GSDEngine``).",
+  "properties": {
+    "alternative": {
+      "$ref": "#/$defs/AlternativeHypothesis",
+      "default": "two-sided"
+    },
+    "max_visitors": {
+      "description": "Planned visitors of challenger and control together (t = 1).",
+      "exclusiveMinimum": 0,
+      "title": "Max Visitors",
+      "type": "integer"
+    },
+    "spending_function": {
+      "$ref": "#/$defs/GSDSpendingMethod",
+      "default": "obrien_fleming"
+    }
+  },
+  "required": [
+    "max_visitors"
+  ],
+  "title": "GroupSequentialOptions",
+  "type": "object"
+}

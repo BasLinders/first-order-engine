@@ -503,6 +503,27 @@
       "default": null,
       "description": "Lan-DeMets spending function of a group-sequential test."
     },
+    "srm_alpha": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Level of the sample ratio mismatch check that analyze() runs first.",
+      "title": "Srm Alpha"
+    },
     "tau": {
       "anyOf": [
         {

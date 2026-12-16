@@ -1,0 +1,42 @@
+{
+  "description": "One arm's counts, as analysed.",
+  "properties": {
+    "conversions": {
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "label": {
+      "title": "Label",
+      "type": "string"
+    },
+    "rate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "conversions / visitors.",
+      "title": "Rate"
+    },
+    "visitors": {
+      "title": "Visitors",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "label",
+    "visitors",
+    "conversions",
+    "rate"
+  ],
+  "title": "ArmSummary",
+  "type": "object"
+}

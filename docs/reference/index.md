@@ -8,6 +8,7 @@ listed here is a breaking change.
 
 | Package | What it does |
 |---|---|
+| [`foe.analysis`](analysis.md) | `analyze()`: the SRM check and one method in one result (also `from foe import analyze`) |
 | [`foe.core.models`](core-models.md) | Pydantic input and result models shared by the engines |
 | [`foe.frequentist`](frequentist.md) | z-test synthesis, variance reduction, power, decision risk, Boschloo's exact test |
 | [`foe.bayesian`](bayesian.md) | Beta-Binomial analysis, lift priors, monetary projection |
