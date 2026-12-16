@@ -25,7 +25,7 @@ Each code has one fixed severity:
 | `insufficient_variance` | diagnostic | `FrequentistResult` | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the score test then gives p = 1 for identical arms, and its intervals stay defined | Prefer `BoschlooEngine` (exact) for counts this extreme. |
 | `sparse_conversions` | diagnostic | `FrequentistResult`, `GroupSequentialTrajectory` | an arm has fewer than 5 conversions or 5 non-conversions (for a trajectory: at its last look), where the normal approximation is suspect | Prefer `BoschlooEngine` for a fixed-horizon test, or collect more data. |
 | `relative_interval_undefined` | diagnostic | Lin's adjustment | the relative lift exists but has no interval (`ci_relative` is None): Lin's standard error is undefined. `run_synthesis`'s score interval is defined whenever the control has a conversion, and `BoschlooResult`'s exact interval always | Report the absolute difference and `ci_diff`. |
-| `relative_interval_unbounded` | diagnostic | same | `ci_relative` is (-inf, inf): the control mean is too imprecise to bound a ratio (Fieller's interval of Lin's adjustment) | Report the absolute difference, or collect more control data. |
+| `relative_interval_unbounded` | diagnostic | same | `ci_relative` is (-inf, inf): the control mean is too imprecise to bound a ratio (Fieller's interval of Lin's adjustment on a continuous outcome) | Report the absolute difference, or collect more control data. |
 | `control_inferred` | diagnostic | Lin's adjustment | `control_label` was omitted, so the alphabetically first label was used as the control | Pass `control_label` explicitly. |
 | `high_false_positive_risk` | diagnostic | `DecisionRiskResult` | the false-positive risk at the observed p-value (`fpr_at_p`) is above 0.20 | Treat the win as provisional: replicate it or collect more data. |
 | `fixed_horizon_peeking` | diagnostic | `FrequentistResult`, `BoschlooResult`, Lin's adjustment, `ContinuousMetricResult` | a `look_id` was given: the data are being analyzed more than once, and a fixed-horizon p-value and interval do not keep their error rate under repeated looks | Use the sequential or group-sequential engine for repeated looks, or drop `look_id` for the single pre-planned analysis. |
@@ -58,8 +58,8 @@ rest is measured by the calibration suite, at a nominal 5%, with equal means:
 | lognormal, arms differing in size or shape | Gamma | up to 31% with 12-row arms; per visitor 12.7% at 2,000 and 500 visitors, 7.3% at 40,000 and 10,000, 5.9% at 160,000 and 40,000 |
 | Lomax (a Pareto tail; shape up to 0.4) | heuristic | up to 14.0% |
 | Lomax | Gamma | up to 16.5% |
-| lognormal (σ 1 and 1.5), covariate-adjusted, arms of equal size | `run_lin_adjustment` | at most 5.1% |
-| lognormal (σ 1 and 1.5), covariate-adjusted, arms 1 : 4 | `run_lin_adjustment` | up to 8.4% at 200 and 50 rows, 8.0% at 1,000 and 250 |
+| lognormal (σ 1 and 1.5), covariate-adjusted, arms of equal size | `run_lin_adjustment` | at most 5.0% |
+| lognormal (σ 1 and 1.5), covariate-adjusted, arms 1 : 4 or 4 : 1 | `run_lin_adjustment` | up to 7.6% with 200 control rows, 7.7% with 1,000 |
 
 The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the
 Gamma route also errs with equal arms when they are small and the tail is heavy. To
@@ -69,16 +69,16 @@ are in the [derivation note](dev/derivations/continuous-means.md), §4.6.
 
 ## Lin's adjustment with arms of unequal size
 
-No code is raised for this yet. `run_lin_adjustment` tests with an HC3 standard error and a normal
-reference. With arms of equal size it keeps its error rate. With unequal arms the statistic is
-skewed: on conversions it rejects too often in the direction "the smaller arm is lower", and its
-intervals miss on that side. At a nominal 5% the false-positive rate for that direction is 19.6%
-with 0.5 expected conversions in the smaller arm, 12.3% with 2.5 and 7.6% with 12.5. When a
-variant changes how the outcome depends on the covariate, `ci` also undercovers the effect in the
-population. A fix is planned (roadmap C1.13). Until then, plan arms of equal size for a
-covariate-adjusted analysis of conversions, or analyse conversion counts with `run_synthesis`,
-which corrects for the skew. The rates per design are in the
-[calibration note](dev/design/calibration-gate.md), §9.
+No code is raised for this. Since C1.13 `run_lin_adjustment` tests a binary outcome with a
+skewness-corrected score, so arms of unequal size keep the error rate: at a nominal 5% the
+calibration grid's false-positive rate is at most 5.3% (it was up to 19.6% with 0.5 expected
+conversions in the smaller arm), and each tail of `ci` and `ci_relative` misses at most 3.1% at a
+nominal 2.5%, at about 3 expected conversions in the smaller arm. Its standard error also
+carries the variance of the covariate mean, so `ci` covers the effect in the population when a
+variant changes how the outcome depends on the covariate. Heavy-tailed continuous outcomes
+remain as in the table above. The rates per design are in the
+[calibration note](dev/design/calibration-gate.md), §9, and the method in the
+[derivation note](dev/derivations/lin-unequal-arms.md).
 
 ## Bayesian decision rules
 

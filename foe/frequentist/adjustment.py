@@ -12,13 +12,16 @@ from foe.core.models.rows import LinAdjustmentRow
 from foe.core.models.settings import echo
 from foe.core.settings_echo import correction_for, peeking_flags
 from foe.stats.regression import ols_hc3
+from foe.stats.regression_score import binary_arm, lin_score_z
 from foe.frequentist.confidence import (
     RELATIVE_CI_FIELLER,
+    RELATIVE_CI_SCAS,
     compute_interval_difference,
+    compute_lin_score_intervals,
     compute_relative_interval,
 )
 from foe.frequentist.flags import relative_interval_flags
-from foe.frequentist.inference import apply_sidak, run_ztest
+from foe.frequentist.inference import apply_sidak, p_value_from_z, run_ztest
 
 
 def apply_cuped(
@@ -66,12 +69,28 @@ def run_lin_adjustment(
 ) -> List[LinAdjustmentRow]:
     """
     Lin's Adjustment (2013). More robust than CUPED for heterogeneous effects.
-    Regression: Y ~ Treatment * (Covariate - mean(Covariate)). HC3 robust SEs.
+    Regression: Y ~ Treatment * (Covariate - mean(Covariate)), each
+    challenger's coefficient its effect at the covariate mean. The estimand
+    is the effect in the population the rows were drawn from
+    (docs/dev/derivations/lin-unequal-arms.md).
 
-    Inference follows run_synthesis: z-based p-value for `alternative`,
-    Šidák-adjusted alpha for 3+ variants, and a matching (1 - alpha)
-    interval from compute_interval_difference (one-sided -> one bound
-    unbounded). HC3 inference is normal-based (z, not t).
+    std_err is the HC3 standard error plus the variance of the covariate
+    mean, (b_chal - b_ctrl)^2 sum (x - xbar)^2 / N^2 with b the arms'
+    slopes (Ye, Shao, Yi & Zhao 2023, section 3.4); the sandwich alone
+    holds the sample's covariate mean fixed.
+
+    Binary outcomes (every value 0 or 1): the p-value comes from a
+    skewness-corrected score (Laud 2017, eq. (3)) with the binomial
+    variance and third moment at the regression fitted under the null
+    (least squares, closed form), and ci and ci_relative are the sets of
+    values that score does not reject (root search); ci_relative_method is
+    "scas". With a constant covariate the test is the two-sample score
+    test of run_synthesis at 0. Other outcomes: a z-test on std_err, the
+    Wald interval and Fieller's ci_relative ("fieller"), with the
+    covariate mean's term in the arms' variances and covariance.
+
+    Šidák-adjusted alpha for 3+ variants; one-sided alternatives give one
+    bound, the other side unbounded. Inference is normal-based (z, not t).
 
     Args:
         df:              User-level DataFrame.
@@ -92,12 +111,12 @@ def run_lin_adjustment(
     threshold actually applied. relative_lift is None when the fitted
     control mean is 0.
 
-    ci_relative is Fieller's interval (Fieller 1954) for relative_lift,
-    from the adjusted arm means at the covariate mean and their HC3
-    covariance: control = intercept, challenger = intercept + effect. It
-    excludes 0 exactly when is_significant. None when relative_lift is None
-    or the standard error is nan; (-inf, inf) when the control mean is too
-    imprecise to bound a ratio. ci_relative_method is "fieller" or None.
+    ci_relative is the interval for relative_lift of the arm means at the
+    covariate mean (control = intercept, challenger = intercept + effect).
+    It excludes 0 exactly when is_significant. None when relative_lift is
+    None or the standard error is nan. Fieller's interval is (-inf, inf)
+    when the control mean is too imprecise to bound a ratio; the score's
+    lower limit is -100% when no ratio above 0 is rejected.
 
     risk_flags (see foe.core.models.RiskFlag):
     control_inferred when control_label is omitted;
@@ -114,18 +133,17 @@ def run_lin_adjustment(
     variant. Both match the earlier formula-based version.
 
     Known issues (calibration suite, docs/dev/design/calibration-gate.md,
-    section 9; roadmap C1.13). With arms of equal size the test keeps
-    alpha. With unequal arms the HC3 z-statistic is skewed: on binary
-    outcomes it rejects too often in the direction "the smaller arm is
-    lower", at a nominal 5% up to 19.6% with 0.5 expected conversions in
-    the smaller arm, 12.3% with 2.5 and 7.6% with 12.5; ci and ci_relative
-    miss on the same side. On heavy-tailed outcomes (lognormal, shape 1.5)
-    it reaches 8.4% and shrinks slowly, as every test of means does. When
-    the challenger changes the covariate's slope, the HC3 variance leaves
-    out the variance of the covariate mean, so ci undercovers the effect in
-    the population (each tail 3.2-4.1% at a nominal 2.5% with the slope
-    doubled or removed); with a lift proportional to the outcome this term
-    is small.
+    section 9). On heavy-tailed outcomes (lognormal, shape 1.5) with
+    unequal arms the test reaches 7.7% at a nominal 5% and shrinks slowly,
+    as every test of means does. Binary outcomes keep alpha on the grid
+    (at most 5.3%), and each interval tail misses at most 3.1% at a
+    nominal 2.5%, with about 3 expected conversions in the smaller arm.
+
+    Point of interest (C1.13): before, every outcome used the HC3 z-test
+    alone. With unequal arms it was skewed on binary outcomes (up to 19.6%
+    at a nominal 5% with 0.5 expected conversions in the smaller arm), and
+    when the challenger changed the covariate's slope ci undercovered the
+    population effect.
 
     Point of interest (fixed in the native rewrite, dependency-reduction
     step 3): the earlier version built a model formula from the column
@@ -181,35 +199,64 @@ def run_lin_adjustment(
         [(d[variant_col] == c).to_numpy(dtype=float) for c in challengers]
     ) if challengers else np.empty((len(d), 0))
     X = np.column_stack([np.ones(len(d)), dummies, x, dummies * x[:, None]])
-    model = ols_hc3(X, d[target_kpi].to_numpy(dtype=float))
+    y = d[target_kpi].to_numpy(dtype=float)
+    model = ols_hc3(X, y)
     control_mean = float(model.params[0])
+    k = len(challengers)
+    # Variance of the covariate mean: Var(m_a) gains b_a**2 * spread
+    # (Ye, Shao, Yi & Zhao 2023, section 3.4).
+    spread = float(((x - x.mean()) ** 2).sum() / len(d) ** 2) if len(d) else 0.0
+    slope_ctrl = float(model.params[1 + k]) if len(d) else 0.0
+    binary = bool(len(d)) and bool(np.isin(y, (0.0, 1.0)).all())
+    arm_ids = d[variant_col].to_numpy()
+    arm_ctrl = None
 
     results = []
     for j, challenger in enumerate(challengers, start=1):
         ate = float(model.params[j])
-        se = float(model.bse[j])
+        slope_chal = slope_ctrl + float(model.params[1 + k + j])
+        # Arm means at the covariate mean: control b = beta_0, challenger
+        # a = beta_0 + beta_j. Var(a), Var(b), Cov(a, b) from the HC3 matrix
+        # plus the covariate mean's term.
+        cov = model.cov
+        var_ctrl = float(cov[0, 0]) + slope_ctrl**2 * spread
+        var_chal = max(float(cov[0, 0] + 2 * cov[0, j] + cov[j, j]), 0.0)
+        var_chal += slope_chal**2 * spread
+        cov_arms = float(cov[0, 0] + cov[0, j]) + slope_chal * slope_ctrl * spread
+        se = math.sqrt(max(float(cov[j, j]), 0.0)
+                       + (slope_chal - slope_ctrl) ** 2 * spread)
+        if not math.isfinite(float(model.bse[j])):
+            se = float("nan")
+        finite = all(map(math.isfinite, (se, var_ctrl, var_chal, cov_arms)))
+        rel_method = RELATIVE_CI_FIELLER
         # nan SE: the variant is fit exactly (e.g. 2 users for its own
         # intercept and slope), so its uncertainty is undefined. Report
         # that as nan rather than letting it read as p = 1.
-        p_val = (
-            run_ztest(ate, se, alternative)
-            if math.isfinite(se) else float("nan")
-        )
-        # Arm means at the covariate mean: control b = beta_0, challenger
-        # a = beta_0 + beta_j. Var(a), Var(b), Cov(a, b) from the HC3 matrix.
-        cov = model.cov
-        var_ctrl = float(cov[0, 0])
-        var_chal = max(float(cov[0, 0] + 2 * cov[0, j] + cov[j, j]), 0.0)
-        cov_arms = float(cov[0, 0] + cov[0, j])
-        ci_rel = (
-            compute_relative_interval(
+        if not math.isfinite(se):
+            p_val = float("nan")
+            ci = compute_interval_difference(ate, se, adj_alpha, alternative)
+            ci_rel = None
+        elif binary and finite:
+            # Binary outcome: skewness-corrected score (lin-unequal-arms.md).
+            if arm_ctrl is None:
+                arm_ctrl = binary_arm(x[arm_ids == baseline], y[arm_ids == baseline])
+            arm_chal = binary_arm(x[arm_ids == challenger], y[arm_ids == challenger])
+            z_stat = lin_score_z(arm_chal, arm_ctrl, 0.0, 1.0, spread)
+            p_val = p_value_from_z(z_stat, alternative)
+            ci, ci_rel = compute_lin_score_intervals(
+                arm_chal, arm_ctrl, spread, adj_alpha, alternative
+            )
+            rel_method = RELATIVE_CI_SCAS
+        else:
+            p_val = run_ztest(ate, se, alternative)
+            ci = compute_interval_difference(ate, se, adj_alpha, alternative)
+            ci_rel = compute_relative_interval(
                 control_mean + ate, control_mean, var_chal, var_ctrl,
                 cov_arms, adj_alpha, alternative,
-            )
-            if all(map(math.isfinite, (se, var_ctrl, var_chal, cov_arms)))
-            else None
-        )
+            ) if finite else None
         relative_lift = ate / control_mean if control_mean != 0 else None
+        if relative_lift is None:
+            ci_rel = None
         flags = relative_interval_flags(relative_lift, ci_rel)
         if control_label is None:
             flags.append(RiskFlag.CONTROL_INFERRED)
@@ -224,10 +271,10 @@ def run_lin_adjustment(
                 is_significant=bool(p_val < adj_alpha),
                 absolute_lift=ate,
                 relative_lift=relative_lift,
-                ci=list(compute_interval_difference(ate, se, adj_alpha, alternative)),
+                ci=list(ci),
                 std_err=se,
                 ci_relative=list(ci_rel) if ci_rel is not None else None,
-                ci_relative_method=RELATIVE_CI_FIELLER if ci_rel is not None else None,
+                ci_relative_method=rel_method if ci_rel is not None else None,
                 risk_flags=flags,
                 analysis_settings=settings,
             )

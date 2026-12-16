@@ -3,6 +3,11 @@ foe.stats.regression.ols_hc3 and FrequentistEngine.run_lin_adjustment against
 R: lm(y ~ variant * cc) with sandwich::vcovHC(type = "HC3"), R 4.6.2,
 sandwich 3.1.3. Reference values are pinned so the tests don't depend on
 statsmodels.
+
+The engine's standard error adds the covariate mean's variance term,
+(b_challenger - b_control)^2 sum (x - xbar)^2 / N^2 over the fitted rows
+(docs/dev/derivations/lin-unequal-arms.md, section 3.4), to R's HC3 variance;
+population_term computes it here from per-arm least-squares slopes.
 """
 
 import math
@@ -12,6 +17,7 @@ import pandas as pd
 import pytest
 
 from foe.frequentist import FrequentistEngine
+from foe.stats.distributions import norm
 from foe.stats.regression import ols_hc3
 
 
@@ -47,6 +53,23 @@ R_REF = {
 }
 
 
+def population_term(df, variant, control="control", x_col="pre", y_col="y",
+                    variant_col="variant"):
+    """(b_variant - b_control)^2 * sum (x - mean x)^2 / N^2 over the complete rows."""
+    d = df.dropna(subset=[x_col, y_col, variant_col])
+    x = d[x_col].to_numpy(dtype=float)
+
+    def slope(label):
+        arm = d[d[variant_col] == label]
+        xa = arm[x_col].to_numpy(dtype=float)
+        if np.ptp(xa) == 0:
+            return 0.0
+        return np.polyfit(xa, arm[y_col].to_numpy(dtype=float), 1)[0]
+
+    spread = ((x - x.mean()) ** 2).sum() / len(d) ** 2
+    return (slope(variant) - slope(control)) ** 2 * spread
+
+
 @pytest.mark.parametrize("case", list(R_REF))
 def test_lin_adjustment_matches_r(case):
     kwargs, ref, intercept = R_REF[case]
@@ -55,9 +78,13 @@ def test_lin_adjustment_matches_r(case):
     assert [r.variant for r in res] == ["B", "C"]
     for r in res:
         ate, se, p = ref[r.variant]
+        se_population = math.sqrt(se**2 + population_term(df, r.variant))
         assert r.absolute_lift == pytest.approx(ate, rel=1e-10)
-        assert r.std_err == pytest.approx(se, rel=1e-10)
-        assert r.p_value == pytest.approx(p, rel=1e-9)
+        assert r.std_err == pytest.approx(se_population, rel=1e-10)
+        assert r.p_value == pytest.approx(
+            2 * norm.sf(abs(ate / se_population)), rel=1e-9)
+        if case == "constant covariate":
+            assert r.p_value == pytest.approx(p, rel=1e-9)  # no slopes, R's p
         assert r.relative_lift == pytest.approx(ate / intercept, rel=1e-10)
 
 
@@ -71,8 +98,9 @@ def test_lin_accepts_awkward_column_names_and_labels():
     )
     by_label = {r.variant: r for r in res}
     ate, se, _ = R_REF["heteroskedastic"][1]["B"]
+    se_population = math.sqrt(se**2 + population_term(lin_frame(), "B"))
     assert by_label["B's arm"].absolute_lift == pytest.approx(ate, rel=1e-10)
-    assert by_label["B's arm"].std_err == pytest.approx(se, rel=1e-10)
+    assert by_label["B's arm"].std_err == pytest.approx(se_population, rel=1e-10)
 
 
 def test_lin_ignores_missing_variant_labels():
@@ -97,9 +125,15 @@ def test_lin_exactly_fit_variant_is_undefined_and_isolated():
     assert math.isnan(z.std_err) and math.isnan(z.p_value)
     assert all(math.isnan(b) for b in z.ci)
     assert z.is_significant is False
+    # The other arms' HC3 variances are unchanged; only the covariate mean's
+    # term moves, as the stray rows add to the covariate's spread.
     for r in base:
-        assert math.isfinite(res[r.variant].std_err)
-        assert res[r.variant].std_err == pytest.approx(r.std_err, rel=1e-9)
+        new = res[r.variant]
+        assert math.isfinite(new.std_err)
+        assert new.absolute_lift == pytest.approx(r.absolute_lift, rel=1e-9)
+        hc3_base = r.std_err**2 - population_term(lin_frame(), r.variant)
+        hc3_new = new.std_err**2 - population_term(df, r.variant)
+        assert hc3_new == pytest.approx(hc3_base, rel=1e-9)
 
 
 # --- ols_hc3 ------------------------------------------------------------------
