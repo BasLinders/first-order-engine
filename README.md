@@ -15,31 +15,36 @@ FOE is, by default, a **pure Python library**. It has no opinion about where you
 
 ---
 
-## Two-Repository Architecture
+## How FOE Is Used
 
-FOE is one half of a two-repository system. The separation of concerns is deliberate:
+FOE is a library: a caller installs it pinned to a release tag and calls the engines like any
+other Python package. Getting data in and sending results out is the caller's job. The stats
+engines (`foe.frequentist`, `foe.bayesian`, `foe.sequential`, etc.) never know or care where the
+data came from. `foe.data.DataEngine` is how a caller can *get* data from BigQuery/GA4 into a
+shape those engines accept; no engine depends on it.
 
-| Repository | Role |
-|---|---|
-| **`first-order-engine`** *(this repo)* | Pure Python library. Statistical computation only, plus one opt-in exception: `foe.data` (BigQuery/GA4 extraction — see below), gated behind an extra and never imported by the stats engines. |
-| [`first-order-pipeline`](https://github.com/BasLinders/first-order-pipeline) | ETL pipeline. Fetches data from BigQuery, imports FOE, runs the engines, pushes results to Airtable (DEFERRED). |
-
-The pipeline repo installs FOE as a dependency, pinned to a release tag (`pip install git+https://github.com/BasLinders/first-order-engine.git@v3.4.0`), and calls it like any other Python package. The stats engines (`foe.frequentist`, `foe.bayesian`, `foe.sequential`, etc.) never know or care that BigQuery or Airtable exist — `foe.data.DataEngine` is how a caller *gets* data into a shape those engines accept, not something the engines depend on.
+```bash
+pip install git+https://github.com/BasLinders/first-order-engine.git@v3.4.0
+```
 
 ```mermaid
 graph LR
-    subgraph "first-order-pipeline"
-        BQ[(BigQuery)] -->|fetch_bigquery_data| T[Transform to ExperimentInput]
+    subgraph "Caller (app, pipeline, notebook)"
+        SRC[(Data source)] --> T[Counts or row-level data]
         T --> FOE
-        FOE -->|statistical results| AT[Report]
+        FOE -->|models / JSON| OUT[Report, dashboard, decision]
     end
 
     subgraph "first-order-engine (this repo)"
-        FOE[foe.frequentist\nfoe.bayesian\nfoe.sequential\n...]
+        FOE[foe.analyze\nfoe.frequentist\nfoe.bayesian\nfoe.sequential\n...]
     end
 ```
 
-This design means FOE can be integrated into any other platform — a Django app, a Streamlit dashboard, a Jupyter notebook, a different cloud provider — simply by importing it. Results are Pydantic models, or plain dicts and DataFrames for a few engines; the models and dicts serialize to JSON with a published schema, so they can also cross a network boundary. The pipeline is an illustrative, production-ready reference implementation of one such integration.
+That way FOE fits into any platform: a Streamlit dashboard (its main consumer is one), a Django
+app, a scheduled pipeline or a Jupyter notebook. Every result is a Pydantic model that serializes
+to JSON with a published schema, so results can also cross a network boundary. The
+[`first-order-pipeline`](https://github.com/BasLinders/first-order-pipeline) repository, an
+earlier ETL design from BigQuery to Airtable, is not in use and does not import FOE.
 
 ---
 
@@ -55,15 +60,20 @@ first-order-engine/
 ├── .flake8
 ├── .github/
 │   └── workflows/
-│       ├── test.yml             # Lint + unit tests across Python 3.11–3.14
+│       ├── test.yml             # Lint, unit tests on Python 3.11–3.14, minimum versions, calibration
+│       ├── pull-request.yml     # Conventional PR title and a changelog fragment
 │       └── docs.yml             # Builds and publishes the documentation site
 │
 ├── foe/                         # The importable package
-│   ├── __init__.py
+│   ├── __init__.py              # Exposes analyze (loaded on first use)
 │   ├── schemas.py               # JSON schemas of every input and output; to_json / from_json
+│   ├── analysis/                # Import from foe.analysis (or `from foe import analyze`)
+│   │   └── facade.py            # analyze(): SRM check plus one method, one AnalysisResult
 │   ├── core/
 │   │   ├── models/              # Pydantic input/output models; import from foe.core.models
 │   │   │   ├── base.py          # FoeModel base (JSON encoding), SCHEMA_VERSION
+│   │   │   ├── analysis.py      # analyze() options and AnalysisResult
+│   │   │   ├── settings.py      # AnalysisSettings (the settings echo) and prior settings
 │   │   │   ├── flags.py         # RiskFlag codes and severities
 │   │   │   ├── rows.py          # Row results: Lin, SRM and interaction rows
 │   │   │   ├── trajectory.py    # Sequential and group-sequential trajectories
@@ -72,16 +82,25 @@ first-order-engine/
 │   │   │   ├── frequentist.py   # Frequentist, Boschloo and decision-risk results
 │   │   │   ├── bayesian.py      # BayesianResult
 │   │   │   ├── continuous.py    # Continuous metric config and results
+│   │   │   ├── continuous_options.py  # Continuous approaches and analysis units
 │   │   │   ├── sequential.py    # Sequential config and data points
 │   │   │   ├── forecasting.py   # Forecasting config and results
 │   │   │   ├── extraction.py    # BigQuery/GA4 connection, filters, KPIs, experiment extraction params
 │   │   │   ├── event_log.py     # Event log (process mining) extraction params
 │   │   │   └── timeseries.py    # Time-series extraction params
 │   │   ├── validators.py        # Cross-field validation logic
-│   │   └── priors.py            # Informed Beta prior construction
+│   │   ├── input_hash.py        # input_hash: fingerprint of the data a call read
+│   │   ├── settings_echo.py     # Builds analysis_settings for ExperimentInput engines
+│   │   ├── wording.py           # Number formatting shared by the conclusion texts
+│   │   ├── version.py           # __version__
+│   │   └── priors.py            # get_informed_beta_prior (deprecated; use history=)
 │   ├── stats/                   # Native statistics on NumPy and SciPy's numerical primitives
 │   │   ├── distributions.py     # norm, chi2, f, beta, gamma
 │   │   ├── proportions.py       # Wilson and Newcombe intervals
+│   │   ├── score.py             # Skewness-corrected score test and intervals (Laud 2017)
+│   │   ├── regression_score.py  # Skewness-corrected score for Lin's adjustment on binary outcomes
+│   │   ├── exact_unconditional.py  # Exact unconditional score intervals (Boschloo)
+│   │   ├── group_sequential.py  # Group-sequential boundaries (recursive integration)
 │   │   ├── ratio.py             # Fieller and MOVER intervals for ratios
 │   │   ├── regression.py        # OLS with HC3 standard errors
 │   │   ├── oneway.py            # One-way ANOVA and residuals
@@ -102,7 +121,8 @@ first-order-engine/
 │   │   ├── flags.py             # Risk-flag checks shared by the frequentist engines
 │   │   └── boschloo.py          # BoschlooEngine (exact test)
 │   ├── bayesian/                # Import from foe.bayesian
-│   │   └── engine.py            # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
+│   │   ├── engine.py            # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
+│   │   └── priors.py            # Beta and lift priors, history, Monte Carlo errors
 │   ├── sequential/              # Import from foe.sequential
 │   │   ├── engine.py            # SequentialEngine (LLR bounds, trajectory processing)
 │   │   └── gsd_engine.py        # GSDEngine (group-sequential designs)
@@ -131,6 +151,7 @@ first-order-engine/
 │   │   ├── gamma.py             # Gamma / two-part hurdle fits and LRT post-hoc
 │   │   ├── gamma_means.py       # Gamma route test of means (Wald), post-hoc, goodness of fit
 │   │   ├── two_part.py          # Conversion and spend-per-buyer breakdown of zero-inflated KPIs
+│   │   ├── lognormal.py         # Lognormal test of means (generalized variable)
 │   │   ├── negbin.py            # Count-KPI gate, NB2 fit and LRT post-hoc
 │   │   ├── outliers.py          # Outlier detection and winsorizing
 │   │   ├── monetary.py          # Business case projection
@@ -158,10 +179,15 @@ first-order-engine/
 │   ├── schemas/                 # Committed JSON schema of every public type
 │   ├── risk-flags.md            # Every risk-flag code, its trigger and what to do
 │   ├── stability.md             # What each release may change; JSON encoding
+│   ├── changelog.md             # The changelog on the documentation site
 │   └── dev/                     # Roadmap, design notes and derivations
 │
+├── changes/                     # Changelog fragments, one per pull request (see README.md there)
+│
 ├── tools/
+│   ├── changelog.py             # Checks fragments; builds a release section of CHANGELOG.md
 │   ├── check_docstrings.py      # Fails on docstrings the API docs cannot parse
+│   ├── griffe_facades.py        # Docs-build extension: renders the engines' facade methods
 │   └── export_schemas.py        # Writes docs/schemas/ from foe.schemas
 │
 ├── r_validation/                # Checks FOE's statistics against independent R implementations
@@ -175,11 +201,16 @@ first-order-engine/
 │   ├── 05_pretest_planning.ipynb          # PretestEngine vs independent power formulas
 │   ├── 06_sequential_msprt.ipynb          # SequentialEngine vs integrated mixture LR
 │   ├── 07_interaction_glm.ipynb           # InteractionEngine vs binomial glm
-│   └── 08_relative_lift_intervals.ipynb   # Relative-lift intervals vs a numerical test inversion
+│   ├── 08_relative_lift_intervals.ipynb   # Relative-lift intervals vs a numerical test inversion
+│   └── 09–19_*.ipynb                      # Group-sequential boundaries, score statistics, the
+│                                          # calibration slices' exact rates, Boschloo intervals,
+│                                          # Lin's score and the Bayesian priors (see its README)
 │
 └── tests/                       # pytest suite: one test_<area>.py per engine or module,
-                                 # plus the public-API pin, the dependency boundary,
-                                 # coverage calibration and the schema snapshot
+    │                            # plus the public-API pin, the dependency boundary,
+    │                            # interval-coverage checks and the schema snapshot
+    └── calibration/             # Calibration gate: false-positive rates and coverage per
+                                 # engine (pytest -m calibration; its own CI job)
 ```
 
 ---
@@ -247,9 +278,9 @@ pip install git+https://github.com/BasLinders/first-order-engine.git@v3.4.0
 Every result is built to be read by a program as well as by a person.
 
 - **Risk flags.** Each result carries `risk_flags`: stable, machine-readable codes for conditions that change how it should be read, such as `srm_detected` (gating: resolve it before reading anything else), `sparse_conversions` or `relative_interval_unbounded`. The `conclusion` and `warning` texts stay for people. Every code is listed on the [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/) page.
-- **JSON that round-trips.** Models serialize with `model_dump_json()` and validate back with `model_validate_json()`. Infinite and NaN values are written as `"Infinity"`, `"-Infinity"` and `"NaN"`, so the output is valid JSON. For the engines that return plain dicts, use `foe.schemas.to_json`.
+- **JSON that round-trips.** Models serialize with `model_dump_json()` and validate back with `model_validate_json()`. Infinite and NaN values are written as `"Infinity"`, `"-Infinity"` and `"NaN"`, so the output is valid JSON. For a list of results, use `foe.schemas.to_json` and `foe.schemas.from_json`.
 - **Published schemas.** `foe.schemas.all_schemas()` gives the JSON schema of every input and output; a copy of each is committed in `docs/schemas/` and served with the docs. Every result carries `schema_version`.
-- **Stability.** Field names, dict keys and flag codes change only in a major release. See [stability and JSON](https://baslinders.github.io/first-order-engine/stability/).
+- **Stability.** Field names and flag codes change only in a major release. See [stability and JSON](https://baslinders.github.io/first-order-engine/stability/).
 
 ```python
 from foe import schemas
@@ -303,10 +334,13 @@ APIs. See `foe/data/engine.py` and `foe/core/models/extraction.py`,
 ## Core Algorithmic Pillars
 
 ### 1. Hybrid Inference (Bayesian & Frequentist)
-FOE calculates both traditional **p-values** for significance thresholds and **Bayesian Posterior Probabilities** to provide intuitive "Probability of Being Best" metrics for stakeholders. The fixed-horizon test of conversion rates is the skewness-corrected score test, which keeps its false-positive rate with uneven traffic splits. Relative lift comes with its own confidence interval (the score interval for the ratio; Fieller's interval for Lin's adjustment; MOVER with Wilson limits for Boschloo's test): dividing the absolute interval by the control rate understates the uncertainty for gains.
+FOE calculates both traditional **p-values** for significance thresholds and **Bayesian Posterior Probabilities** to provide intuitive "Probability of Being Best" metrics for stakeholders. The fixed-horizon test of conversion rates is the skewness-corrected score test, which keeps its false-positive rate with uneven traffic splits. Relative lift comes with its own confidence interval (the score interval for the ratio; Fieller's interval for Lin's adjustment; an exact unconditional score interval for Boschloo's test): dividing the absolute interval by the control rate understates the uncertainty for gains.
 
-### 2. "Always Valid" Sequential Analysis
-Unlike traditional alpha-spending models, FOE employs an **Always Valid** sequential method. By utilizing **Log-Likelihood Ratios (LLR)** and dynamic upper/lower bounds based on $\alpha$ and $\beta$, the engine allows for continuous monitoring and early-exit functionality without inflating Type I error or requiring a fixed sample size.
+### 2. Sequential Analysis
+Two ways to look at a running test more than once:
+
+- **Always valid (mSPRT):** a mixture likelihood ratio that may be checked after every visitor, with no planned sample size. Its false-positive guarantee is approximate, because the binomial variance is plugged in; the calibration suite measured at most 2.3% at a nominal 5%. The futility boundary, from $\beta$, is FOE's own addition and has no error guarantee for effects below the MDE.
+- **Group-sequential (alpha spending):** O'Brien–Fleming-type or Pocock-type boundaries for a planned number of visitors. Each look spends only its increment of alpha, given that no earlier look crossed (Lan–DeMets), so the planned alpha holds over all looks.
 
 ### 3. Automated SRM Detection
 Sample Ratio Mismatch (SRM) is the "silent killer" of experiments. The engine monitors traffic distributions using Chi-Squared goodness-of-fit tests to flag data quality issues before they corrupt results. A mismatch raises the gating risk flag `srm_detected`.
@@ -319,7 +353,7 @@ Two methods:
 - `screen_pairwise_interactions`: the screen large experimentation platforms run over overlapping tests. For every pair of tests it computes the closed-form interaction from the pair's table (summed over the other tests), with a joint Wald test per pair and Benjamini-Hochberg FDR control across all terms. It has no limit on the number of tests. With two tests it gives the same result as the factorial model.
 
 ### 5. Automated Decision Trees
-Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — **ANOVA** with Tukey HSD for normal data with equal variances, and otherwise **Welch's ANOVA** with Games-Howell, which still tests means on non-normal data. A rank test (Mann-Whitney / Kruskal-Wallis) is reported alongside as a distribution test, and takes over, with Dunn's post-hoc, only when there are too few rows to test normality or Welch's ANOVA can't be computed. Discrete count KPIs are routed to **Negative Binomial** regression, and zero-inflated per-visitor KPIs get a two-part breakdown (conversion and spend per buyer).
+Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — **ANOVA** with Tukey HSD for normal data with equal variances, and otherwise **Welch's ANOVA** with Games-Howell, which still tests means on non-normal data. Non-normal data whose log values look normal get a **lognormal test of means** (Krishnamoorthy and Mathew's generalized variable). A rank test (Mann-Whitney / Kruskal-Wallis) is reported alongside as a distribution test, and takes over, with Dunn's post-hoc, only when there are too few rows to test normality or Welch's ANOVA can't be computed. Discrete count KPIs get Welch's test on the counts, with a **Negative Binomial** fit reported for their dispersion, and zero-inflated per-visitor KPIs get a two-part breakdown (conversion and spend per buyer). On heavy tails that are not lognormal no test of means keeps its error rate at every sample size; [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/) lists the measured rates.
 
 ### 6. Advanced Test Planning
 Integrated duration calculators ensure every experiment is sized correctly for the expected MDE (Minimum Detectable Effect), with analytical and bootstrap-based power estimates.
@@ -331,8 +365,8 @@ Each engine turns its numbers into a **natural language conclusion** for stakeho
 
 ## Technical Overview
 
-* **Sequential Logic:** LLR-based bounds derived from $\alpha$ (Type I error) and $\beta$ (Type II error), ensuring validity at any sample size ($n$).
-* **Multiple Comparisons:** Šidák correction applied automatically when more than two variants are present; Benjamini-Hochberg FDR control in the pairwise interaction screen.
+* **Sequential Logic:** mSPRT bounds from $\alpha$ (with Bonferroni across challengers) and $\beta$; group-sequential boundaries from a Lan-DeMets spending function (with Šidák across challengers).
+* **Multiple Comparisons:** with more than two variants the fixed-horizon, exact and group-sequential tests apply Šidák automatically and the mSPRT applies Bonferroni. The Bayesian probabilities are not corrected, and their conclusions say so. The pairwise interaction screen controls the false discovery rate (Benjamini-Hochberg).
 * **Monetary Projection:** Beta-Binomial posterior combined with log-normal AOV sampling to produce expected uplift, risk, and net contribution over a configurable projection horizon.
 * **Safeguards:** SRM checks, outlier detection and winsorizing, an exact test (Boschloo) for small counts, and structured risk flags on every result.
 * **Native statistics:** `foe.stats` implements the methods on NumPy and SciPy's numerical primitives (`scipy.special`, `scipy.optimize`). A few engines still call `scipy.stats` directly until their native replacements land.
@@ -341,7 +375,7 @@ Each engine turns its numbers into a **natural language conclusion** for stakeho
 
 ## Why First Order Engine?
 
-Most tools tell you whether a result is significant. The First Order Engine also tells you **where the effect comes from** (which segments, which part of the funnel, how tests interact), what it's worth in money with honest uncertainty, and lets you monitor a test continuously without inflating false positives. Its statistics are validated against independent R implementations, and its results come with machine-readable risk flags and published JSON schemas, so another program can act on them safely.
+Most tools tell you whether a result is significant. The First Order Engine also tells you **where the effect comes from** (which segments, which part of the funnel, how tests interact), what it's worth in money with honest uncertainty, and lets you monitor a running test with a sequential method built for repeated looks. Its statistics are validated against independent R implementations, a calibration suite in CI measures every engine's false-positive rate and interval coverage by simulation or exact enumeration, and its results come with machine-readable risk flags and published JSON schemas, so another program can act on them safely.
 
 ---
 
