@@ -156,10 +156,10 @@ def test_one_sided_interval_is_not_unbounded():
 def test_boschloo_relative_interval_defined_and_never_sparse():
     # The exact interval is defined with no challenger conversions (lower
     # limit -100%), so relative_interval_undefined does not occur here.
-    (r,) = BoschlooEngine().run(ExperimentInput(visitors=[40, 40], conversions=[3, 0]))
+    (r,) = BoschlooEngine().run(ExperimentInput(visitors=[20, 20], conversions=[3, 0]))
     assert r.risk_flags == []
     assert r.ci_relative[0] == -1.0
-    (ok,) = BoschlooEngine().run(ExperimentInput(visitors=[40, 40], conversions=[3, 2]))
+    (ok,) = BoschlooEngine().run(ExperimentInput(visitors=[20, 20], conversions=[3, 2]))
     assert ok.risk_flags == []
 
 

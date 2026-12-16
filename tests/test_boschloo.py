@@ -37,7 +37,7 @@ def test_direction_mapping_matches_alternative(engine):
 
 def test_zero_conversion_control_reads_positive(engine):
     """ctrl 0/300, chal 15/300: significant, positive, uplift undefined."""
-    r = _run(engine, [300, 300], [0, 15])[0]
+    r = _run(engine, [60, 60], [0, 8])[0]
     assert r.is_significant
     assert r.absolute_diff > 0
     assert r.uplift is None
@@ -46,10 +46,10 @@ def test_zero_conversion_control_reads_positive(engine):
     assert r.ci_diff[0] > 0
 
 
-@pytest.mark.parametrize("conversions", [[0, 0], [200, 200]])
+@pytest.mark.parametrize("conversions", [[0, 0], [40, 40]])
 def test_identical_degenerate_arms_are_not_significant(engine, conversions):
     """Both arms at 0% or 100%: p = 1, and the CI is not a zero-width point."""
-    r = _run(engine, [200, 200], conversions)[0]
+    r = _run(engine, [40, 40], conversions)[0]
     assert r.p_value == pytest.approx(1.0)
     assert not r.is_significant
     assert r.ci_diff[0] < 0 < r.ci_diff[1]
@@ -70,21 +70,21 @@ def test_at_least_as_powerful_as_fisher(engine):
 
 
 def test_flat_result_is_inconclusive(engine):
-    r = _run(engine, [150, 150], [10, 11])[0]
+    r = _run(engine, [40, 40], [10, 11])[0]
     assert not r.is_significant
     assert r.conclusion.startswith("Inconclusive")
     assert r.uplift == pytest.approx(0.1)
 
 
 def test_negative_result(engine):
-    r = _run(engine, [200, 200], [25, 5])[0]
+    r = _run(engine, [60, 60], [15, 3])[0]
     assert r.is_significant
     assert r.absolute_diff < 0
     assert r.conclusion.startswith("Significant Negative Impact")
 
 
 def test_sidak_applied_for_multiple_variants(engine):
-    results = _run(engine, [100, 100, 100], [5, 6, 7])
+    results = _run(engine, [30, 30, 30], [3, 4, 5])
     assert len(results) == 2
     expected = apply_sidak(0.05, 3)
     assert all(r.alpha == pytest.approx(expected) for r in results)
@@ -93,7 +93,7 @@ def test_sidak_applied_for_multiple_variants(engine):
 
 @pytest.mark.parametrize("alternative,side", [(GREATER, 1), (LESS, 0)])
 def test_one_sided_interval_is_unbounded_on_one_side(engine, alternative, side):
-    r = _run(engine, [200, 200], [10, 20], alternative=alternative)[0]
+    r = _run(engine, [40, 40], [2, 4], alternative=alternative)[0]
     assert math.isinf(r.ci_diff[side])
     assert not math.isinf(r.ci_diff[1 - side])
 
@@ -123,7 +123,7 @@ def test_rejects_large_arms_by_default(engine):
 
 
 def test_size_limit_is_configurable():
-    r = _run(BoschlooEngine(max_visitors_per_arm=50), [50, 50], [1, 8])[0]
+    r = _run(BoschlooEngine(max_visitors_per_arm=20), [20, 20], [1, 8])[0]
     assert r.test_method == "boschloo_exact"
     with pytest.raises(ValueError):
-        _run(BoschlooEngine(max_visitors_per_arm=50), [51, 50], [1, 8])
+        _run(BoschlooEngine(max_visitors_per_arm=20), [21, 20], [1, 8])

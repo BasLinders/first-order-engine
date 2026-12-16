@@ -93,7 +93,8 @@ def test_version_matches_pyproject():
 def all_results():
     data = experiment(visitors=[100, 100, 100], conversions=[10, 12, 14])
     yield "frequentist", FrequentistEngine.run_synthesis(data)[0]
-    yield "boschloo", BoschlooEngine().run(data)[0]
+    # Small arms: Boschloo's exact intervals take seconds at 100 visitors an arm.
+    yield "boschloo", BoschlooEngine().run(experiment(visitors=[30] * 3, conversions=[3, 4, 5]))[0]
     yield "bayesian", BayesianEngine(seed=1).run_probability_analysis(data, n_samples=2000)[0]
     yield "risk", assess_risk(0.01)
     yield "continuous", ContinuousMetricEngine.run_comparison_suite(
@@ -185,7 +186,7 @@ def test_two_arms_have_no_correction_and_boschloo_alpha_agrees():
     data = experiment()
     s = FrequentistEngine.run_synthesis(data)[0].analysis_settings
     assert s.correction == Correction.NONE and s.alpha_per_comparison == pytest.approx(0.05)
-    data3 = experiment(visitors=[100] * 3, conversions=[10, 12, 14])
+    data3 = experiment(visitors=[30] * 3, conversions=[3, 4, 5])
     b = BoschlooEngine().run(data3)[0]
     assert b.analysis_settings.alpha_per_comparison == b.alpha
 
@@ -284,7 +285,7 @@ def test_labels_do_not_enter_the_hash():
 
 
 def test_engines_on_one_input_share_the_hash():
-    data = experiment()
+    data = experiment(visitors=[30, 30], conversions=[3, 6])  # small: Boschloo's intervals are exact
     hashes = {
         FrequentistEngine.run_synthesis(data)[0].analysis_settings.input_hash,
         BoschlooEngine().run(data)[0].analysis_settings.input_hash,
@@ -382,7 +383,7 @@ def test_seeded_engine_stays_deterministic_over_calls():
 
 
 def test_look_id_flags_fixed_horizon_results_only():
-    data = experiment(look_id="2026-12-13")
+    data = experiment(visitors=[30, 30], conversions=[3, 6], look_id="2026-12-13")
     assert PEEK in FrequentistEngine.run_synthesis(data)[0].risk_flags
     assert PEEK in BoschlooEngine().run(data)[0].risk_flags
     lin = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl", look_id="l")
