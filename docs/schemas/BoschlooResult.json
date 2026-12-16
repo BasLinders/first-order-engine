@@ -611,7 +611,7 @@
       "description": "How this result was computed: settings as used, input_hash, look_id and FOE version (AnalysisSettings). None only in JSON written before FOE 2.3."
     },
     "ci_diff": {
-      "description": "Newcombe hybrid-score interval for absolute_diff at the same alpha. Not an inversion of Boschloo's test, so in rare borderline cases it can disagree with is_significant. One-sided tests produce an unbounded side, as in FrequentistResult.",
+      "description": "Exact unconditional score interval for absolute_diff at the same alpha and direction (each tail at most alpha / 2 two-sided, up to accepted islands narrower than the limit search's step). It inverts the exact score test, not Boschloo's test, so in borderline cases it can disagree with is_significant. One-sided tests produce an unbounded side, as in FrequentistResult.",
       "maxItems": 2,
       "minItems": 2,
       "prefixItems": [
@@ -650,7 +650,7 @@
       "type": "array"
     },
     "ci_method": {
-      "default": "newcombe_hybrid_score",
+      "default": "exact_unconditional_score",
       "title": "Ci Method",
       "type": "string"
     },
@@ -698,7 +698,7 @@
         }
       ],
       "default": null,
-      "description": "Interval for uplift: MOVER on the log scale with Wilson limits, the relative counterpart of the Newcombe interval, at the same alpha and direction. Like ci_diff, not an inversion of Boschloo's test. None when either arm has no conversions.",
+      "description": "Exact unconditional score interval for uplift at the same alpha and direction, built like ci_diff. Defined with zero counts: lower limit -100% when the challenger has no conversions, upper limit +inf when the control has none.",
       "title": "Ci Relative"
     },
     "ci_relative_method": {
@@ -711,7 +711,7 @@
         }
       ],
       "default": null,
-      "description": "'mover_wilson_log'; None when ci_relative is None.",
+      "description": "'exact_unconditional_score'.",
       "title": "Ci Relative Method"
     },
     "conclusion": {

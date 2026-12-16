@@ -22,8 +22,17 @@ Limitations:
     and is rejected.
   * Tests H0: p_challenger = p_control only. It does not do non-inferiority
     (shifted-null) testing.
-  * The reported interval is Newcombe's hybrid score interval, not an exact
-    interval obtained by inverting this test.
+  * The intervals (ci_diff, ci_relative) are exact unconditional score
+    intervals (tail method; docs/dev/derivations/boschloo-intervals.md): each
+    tail misses with probability at most alpha / 2 (alpha one-sided) at every
+    pair of rates. They invert the exact score test, not Boschloo's test, so in
+    borderline cases an interval can exclude 0 while is_significant is False,
+    or the reverse. The limits come from a scan for accepted islands at a
+    step of 0.5% of the interval's half-width; an island narrower than that
+    can be missed, so a tail's miss rate is at most alpha / 2 up to such
+    islands (worst measured 2.52% against 2.5%). An exact island search is
+    possible future work (foe.stats.exact_unconditional). The intervals add
+    about 4 s a challenger at 100 : 400 visitors and 20 s at 1,000 : 1,000.
 """
 
 import math
@@ -33,8 +42,8 @@ from scipy.stats import boschloo_exact
 
 from foe.core.models import AlternativeHypothesis, BoschlooResult, ExperimentInput
 from foe.frequentist.confidence import (
-    RELATIVE_CI_MOVER,
-    compute_mover_relative_interval,
+    RELATIVE_CI_EXACT,
+    compute_exact_intervals,
     compute_newcombe_interval,
 )
 from foe.frequentist.flags import relative_interval_flags
@@ -117,6 +126,7 @@ class BoschlooEngine:
         One-sided alternatives return a single bound at level 1 - alpha with
         the other side unbounded, matching compute_interval_difference.
         Delegates to foe.frequentist.confidence.compute_newcombe_interval.
+        Not used by run, which reports exact unconditional intervals.
         """
         return compute_newcombe_interval(
             ctrl_conv, ctrl_n, chal_conv, chal_n, alpha, alternative
@@ -164,9 +174,12 @@ class BoschlooEngine:
         Compares each challenger against the control (index 0). For three or
         more variants alpha is Šidák-adjusted, as in run_synthesis.
 
-        risk_flags: relative_interval_undefined when the challenger has no
-        conversions (control > 0). sparse_conversions is never set: the test
-        is exact. fixed_horizon_peeking when data.look_id is set.
+        ci_diff and ci_relative are exact unconditional score intervals at
+        the same alpha and direction (compute_exact_intervals); both are
+        defined when an arm has no conversions.
+
+        risk_flags: sparse_conversions is never set: the test and the
+        intervals are exact. fixed_horizon_peeking when data.look_id is set.
         analysis_settings echoes alpha (before and after Šidák), the
         alternative, input_hash and look_id.
 
@@ -204,10 +217,7 @@ class BoschlooEngine:
                 ctrl_conv, ctrl_n, chal_conv, chal_n, data.alternative
             )
             is_sig = bool(p_value < alpha)
-            ci = self.newcombe_interval(
-                ctrl_conv, ctrl_n, chal_conv, chal_n, alpha, data.alternative
-            )
-            ci_rel = compute_mover_relative_interval(
+            ci, ci_rel = compute_exact_intervals(
                 ctrl_conv, ctrl_n, chal_conv, chal_n, alpha, data.alternative
             )
 
@@ -224,7 +234,7 @@ class BoschlooEngine:
                     is_significant=is_sig,
                     ci_diff=ci,
                     ci_relative=ci_rel,
-                    ci_relative_method=RELATIVE_CI_MOVER if ci_rel is not None else None,
+                    ci_relative_method=RELATIVE_CI_EXACT,
                     conclusion=self.generate_conclusion_statement(
                         labels[i], is_sig, diff, uplift
                     ),

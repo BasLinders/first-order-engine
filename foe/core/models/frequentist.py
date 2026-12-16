@@ -113,27 +113,29 @@ class BoschlooResult(FoeModel):
     ci_diff: Tuple[float, float] = Field(
         ...,
         description=(
-            "Newcombe hybrid-score interval for absolute_diff at the same alpha. "
-            "Not an inversion of Boschloo's test, so in rare borderline cases it "
-            "can disagree with is_significant. One-sided tests produce an "
-            "unbounded side, as in FrequentistResult."
+            "Exact unconditional score interval for absolute_diff at the same "
+            "alpha and direction (each tail at most alpha / 2 two-sided, up to "
+            "accepted islands narrower than the limit search's step). It "
+            "inverts the exact score test, not Boschloo's test, so in borderline "
+            "cases it can disagree with is_significant. One-sided tests produce "
+            "an unbounded side, as in FrequentistResult."
         ),
     )
     ci_relative: Optional[Tuple[float, float]] = Field(
         default=None,
         description=(
-            "Interval for uplift: MOVER on the log scale with Wilson limits, "
-            "the relative counterpart of the Newcombe interval, at the same "
-            "alpha and direction. Like ci_diff, not an inversion of Boschloo's "
-            "test. None when either arm has no conversions."
+            "Exact unconditional score interval for uplift at the same alpha "
+            "and direction, built like ci_diff. Defined with zero counts: lower "
+            "limit -100% when the challenger has no conversions, upper limit "
+            "+inf when the control has none."
         ),
     )
     ci_relative_method: Optional[str] = Field(
         default=None,
-        description="'mover_wilson_log'; None when ci_relative is None.",
+        description="'exact_unconditional_score'.",
     )
     test_method: str = "boschloo_exact"
-    ci_method: str = "newcombe_hybrid_score"
+    ci_method: str = "exact_unconditional_score"
     conclusion: str
     risk_flags: RiskFlags
     analysis_settings: AnalysisSettingsField

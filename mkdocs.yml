@@ -53,6 +53,7 @@ nav:
           - Group-sequential boundaries: dev/derivations/group-sequential-boundaries.md
           - Skewness-corrected score: dev/derivations/two-proportion-skewness.md
           - Fixed-horizon score test: dev/derivations/fixed-horizon-score.md
+          - Boschloo's exact intervals: dev/derivations/boschloo-intervals.md
           - Continuous tests of means: dev/derivations/continuous-means.md
   - Changelog: changelog.md
 

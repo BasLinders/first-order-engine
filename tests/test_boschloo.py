@@ -106,7 +106,8 @@ def test_interval_within_unit_range(engine):
 def test_agrees_with_ztest_at_moderate_counts(engine):
     """With healthy counts the exact and asymptotic tests should be close."""
     data = ExperimentInput(visitors=[400, 400], conversions=[40, 60])
-    exact = engine.run(data)[0].p_value
+    # The p-value only: run() would also compute the exact intervals (seconds at this size).
+    exact = engine.exact_p_value(40, 400, 60, 400)
     z = FrequentistEngine().run_synthesis(data)[0].p_value
     assert exact == pytest.approx(z, abs=0.02)
 
