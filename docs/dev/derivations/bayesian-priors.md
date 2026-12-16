@@ -14,6 +14,10 @@ Status: **implemented 2026-12-16**; decisions in §9. Settled during implementat
   11% (calibration note §10.7).
 - **Calibration** (§5.6, §7): every cell holds; the module runs in about 2¼ minutes.
 
+The rule this note calls "Strong Winner" (`prob_beat_control` ≥ 0.95) is "Likely better" in the
+conclusion texts since C1.7 ([calibrated statements](../design/calibrated-statements.md)); its
+threshold and rates are unchanged.
+
 The calibration suite ([design note](../design/calibration-gate.md) §10.4) found two defects in
 `BayesianEngine`:
 

@@ -31,7 +31,7 @@ class TrafficForecastingEngine:
         mean as a conversion-rate percentage; otherwise as a mean value."""
         conf_pct = interval * 100
         if total_count <= 0:
-            return "Forecast indicates no significant expected volume for the specified period."
+            return "The forecast expects no volume for the specified period."
 
         per_unit = total_value / total_count
         if is_rate:
@@ -42,8 +42,9 @@ class TrafficForecastingEngine:
         return (
             f"Traffic Projection: Over the next {periods} days, the model projects approximately "
             f"{int(total_count):,} {unit_noun} and {int(total_value):,} total "
-            f"({metric_phrase}). These estimates represent the median forecast with a "
-            f"{conf_pct:.0f}% confidence interval."
+            f"({metric_phrase}). These totals are sums of the daily forecasts; each "
+            f"day's {conf_pct:.0f}% interval is in the forecast rows (count_lower / "
+            "count_upper, value_lower / value_upper), and there is no interval for the totals."
         )
 
     @staticmethod

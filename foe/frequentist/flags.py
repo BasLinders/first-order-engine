@@ -10,8 +10,7 @@ from foe.core.models.flags import RiskFlag
 # approximation, to be reviewed against the calibration grid (roadmap C1.3).
 SPARSE_MIN_COUNT = 5
 
-# fpr_at_p above this sets high_false_positive_risk; the same threshold at
-# which generate_conclusion_statement words a win as provisional.
+# fpr_at_p above this sets high_false_positive_risk.
 HIGH_FPR_THRESHOLD = 0.20
 
 

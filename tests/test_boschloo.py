@@ -41,8 +41,8 @@ def test_zero_conversion_control_reads_positive(engine):
     assert r.is_significant
     assert r.absolute_diff > 0
     assert r.uplift is None
-    assert r.conclusion.startswith("Significant Positive Impact")
-    assert "undefined relative impact" in r.conclusion
+    assert r.conclusion.startswith("Significant positive difference")
+    assert "undefined relative difference" in r.conclusion
     assert r.ci_diff[0] > 0
 
 
@@ -80,7 +80,7 @@ def test_negative_result(engine):
     r = _run(engine, [60, 60], [15, 3])[0]
     assert r.is_significant
     assert r.absolute_diff < 0
-    assert r.conclusion.startswith("Significant Negative Impact")
+    assert r.conclusion.startswith("Significant negative difference")
 
 
 def test_sidak_applied_for_multiple_variants(engine):

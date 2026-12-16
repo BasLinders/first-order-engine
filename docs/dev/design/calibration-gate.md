@@ -6,7 +6,7 @@ defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **con
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
 **Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
 §9.5 (roadmap C1.13; fixed 2026-12-16 except heavy tails, §9.7); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
-of §10.4 (roadmap C1.15; fixed 2026-12-16, §10.7); decisions in §15. The other engines follow, one PR each (§11).
+of §10.4 (roadmap C1.15; fixed 2026-12-16, §10.7), labels and reliability after C1.7 in §10.8; decisions in §15. The other engines follow, one PR each (§11).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
@@ -1146,6 +1146,26 @@ flat and informed designs onto the two-dimensional quadrature; on a smaller hist
 module took 3¾ minutes before the two-pass search and 2 minutes after it). R notebook 15 is rebuilt for the new priors (146 checks, about 45 s), notebook 18
 checks the history split and the standard error on R's own draws (33 checks, about 10 s), and
 notebook 03 checks the engine's default prior (48 checks).
+
+### 10.8 Labels and reliability after C1.7
+
+C1.7 ([design note](calibrated-statements.md)) renamed the rules in the conclusion texts and
+kept their thresholds: `prob_beat_control` ≥ 0.95 is "Likely better" (was "Strong Winner"),
+≤ 0.10 "Likely worse" (was "Clear Loser"), and the monetary "Asymmetric Bet" rule is gone; its
+results are "Inconclusive", whose text quotes the expected gain and loss. The claim ids of this
+module follow: `likely_better_rate`, `likely_worse_rate`, `monetary_likely_better` and
+`monetary_likely_worse` (was `strong_winner_rate`, `clear_loser_rate` and three monetary ids).
+The rates of §10.6 and §10.7 are unchanged. The tables above keep the names used when they were
+measured.
+
+A second module, `test_bayesian_reliability`, checks that the probabilities are calibrated under
+the prior in use: seven designs (flat prior with three arms and with 200 : 50 visitors; history
+3% with narrow and medium priors, with equal arms and 1 : 4 splits both ways, and three arms with
+a prior centred at +5%), 4,000 experiments each, every bin with at least 30 reports within 4
+standard errors of its mean (108 gated bins, the largest deviation 2.5 standard errors), and
+`prob_being_best` with three arms. Eight worlds of small effects the prior does not describe are
+reference rows: reports of 95% or more are right in 66% of experiments with true lifts of about
+±2% at 5,000 visitors an arm. About 40 s with 8 workers. R notebook 19 checks both in base R.
 
 ## 11. Order for the other engines
 

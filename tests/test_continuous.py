@@ -73,7 +73,7 @@ def test_heuristic_identical_groups_not_significant(engine):
 
     assert result.test_name == "Standard ANOVA"
     assert result.is_significant is False
-    assert "No Significant Difference" in result.conclusion
+    assert "Inconclusive" in result.conclusion
 
 
 def test_heuristic_normal_heterogeneous_uses_welch(engine):
@@ -113,7 +113,7 @@ def test_heuristic_non_normal_two_groups_uses_welch_with_mann_whitney_alongside(
     assert result.is_normal is False
     assert result.is_significant is True
     assert result.distribution_is_significant is True
-    assert "'B' has the highest mean revenue" in result.conclusion
+    assert "'B' has the highest observed mean revenue" in result.conclusion
 
 
 def test_heuristic_non_normal_three_groups_uses_welch_with_kruskal_wallis_alongside(engine):
@@ -240,7 +240,7 @@ def test_gamma_per_transaction_detects_winner(engine):
     assert result.test_name == "Gamma GLM (Welch test of means)"
     assert result.is_significant is True
     assert result.distribution_is_significant is True
-    assert "'Winner' has the highest mean" in result.conclusion
+    assert "'Winner' has the highest observed mean" in result.conclusion
     assert result.is_normal is None  # diagnostics are heuristic-only
     assert result.is_homogeneous is None
     assert result.warnings == []
@@ -449,7 +449,7 @@ def test_gamma_mean_shift_same_shape_significant_on_both_tests(engine):
     ))
     assert result.is_significant is True
     assert result.distribution_is_significant is True
-    assert "'B' has the highest mean revenue per transaction" in result.conclusion
+    assert "'B' has the highest observed mean revenue per transaction" in result.conclusion
 
 
 def _welch_by_hand(b, v, d):
@@ -870,19 +870,20 @@ def test_conclusion_significant_mentions_test_and_unit(engine):
     msg = ContinuousMetricEngine.generate_continuous_conclusion(
         "Revenue", True, "Standard ANOVA", 0.0123, unit=AnalysisUnit.PER_TRANSACTION,
     )
-    assert "Significant Variance Detected" in msg
+    assert "Significant difference" in msg
     assert "Standard ANOVA" in msg
-    assert "p=0.012" in msg
-    assert "difference in Revenue per transaction between the variants" in msg
+    assert "p = 0.0123" in msg
+    assert "difference in mean Revenue per transaction between the variants" in msg
 
 
 def test_conclusion_not_significant_uses_per_visitor_phrase(engine):
     msg = ContinuousMetricEngine.generate_continuous_conclusion(
         "Revenue", False, "Mann-Whitney U", 0.5, unit=AnalysisUnit.PER_VISITOR,
     )
-    assert "No Significant Difference" in msg
-    assert "p=0.500" in msg
-    assert "difference in Revenue per visitor across the variants" in msg
+    assert "Inconclusive" in msg
+    assert "p = 0.5000" in msg
+    assert "difference in mean Revenue per visitor between the variants" in msg
+    assert "similarly" not in msg
 
 
 @pytest.mark.parametrize("unit, phrase", [
@@ -1987,7 +1988,7 @@ def test_two_part_separates_conversion_from_spend_effect(engine):
     groups = _zero_inflated_groups(seed=2, n=20000, rates=(0.04, 0.06))
     result = engine.run_comparison_suite(make_df(groups), _per_visitor())
     assert result.is_significant
-    assert "'B' has the highest mean" in result.conclusion
+    assert "'B' has the highest observed mean" in result.conclusion
     assert result.two_part.conversion_is_significant
     assert result.two_part.spend_is_significant is False
 

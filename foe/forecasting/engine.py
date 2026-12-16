@@ -278,8 +278,9 @@ class ForecastingEngine:
         return (
             f"Forecast ({config.granularity.value}): over the next "
             f"{config.periods} {plural}, '{target_name}' is projected to "
-            f"total {future_total:,.0f} ({config.interval_width:.0%} "
-            f"interval).{quality}"
+            f"total {future_total:,.0f}, the sum of the per-{singular} forecasts; "
+            f"their {config.interval_width:.0%} intervals are in forecast_points, and "
+            f"there is no interval for the total.{quality}"
         )
 
     # ------------------------------------------------------------------ #

@@ -64,5 +64,5 @@ def generate_power_conclusion(
     return (
         f"Underpowered: The test has only a {power * 100:.1f}% chance of detecting a "
         f"{lift_pct:.2f}% relative lift in {unit_noun}, below your "
-        f"{target_power * 100:.0f}% target. Increase runtime or expected effect."
+        f"{target_power * 100:.0f}% target."
     )

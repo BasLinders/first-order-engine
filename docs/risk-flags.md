@@ -82,26 +82,50 @@ remain as in the table above. The rates per design are in the
 
 ## Bayesian decision rules
 
-No code is raised for this yet. `BayesianEngine` calls a challenger a "Strong Winner" when
-`prob_beat_control` is at least 0.95. Since C1.15 every arm keeps a Beta(1, 1) prior and every
+No code is raised for this yet. `BayesianEngine` calls a challenger "Likely better" when
+`prob_beat_control` is at least 0.95 and "Likely worse" when it is at most 0.10 (up to 3.3.0:
+"Strong Winner" and "Clear Loser"). Since C1.15 every arm keeps a Beta(1, 1) prior and every
 challenger's log lift gets a normal prior, N(0, 1) unless you pass another, which ties the arms
 together. History passed as `history=History(conversions, visitors, weight)` is split between the
-arms in proportion to their visitors. When the arms do not differ, a "Strong Winner" then appears in
+arms in proportion to their visitors. When the arms do not differ, "Likely better" then appears in
 at most 5.25% of experiments with one challenger, for any split of visitors on the calibration
 grid (base rates 1–20%, 50 to 80,000 visitors an arm), and in at most 5.0% with history whose rate
 has drifted from the true one. Before C1.15 the smaller arm won too often: up to 8.4% without a
 lift prior, and 10–80% with an informed prior after a drift. Cases that remain:
 
-| Case | "Strong Winner" when nothing changed |
+| Case | "Likely better" when nothing changed |
 |---|---|
-| Three challengers, default prior, equal arms, 5% base rate | about 11% that at least one is called a "Strong Winner" (10.5% at 1,000 visitors an arm, 11.3% at 5,000) |
+| Three challengers, default prior, equal arms, 5% base rate | about 11% that at least one is called "Likely better" (10.5% at 1,000 visitors an arm, 11.3% at 5,000) |
 | Lift prior +20% / narrow | 13–100%: the prior alone is above 0.95 |
 | A `beta_prior` with many pseudo-observations, e.g. `get_informed_beta_prior` (deprecated) given as `beta_prior`: 10,000 at 3%, true rate 2.7%, 1 : 4 split | up to 10% at 50,000 and 12,500 visitors: the prior is shared by the arms; pass `history=` instead |
 
 Check `prior_prob_positive_lift` before reading a result under a lift prior, and with several
 challengers read `prob_being_best` rather than each challenger's `prob_beat_control`.
-`run_monetary_projection` also says "Asymmetric Bet" in 21–32% of experiments with no difference:
-the upside-to-risk ratio is a statement about the posterior, not an error rate.
+With several challengers the conclusion says that its probabilities are not corrected for
+multiplicity. `run_monetary_projection` quotes the expected gain and the expected loss in every
+conclusion; up to 3.3.0 it called a result an "Asymmetric Bet" when the gain was more than three
+times the loss, which happened in 21–32% of experiments with no difference.
+
+#### What the probabilities mean
+
+`prob_beat_control` and `prob_being_best` are probabilities under the priors used, and they are
+calibrated under those priors: among the experiments whose data come from them, a report of 80% is
+right about 80% of the time (calibration module `test_bayesian_reliability`, every bin within
+4 standard errors). When your experiments' true effects are much smaller than the lift prior
+allows, the probabilities are overconfident. With a control rate of about 3% and true lifts drawn
+from N(0, τ) on the log scale, analysed with the default N(0, 1) prior:
+
+| True lifts (τ) | Visitors an arm | Reports of 95% or more that are right |
+|---|---|---|
+| about ±2% (0.02) | 5,000 | 66% |
+| about ±2% (0.02) | 50,000 | 83% |
+| about ±5% (0.05) | 5,000 | 81% |
+| about ±5% (0.05) | 50,000 | 98% |
+| about ±15% (0.15) | 5,000 | 96% |
+
+The narrow prior (σ 0.10) at τ 0.02 and 50,000 visitors: 90%. A prior as narrow as the real spread
+of your experiments' effects would repair this; estimating it from past experiments is a roadmap
+item (C1.16). The [design note](dev/design/calibrated-statements.md) has the method.
 
 Each probability comes with its Monte Carlo standard error (`prob_beat_control_mc_se`,
 `prob_being_best_mc_se`); `mc_margin(se=...)` turns it into a margin, which covers the exact value

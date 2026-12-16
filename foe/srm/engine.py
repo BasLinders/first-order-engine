@@ -5,6 +5,7 @@ import numpy as np
 from typing import Any, Dict, List
 
 from foe.core.input_hash import coded, input_hash, numeric, segment
+from foe.core.wording import fmt_p_value
 from foe.core.models.flags import RiskFlag
 from foe.core.models.rows import SrmCheck, SrmSegmentRow
 from foe.core.models.settings import AnalysisSettings, Correction, echo
@@ -29,18 +30,23 @@ class SRMEngine:
     def generate_srm_conclusion(
         is_mismatch: bool, p_value: float, severity: float
     ) -> str:
-        """Generates a definitive UI statement for the overall SRM check."""
+        """
+        Statement for the overall SRM check. A mismatch is a gating finding; a
+        pass says only that no mismatch was detected
+        (docs/dev/design/calibrated-statements.md).
+        """
         if is_mismatch:
             direction = "over-indexed" if severity > 0 else "under-indexed"
             return (
-                f"CRITICAL ALERT: Sample Ratio Mismatch (SRM) detected (p={p_value:.4g}). "
+                f"CRITICAL ALERT: Sample Ratio Mismatch (SRM) detected ({fmt_p_value(p_value)}). "
                 f"The observed traffic split deviates significantly from the expected design. "
                 f"The primary variant is {direction} by {abs(severity):.2%}. "
-                "Do NOT trust the conversion metrics of this test until the tracking or routing bug is resolved."
+                "Do NOT trust the conversion metrics of this test until the cause of the "
+                "mismatch is found."
             )
         return (
-            f"PASS: No Sample Ratio Mismatch detected (p={p_value:.4g}). "
-            "The traffic split matches the expected design. It is safe to proceed with the analysis."
+            f"No sample ratio mismatch detected ({fmt_p_value(p_value)}): the observed "
+            "traffic split is consistent with the expected design."
         )
 
     @staticmethod

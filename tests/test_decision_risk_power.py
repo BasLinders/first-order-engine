@@ -108,4 +108,4 @@ def test_assess_result_risk_rejects_foreign_result():
 def test_risk_wording_mentions_planned_effect():
     msg = Engine.generate_conclusion_statement("B", True, 0.2, false_positive_risk=0.40)
     assert "planned effect size" in msg
-    assert "provisional" in msg
+    assert "40%" in msg

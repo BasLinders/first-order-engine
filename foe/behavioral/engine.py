@@ -4,6 +4,8 @@ from foe.stats import oneway
 from scipy import stats
 from typing import List, Tuple, Dict, Any
 
+from foe.core.wording import fmt_p_value
+
 
 class BehavioralEngine:
     """
@@ -21,21 +23,25 @@ class BehavioralEngine:
         p_value: float,
         challenger_label: str
     ) -> str:
-        """Generates a definitive UI statement for the Welch's t-test results."""
+        """
+        UI statement for the Welch's t-test result: it quotes the p-value and the
+        observed relative difference, and reads a non-significant result as
+        "not shown", never as "no difference" (docs/dev/design/calibrated-statements.md).
+        """
         if not is_significant:
             return (
-                f"Flat: There is no statistically significant difference in {kpi} "
-                f"between the variants (p={p_value:.4f}). The observed lift of {lift:+.2%} "
-                "is likely due to random chance."
+                f"Inconclusive: Welch's t-test finds no statistically significant "
+                f"difference in mean {kpi} between '{challenger_label}' and the control "
+                f"({fmt_p_value(p_value)}). The observed relative difference is "
+                f"{lift:+.2%}; that does not show that the variant has no effect."
             )
 
-        direction = "Positive" if lift > 0 else "Negative"
-        action = "an improvement" if lift > 0 else "a degradation"
-
+        better = lift > 0
         return (
-            f"Significant {direction} Impact: The challenger variant '{challenger_label}' "
-            f"caused a statistically significant {action} in {kpi} (p={p_value:.4f}). "
-            f"The relative difference compared to control is {lift:+.2%}."
+            f"Significant {'positive' if better else 'negative'} difference: "
+            f"'{challenger_label}' has a {'higher' if better else 'lower'} mean {kpi} "
+            f"than the control ({fmt_p_value(p_value)}), a relative difference of "
+            f"{lift:+.2%}."
         )
 
     @staticmethod

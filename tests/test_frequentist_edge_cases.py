@@ -41,8 +41,8 @@ def test_zero_control_winner_is_positive_with_undefined_uplift(engine):
     r = _run(engine, [1000, 1000], [0, 30])[0]
     assert r.is_significant
     assert r.uplift is None
-    assert r.conclusion.startswith("Significant Positive Impact")
-    assert "undefined relative impact" in r.conclusion
+    assert r.conclusion.startswith("Significant positive difference")
+    assert "undefined relative difference" in r.conclusion
     assert r.ci_diff[0] > 0
     assert r.warning is None
 
@@ -57,11 +57,11 @@ def test_conclusion_direction_from_absolute_diff():
     msg = FrequentistEngine.generate_conclusion_statement(
         "B", True, None, absolute_diff=0.03
     )
-    assert msg.startswith("Significant Positive Impact")
+    assert msg.startswith("Significant positive difference")
     msg = FrequentistEngine.generate_conclusion_statement(
         "B", True, None, false_positive_risk=0.05, absolute_diff=-0.03
     )
-    assert msg.startswith("Significant Negative Impact")
+    assert msg.startswith("Significant negative difference")
 
 
 def test_conclusion_requires_direction_when_lift_undefined():
@@ -88,7 +88,7 @@ def test_opposite_degenerate_arms_are_significant(engine):
     r = _run(engine, [1000, 1000], [0, 1000])[0]
     assert r.is_significant
     assert r.p_value < 1e-10
-    assert r.conclusion.startswith("Significant Positive Impact")
+    assert r.conclusion.startswith("Significant positive difference")
     assert r.ci_diff[0] > 0.99
     assert r.ci_diff[1] <= 1.0
     assert r.warning is not None
