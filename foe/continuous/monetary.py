@@ -118,7 +118,7 @@ def generate_monetary_conclusion(
 
     return (
         f"Over the next {period} days, '{variant_name}' is projected to produce a "
-        f"{direction} of {point:,.0f} versus the control, with a plausible range of "
+        f"{direction} of {abs(point):,.0f} versus the control, with a plausible range of "
         f"{low:,.0f} to {high:,.0f}{qualifier}."
     )
 

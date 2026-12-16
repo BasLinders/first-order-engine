@@ -4,6 +4,7 @@ import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple
 
 from foe.core.input_hash import coded, input_hash, numeric, text_labels
+from foe.core.wording import fmt_p_value
 from foe.core.models.flags import RiskFlag
 from foe.core.models.rows import InteractionScreenTerm, InteractionTerm
 from foe.core.models.settings import AnalysisSettings, Correction, echo
@@ -63,36 +64,55 @@ class InteractionEngine:
         p_value: float,
         alpha: float = 0.05,
         is_interaction: Optional[bool] = None,
+        p_label: str = "p",
     ) -> str:
         """
-        Generates definitive business statements for main effects and interactions.
+        Statement for one term of the logistic model (logit link), so a
+        coefficient is a difference in log-odds. A main effect is the variant's
+        effect when the other tests show their control; an interaction is how
+        far the combination departs from the two effects added on the log-odds
+        scale. The text quotes the coefficient and p-value (``p_label`` "q" for
+        the screening's Benjamini-Hochberg value) and names no action
+        (docs/dev/design/calibrated-statements.md).
+
         Pass is_interaction; when it is None, it is inferred from the label
         ("Clash/Synergy" in term_label), which a variant name can fool.
         """
         is_significant = bool(p_value < alpha)
         if is_interaction is None:
             is_interaction = "Clash/Synergy" in term_label
+        p_text = p_label + fmt_p_value(p_value)[1:]  # "p = 0.0123" -> "q = 0.0123"
+        stats_ = f"coefficient {coef:+.3f} on the log-odds scale, {p_text}"
 
         if not is_interaction:
             if not is_significant:
-                return "Flat: This variant does not have a statistically significant independent effect."
-            direction = "Positive" if coef > 0 else "Negative"
-            return f"Significant {direction} Independent Effect: This variant significantly alters conversion rates on its own."
+                return (
+                    f"Inconclusive: no statistically significant effect of this variant "
+                    f"when the other tests show their control ({stats_}). That does not "
+                    "show that it has no effect."
+                )
+            up = coef > 0
+            return (
+                f"Significant {'positive' if up else 'negative'} effect: this variant "
+                f"{'raises' if up else 'lowers'} the conversion rate when the other tests "
+                f"show their control ({stats_})."
+            )
 
-        # Interaction Logic
         if not is_significant:
-            return "Independent: These variants do not significantly interfere with each other. It is safe to run them concurrently."
-
+            return (
+                f"No significant interaction: the data do not show these variants "
+                f"changing each other's effect ({stats_}). An interaction too small "
+                "for this test to detect is not ruled out."
+            )
         if coef > 0:
             return (
-                "Synergy Detected: Combining these variants yields a higher conversion rate "
-                "than the sum of their individual effects. Highly recommended to deploy together."
+                f"Positive interaction: together these variants convert better than "
+                f"their separate effects predict on the log-odds scale ({stats_})."
             )
-        else:
-            return (
-                "Clash/Cannibalization: Combining these variants hurts overall performance, "
-                "yielding worse results than expected. Do not deploy these variants to the same users."
-            )
+        return (
+            f"Negative interaction: together these variants convert worse than "
+            f"their separate effects predict on the log-odds scale ({stats_})."
+        )
 
     @staticmethod
     def check_data_quality(df: pd.DataFrame, test_cols: List[str]) -> List[str]:
@@ -345,6 +365,7 @@ class InteractionEngine:
                 term_label=row["term"],
                 coef=row["coefficient"],
                 p_value=q,
+                p_label="q",
                 alpha=alpha,
                 is_interaction=True,
             )

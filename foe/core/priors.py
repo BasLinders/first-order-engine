@@ -38,7 +38,7 @@ def get_informed_beta_prior(
     the rate has moved since the history, the smaller arm (rate now below the
     history) or the larger arm (rate above it) then wins too often even when
     the arms do not differ. With 10,000 pseudo-observations at a historical
-    3% and a true 2.7%, a 1 : 4 split gives a "Strong Winner" in 10% of such
+    3% and a true 2.7%, a 1 : 4 split gives a "Likely better" (P >= 0.95) in 10% of such
     experiments at 50,000 control visitors without a lift prior; at a true
     2%, in 80% at 20,000. With arms of equal size the effect cancels.
 

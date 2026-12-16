@@ -307,19 +307,19 @@ def _generate_ni_conclusion(
         lower_bound_diff: One-sided lower bound of the difference.
         alpha:            Significance level used (e.g. 0.05).
     """
-    confidence_pct = (1 - alpha) * 100
+    level = f"{(1 - alpha) * 100:.4g}%"
+    bound = f"{lower_bound_diff * 100:+.2f} percentage points"
+    margin_pp = f"{-margin * 100:+.2f} percentage points"
 
     if is_non_inferior:
         return (
-            f"Non-inferiority established: We are {confidence_pct:.0f}% confident that the "
-            f"challenger is not worse than the control by more than our accepted margin of "
-            f"{margin:.2%}. The worst-case scenario is a difference of "
-            f"{lower_bound_diff:+.2%}, allowing for a safe rollout."
+            f"Non-inferiority shown: the one-sided {level} lower bound for the "
+            f"difference, {bound}, is above the margin of {margin_pp}."
         )
     return (
-        f"Inconclusive / Too Risky: We cannot confidently guarantee that the challenger "
-        f"performs within the acceptable margin of {margin:.2%}. The worst-case performance "
-        f"could drop to {lower_bound_diff:+.2%}, which violates our safety threshold."
+        f"Non-inferiority not shown: the one-sided {level} lower bound for the "
+        f"difference, {bound}, is below the margin of {margin_pp}, so a loss "
+        "larger than the margin is not ruled out."
     )
 
 
@@ -384,8 +384,8 @@ def compute_non_inferiority(
     # One-sided p-value: probability of observing this Z or larger under H0.
     p_value_ni = float(norm.sf(z_stat_ni))
 
-    # One-sided lower bound: worst-case scenario for the difference.
-    # If this stays above -margin, we can reject inferiority.
+    # One-sided lower confidence bound for the difference.
+    # If it stays above -margin, inferiority is rejected.
     z_crit_ni = norm.ppf(1 - alpha)
     lower_bound_diff = float(diff - z_crit_ni * se_diff)
 

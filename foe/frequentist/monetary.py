@@ -190,8 +190,19 @@ def generate_monetary_conclusion(
         return (
             f"'{variant_name}' is not statistically significant, so this monetary "
             f"range ({range_str} over {period} days) reflects the full uncertainty "
-            "in the observed effect -- including no impact at all, or a loss. "
-            "Treat it as illustrative, not a business case to act on."
+            "in the observed effect; the test does not show a gain or a loss."
+        )
+
+    if ci_low <= 0.0 <= ci_high:
+        # The test behind is_significant and this interval can use different
+        # variance models, so they can disagree near the boundary. Never call
+        # an effect significant while its own range includes zero.
+        return (
+            f"'{variant_name}' is projected to produce a "
+            f"{'gain' if point >= 0 else 'loss'} of {fmt(abs(point))} over the next "
+            f"{period} days relative to control, with {range_str} as the confidence "
+            "range. The significance test is significant, but this range includes "
+            "zero -- treat it as directional."
         )
 
     if alternative == AlternativeHypothesis.GREATER:
@@ -204,12 +215,14 @@ def generate_monetary_conclusion(
         )
 
     if alternative == AlternativeHypothesis.LESS:
+        # One-sided interval (-inf, ci_high), significant: ci_high < 0, so the
+        # loss is at least |ci_high|. The point estimate is a larger loss.
         return (
-            f"'{variant_name}' is projected to cost at most {fmt(abs(ci_high))} "
+            f"'{variant_name}' is projected to cost at least {fmt(abs(ci_high))} "
             f"over the next {period} days relative to control. This is a "
-            "one-sided estimate, so no statistical lower bound is calculated -- "
-            f"the point estimate ({fmt(point)}) is your best single guess for "
-            "the actual size, not the floor."
+            "one-sided estimate, so no statistical limit on the size of the loss "
+            f"is calculated -- the point estimate (a loss of {fmt(abs(point))}) is "
+            "the best single guess for the actual size, not the ceiling."
         )
 
     if point >= 0:

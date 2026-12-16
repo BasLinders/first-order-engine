@@ -195,6 +195,7 @@ jobs:
       fail-fast: false
       matrix:
         module:
+          - test_bayesian_reliability
           - test_bayesian_rules
           - test_boschloo_exact
           - test_continuous_metrics

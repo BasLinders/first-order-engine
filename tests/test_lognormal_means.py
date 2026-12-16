@@ -154,7 +154,7 @@ def test_engine_routes_lognormal_data_to_the_lognormal_test():
     assert result.is_significant is True
     assert result.posthoc_test_name == "Lognormal test of means vs control (Bonferroni)"
     assert {r.group_a for r in result.posthoc_results} == {"B", "C"}
-    assert "'B' has the highest mean" in result.conclusion
+    assert "'B' has the highest observed mean" in result.conclusion
     assert result.distribution_test_name == "Kruskal-Wallis"
 
 

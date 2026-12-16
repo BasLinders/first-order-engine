@@ -77,8 +77,8 @@ class TestAgainstR:
         results, _ = engine.screen_pairwise_interactions(three_test_df(), ["t1", "t2", "t3"], alpha=0.05)
         assert [r.q_value for r in results] == pytest.approx(R_BH, **TOL)
         assert [r.is_significant for r in results] == [True, False, False, False, False]
-        assert results[0].conclusion.startswith("Clash/Cannibalization")
-        assert all(r.conclusion.startswith("Independent") for r in results[1:])
+        assert results[0].conclusion.startswith("Negative interaction")
+        assert all(r.conclusion.startswith("No significant interaction") for r in results[1:])
 
     def test_zero_cell_uses_haldane_correction(self, engine):
         df = pd.DataFrame({

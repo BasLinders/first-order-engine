@@ -120,7 +120,7 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
 
         is_sig = bool(p_value < alpha)
         conclusion = generate_conclusion_statement(
-            labels[i], is_sig, uplift, absolute_diff=diff
+            labels[i], is_sig, uplift, absolute_diff=diff, ci_diff=ci, alpha=alpha
         )
 
         results.append(

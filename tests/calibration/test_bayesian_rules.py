@@ -1,7 +1,8 @@
 """
 Calibration cells of the Bayesian decision rules (`BayesianEngine`), roadmap C1.3 and C1.15.
 
-The conclusion calls a challenger a "Strong Winner" when `prob_beat_control` is at least 0.95.
+The conclusion calls a challenger "Likely better" when `prob_beat_control` is at least 0.95
+(before C1.7: "Strong Winner").
 Under the null (equal rates in every arm) every such call is a false positive. The cells compute
 its rate exactly and hold it to the band of a 20,000-replicate cell:
 
@@ -19,12 +20,12 @@ is no longer a product of one-challenger rates; it is not computed here.
 
 Claims and reference rows (docs/dev/design/calibration-gate.md, sections 10 and 10.7):
 
-- "Strong Winner" at most 5%, one challenger: the default prior; lift priors centred at 0
+- "Likely better" at most 5%, one challenger: the default prior; lift priors centred at 0
   (narrow, medium, wide); history (`History`) split between the arms in proportion to their
   visitors, whose rate may have drifted from the true one;
 - `prob_beat_control_mc_se`: p +- 1.96 se covers the exact value in exactly 95% of seeds (Monte
   Carlo over seeds of the engine);
-- reference rows: "Clear Loser" (P <= 0.10) under the default prior, lift priors centred away
+- reference rows: "Likely worse" (P <= 0.10) under the default prior, lift priors centred away
   from 0, the pre-C1.15 informed prior shared by the arms (`get_informed_beta_prior` given as
   `beta_prior`), and the monetary conclusion's rules from engine draws.
 
@@ -58,8 +59,8 @@ from foe.core.models import BusinessCaseInput, ExperimentInput
 pytestmark = pytest.mark.calibration
 
 ENGINE = "bayesian"
-WINNER = 0.95  # prob_beat_control at or above: "Strong Winner"
-LOSER = 0.10  # at or below: "Clear Loser"
+WINNER = 0.95  # prob_beat_control at or above: "Likely better"
+LOSER = 0.10  # at or below: "Likely worse"
 NOMINAL = 0.05
 STRICT = "FOE_CALIBRATION_SEED" not in os.environ
 WORKERS = int(os.environ.get("FOE_CALIBRATION_WORKERS", min(8, os.cpu_count() or 1)))
@@ -317,12 +318,13 @@ def _money(p, n0, n1):
     rng = np.random.default_rng(seed)
     engine = BayesianEngine(seed=seed)
     biz = BusinessCaseInput(aovs={"A": 50.0, "B": 50.0}, runtime_days=14, projection_period=90)
-    counts = {"Strong": 0, "Asymmetric": 0, "Clear": 0, "Inconclusive": 0}
+    counts = {"Likely better": 0, "Likely worse": 0, "Inconclusive": 0}
     for _ in range(MONEY_REPS):
         x = [int(rng.binomial(n0, p)), int(rng.binomial(n1, p))]
         row = engine.run_monetary_projection([n0, n1], x, biz, variant_labels=["A", "B"],
                                              n_simulations=MONEY_SIMULATIONS)[0]
-        counts[row["conclusion"].split(":")[0].split()[0]] += 1
+        label = row["conclusion"].split(":")[0]
+        counts[next(k for k in counts if label.startswith(k))] += 1
     return {k: v / MONEY_REPS for k, v in counts.items()}, seed
 
 
@@ -389,34 +391,34 @@ MARGIN_CELLS = [("margin", c[0]) for c in MARGIN_CASES]
 
 
 @_params("cell,p,n0,ratio", DEFAULT_CELLS)
-def test_strong_winner_default_prior(calibration_report, cell, p, n0, ratio):
+def test_likely_better_default_prior(calibration_report, cell, p, n0, ratio):
     rates = _exact("default", None, p, n0, ratio)
-    _record_exact(calibration_report, "strong_winner_rate", AT_MOST, NOMINAL, rates["win"],
+    _record_exact(calibration_report, "likely_better_rate", AT_MOST, NOMINAL, rates["win"],
                   prior="default", rate=p, control_n=n0, ratio=ratio, challengers=1)
 
 
 @pytest.mark.parametrize("p,n0,ratio", [c[1:] for c in DEFAULT_CELLS])
-def test_clear_loser_reference_rows(calibration_report, p, n0, ratio):
-    """'Clear Loser' with one challenger under the default prior."""
+def test_likely_worse_reference_rows(calibration_report, p, n0, ratio):
+    """'Likely worse' with one challenger under the default prior."""
     rates = _exact("default", None, p, n0, ratio)
-    _record_exact(calibration_report, "clear_loser_rate", REFERENCE, LOSER, rates["loser"],
+    _record_exact(calibration_report, "likely_worse_rate", REFERENCE, LOSER, rates["loser"],
                   prior="default", rate=p, control_n=n0, ratio=ratio, challengers=1)
 
 
 @_params("cell,prior,p,n0,ratio", LIFT_CELLS)
-def test_strong_winner_lift_prior(calibration_report, cell, prior, p, n0, ratio):
+def test_likely_better_lift_prior(calibration_report, cell, prior, p, n0, ratio):
     rates = _exact("lift", prior, p, n0, ratio)
     kind = AT_MOST if prior in CENTRED else REFERENCE
-    _record_exact(calibration_report, "strong_winner_rate", kind, NOMINAL, rates["win"],
+    _record_exact(calibration_report, "likely_better_rate", kind, NOMINAL, rates["win"],
                   prior=f"lift_{prior}", rate=p, control_n=n0, ratio=ratio, challengers=1)
 
 
 @_params("cell,pseudo_n,p,n0,ratio", INFORMED_CELLS)
-def test_strong_winner_informed_prior(calibration_report, cell, pseudo_n, p, n0, ratio):
+def test_likely_better_informed_prior(calibration_report, cell, pseudo_n, p, n0, ratio):
     """History rate 3% with pseudo_n pseudo-observations, split between the arms in proportion
     to their visitors, and the default lift prior; true rate p."""
     rates = _exact("informed", pseudo_n, p, n0, ratio)
-    _record_exact(calibration_report, "strong_winner_rate", AT_MOST, NOMINAL, rates["win"],
+    _record_exact(calibration_report, "likely_better_rate", AT_MOST, NOMINAL, rates["win"],
                   prior=f"history_{pseudo_n}", history_rate=HISTORY_RATE, rate=p, control_n=n0,
                   ratio=ratio, challengers=1)
 
@@ -426,7 +428,7 @@ def test_shared_informed_prior_reference_rows(calibration_report, p, n0, ratio):
     """Reference: the pre-C1.15 informed prior, the same Beta in both arms (what
     get_informed_beta_prior given as beta_prior still does), with the default lift prior."""
     rates = _exact("shared", SHARED_PSEUDO_N, p, n0, ratio)
-    _record_exact(calibration_report, "strong_winner_rate", REFERENCE, NOMINAL, rates["win"],
+    _record_exact(calibration_report, "likely_better_rate", REFERENCE, NOMINAL, rates["win"],
                   prior=f"shared_{SHARED_PSEUDO_N}", history_rate=HISTORY_RATE, rate=p,
                   control_n=n0, ratio=ratio, challengers=1)
 
@@ -446,9 +448,8 @@ def test_mc_margin_coverage(calibration_report, cell, case):
 def test_monetary_rules(calibration_report, p, n0, n1):
     """Reference rows: how often each monetary conclusion appears under the null."""
     shares, seed = _money(p, n0, n1)
-    for rule, claim in (("Strong", "monetary_strong_winner"),
-                        ("Asymmetric", "monetary_asymmetric_bet"),
-                        ("Clear", "monetary_clear_loser")):
+    for rule, claim in (("Likely better", "monetary_likely_better"),
+                        ("Likely worse", "monetary_likely_worse")):
         cid = cell_id(ENGINE, claim, rate=p, control_n=n0, challenger_n=n1)
         calibration_report.append(evaluate(ENGINE, claim, REFERENCE, NOMINAL, shares[rule],
                                            MONEY_REPS, seed, cid))

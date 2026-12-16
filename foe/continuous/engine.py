@@ -20,6 +20,7 @@ from foe.core.models import (
 from foe.core.models.settings import echo
 from foe.core.settings_echo import peeking_flags
 from foe.core.validators import validate_continuous_data
+from foe.core.wording import fmt_p_value
 from foe.continuous._types import _finite_or_none
 from foe.continuous.paths import _run_gamma_path, _run_heuristic_path
 from foe.continuous import gamma as _gamma
@@ -32,8 +33,7 @@ from foe.continuous import posthoc as _posthoc
 from foe.continuous import two_part as _two_part
 
 
-def _fmt_p(p: float) -> str:
-    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
+_fmt_p = fmt_p_value
 
 
 def generate_continuous_conclusion(
@@ -62,20 +62,22 @@ def generate_continuous_conclusion(
     )
     if is_significant:
         text = (
-            f"Significant Variance Detected: The {test_used} (p={p_value:.3f}) detected a "
-            f"statistically significant difference in {kpi} {unit_phrase} between the "
-            "variants. "
+            f"Significant difference: the {test_used} ({_fmt_p(p_value)}) finds a "
+            f"statistically significant difference in mean {kpi} {unit_phrase} between "
+            "the variants. "
         )
         if highest_mean_label is not None:
-            text += f"'{highest_mean_label}' has the highest mean {kpi} {unit_phrase}."
+            text += (
+                f"'{highest_mean_label}' has the highest observed mean {kpi} "
+                f"{unit_phrase}."
+            )
         else:
-            text += "Review the summary statistics to identify the winning group."
+            text += "The test does not say which variants differ."
         return text
 
     text = (
-        f"No Significant Difference: Based on the {test_used} (p={p_value:.3f}), "
-        f"there is no statistically significant difference in {kpi} "
-        f"{unit_phrase} across the variants."
+        f"Inconclusive: the {test_used} ({_fmt_p(p_value)}) finds no statistically "
+        f"significant difference in mean {kpi} {unit_phrase} between the variants."
     )
     if distribution_p_value is not None and distribution_p_value < alpha:
         return text + (
@@ -84,7 +86,7 @@ def generate_continuous_conclusion(
             f"does not show that any variant yields more {kpi} {unit_phrase}, so "
             "no winner can be named."
         )
-    return text + " The metric performs similarly across all groups."
+    return text + " That does not show that the variants have the same mean."
 
 
 def _settings(

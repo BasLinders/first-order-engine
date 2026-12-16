@@ -48,7 +48,7 @@ def test_significant_winner_detection(engine):
     assert winner.uplift == pytest.approx(0.5)  # (15% - 10%) / 10%
     assert winner.p_value < 0.01
     assert winner.is_significant is True
-    assert "Significant Positive Impact" in winner.conclusion
+    assert winner.conclusion.startswith("Significant positive difference")
 
 
 def test_one_sided_hypothesis(engine):
@@ -242,7 +242,7 @@ def test_compute_non_inferiority_passing():
     )
     assert result["is_non_inferior"] is True
     assert result["p_value"] < 0.05
-    assert "Non-inferiority established" in result["conclusion"]
+    assert result["conclusion"].startswith("Non-inferiority shown")
 
 
 def test_compute_non_inferiority_failing():
@@ -251,7 +251,8 @@ def test_compute_non_inferiority_failing():
         p_ctrl=0.10, p_chal=0.05, se_diff=0.005, margin=0.02, alpha=0.05
     )
     assert result["is_non_inferior"] is False
-    assert "Too Risky" in result["conclusion"]
+    assert result["conclusion"].startswith("Non-inferiority not shown")
+    assert "not ruled out" in result["conclusion"]
 
 
 def test_compute_non_inferiority_invalid_margin():
@@ -377,7 +378,7 @@ def test_monetary_conclusion_non_significant_is_illustrative_only(engine):
     )
     conclusion = engine.generate_monetary_conclusion("Variant B", result, is_significant=False)
     assert "not statistically significant" in conclusion
-    assert "illustrative" in conclusion
+    assert "does not show a gain or a loss" in conclusion
 
 
 def test_per_variant_aov_reduces_to_shared_aov_when_equal(engine):

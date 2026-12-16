@@ -274,32 +274,34 @@ class SequentialEngine:
         if current_llr >= upper_bound:
             if observed_diff is None:
                 return (
-                    f"Significant Difference: '{variant_name}' has crossed the upper "
-                    f"significance boundary after {days_elapsed} days. Check the direction "
-                    "of the observed difference before acting on it."
+                    f"Significant difference: '{variant_name}' has crossed the upper "
+                    f"significance boundary after {days_elapsed} days. The direction "
+                    "is given by the observed difference."
                 )
             if not observed_diff > 0:
                 return (
-                    f"Significant Loss: '{variant_name}' has crossed the upper significance "
-                    f"boundary after {days_elapsed} days, and it is performing worse than "
-                    "control. The test should be stopped and the variant not rolled out."
+                    f"Significant loss: '{variant_name}' has crossed the upper "
+                    f"significance boundary after {days_elapsed} days with a negative "
+                    "observed difference: it converts worse than the control. The test "
+                    "can stop here with its error rate kept."
                 )
             return (
-                f"Winner Declared: '{variant_name}' has crossed the upper significance boundary "
-                f"after {days_elapsed} days. The test can be stopped early, and the variant can "
-                "be confidently rolled out."
+                f"Significant gain: '{variant_name}' has crossed the upper "
+                f"significance boundary after {days_elapsed} days with a positive "
+                "observed difference: it converts better than the control. The test "
+                "can stop here with its error rate kept."
             )
         elif current_llr <= lower_bound:
             return (
-                f"Futility Reached: '{variant_name}' has crossed the lower boundary after "
+                f"Futility reached: '{variant_name}' has crossed the lower boundary after "
                 f"{days_elapsed} days. The data favour no difference over a difference of the "
                 "size the test was set up to detect (its MDE). A smaller effect, positive or "
                 "negative, is not ruled out; stopping now gives up on detecting it."
             )
         else:
             return (
-                f"Test Running: '{variant_name}' is currently between the decision boundaries "
-                f"(LLR: {current_llr:.2f}). Continue collecting data until a boundary is crossed "
+                f"Test running: '{variant_name}' is currently between the decision boundaries "
+                f"(LLR: {current_llr:.2f}). The test continues until a boundary is crossed "
                 "or the maximum sample size is reached."
             )
 

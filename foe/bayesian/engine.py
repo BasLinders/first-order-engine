@@ -13,6 +13,7 @@ from foe.core.models import (
     LiftPriorSettings,
 )
 from foe.core.settings_echo import experiment_settings
+from foe.core.wording import fmt_probability
 
 from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names live here too)
     DEFAULT_LIFT_PRIOR,
@@ -29,6 +30,11 @@ from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names 
 )
 
 
+# Thresholds of the decision rules the conclusions name (calibration gate §10).
+STRONG_THRESHOLD = 0.95
+LOSER_THRESHOLD = 0.10
+
+
 class BayesianEngine:
     """
     The FOE Bayesian Engine handles Beta-Binomial posterior updates,
@@ -40,13 +46,14 @@ class BayesianEngine:
     same Beta prior (Beta(1, 1) by default) and every challenger a normal
     prior on its log lift, DEFAULT_LIFT_PRIOR N(0, 1) unless the caller
     passes one. Independent Beta priors alone favour the smaller arm under
-    the null (up to 8.4% "Strong Winner" at a nominal 5%); with the default
+    the null (up to 8.4% "Likely better", P(beat control) >= 0.95, at a
+    nominal 5%); with the default
     lift prior the rate is at most 5.25% on the calibration grid. History
     (``history=``) is split between the arms in proportion to their visitors,
     so a rate that has drifted since the history favours neither arm.
 
     Known issues (rates in docs/risk-flags.md): with three challengers one
-    is called a "Strong Winner" in 11-12% of experiments with no difference
+    is called "Likely better" in 11-12% of experiments with no difference
     (no multiplicity correction); a beta_prior with many pseudo-observations
     given by hand is shared by the arms and still favours one of them when
     its mean is far from the true rate (pass history= instead).
@@ -138,70 +145,67 @@ class BayesianEngine:
     # ------------------------------------------------------------------
 
     @staticmethod
+    def _band(prob_beat_control: float) -> str:
+        """The label of the decision rule a probability falls under."""
+        if prob_beat_control >= STRONG_THRESHOLD:
+            return f"Likely better (P \u2265 {STRONG_THRESHOLD:.0%})"
+        if prob_beat_control <= LOSER_THRESHOLD:
+            return f"Likely worse (P \u2264 {LOSER_THRESHOLD:.0%})"
+        return "Inconclusive"
+
+    @staticmethod
+    def _multiplicity_note(num_challengers: int) -> str:
+        if num_challengers <= 1:
+            return ""
+        return (
+            f" It is one of {num_challengers} challengers, and the probabilities are "
+            "not corrected for multiplicity."
+        )
+
+    @staticmethod
     def generate_bayesian_conclusion(
         variant_name: str,
         prob_beat_control: float,
         expected_uplift: float,
         expected_risk: float,
         projection_period: int,
+        num_challengers: int = 1,
     ) -> str:
-        uplift_str = f"{expected_uplift:,.0f}"
-        risk_str = f"{expected_risk:,.0f}"
-
-        if prob_beat_control >= 0.95:
-            return (
-                f"Strong Winner: '{variant_name}' has a {prob_beat_control:.1%} probability "
-                f"of outperforming the control. Rolling this out carries minimal expected risk "
-                f"({risk_str}) with a projected upside of {uplift_str} over the next "
-                f"{projection_period} days."
-            )
-        elif prob_beat_control <= 0.10:
-            return (
-                f"Clear Loser: '{variant_name}' has only a {prob_beat_control:.1%} chance of "
-                f"beating the control. Rolling this out carries an expected monetary risk of "
-                f"{risk_str}. It is recommended to discard this variant."
-            )
-        elif expected_uplift > abs(expected_risk) * 3:
-            return (
-                f"Asymmetric Bet: '{variant_name}' has a {prob_beat_control:.1%} chance to win. "
-                f"While not perfectly certain, the potential upside ({uplift_str}) heavily "
-                f"outweighs the expected risk ({risk_str}). Consider rolling out if you have "
-                f"a high risk tolerance."
-            )
-        else:
-            return (
-                f"Inconclusive: '{variant_name}' has a {prob_beat_control:.1%} probability of "
-                f"beating the control. The potential upside ({uplift_str}) does not definitively "
-                f"outweigh the risk ({risk_str}). Collect more data or discard if time-constrained."
-            )
+        """
+        Conclusion of one run_monetary_projection row: the decision rule's label
+        (P(beat control) at least 0.95, at most 0.10, or between), the
+        probability under the priors used, and the expected gain and loss over
+        the projection period. It states the numbers and names no action
+        (docs/dev/design/calibrated-statements.md, section 5).
+        """
+        return (
+            f"{BayesianEngine._band(prob_beat_control)}: '{variant_name}' converts "
+            f"better than the control with probability {fmt_probability(prob_beat_control)} "
+            f"under the priors used. Over the next {projection_period} days the "
+            f"expected gain is {expected_uplift:,.0f} and the expected loss is "
+            f"{expected_risk:,.0f}."
+            + BayesianEngine._multiplicity_note(num_challengers)
+        )
 
     @staticmethod
     def _generate_probability_conclusion(
         variant_name: str,
         prob_beat_control: float,
         prob_being_best: float,
+        num_challengers: int = 1,
     ) -> str:
         """
-        Generates a conclusion string for probability-only analysis, where no
-        monetary values are available. Kept separate from generate_bayesian_conclusion
+        Conclusion of one run_probability_analysis result, where no monetary
+        values are available. Kept separate from generate_bayesian_conclusion
         to avoid formatting rate differences (e.g. 0.003) as currency strings.
         """
-        if prob_beat_control >= 0.95:
-            return (
-                f"Strong Winner: '{variant_name}' has a {prob_beat_control:.1%} probability "
-                f"of outperforming the control and a {prob_being_best:.1%} chance of being "
-                f"the best overall variant. You can confidently roll this out."
-            )
-        elif prob_beat_control <= 0.10:
-            return (
-                f"Clear Loser: '{variant_name}' has only a {prob_beat_control:.1%} chance of "
-                f"beating the control. It is recommended to discard this variant."
-            )
-        else:
-            return (
-                f"Inconclusive: '{variant_name}' has a {prob_beat_control:.1%} probability of "
-                f"beating the control. Collect more data before making a shipping decision."
-            )
+        return (
+            f"{BayesianEngine._band(prob_beat_control)}: '{variant_name}' converts "
+            f"better than the control with probability {fmt_probability(prob_beat_control)} "
+            f"under the priors used, and is the best arm with probability "
+            f"{fmt_probability(prob_being_best)}."
+            + BayesianEngine._multiplicity_note(num_challengers)
+        )
 
     def run_probability_analysis(
         self,
@@ -283,6 +287,7 @@ class BayesianEngine:
                 variant_name=labels[i],
                 prob_beat_control=prob_beat_control,
                 prob_being_best=prob_best,
+                num_challengers=num_variants - 1,
             )
 
             results.append(
@@ -509,6 +514,7 @@ class BayesianEngine:
                 expected_uplift=uplift,
                 expected_risk=risk,
                 projection_period=biz_case.projection_period,
+                num_challengers=num_variants - 1,
             )
 
             results.append({

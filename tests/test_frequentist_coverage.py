@@ -40,52 +40,51 @@ def test_apply_sidak_three_variants_tightens():
 # --------------------------------------------------------------------- #
 
 
-def test_conclusion_not_significant_with_risk_returns_flat():
-    """A non-significant result ignores FPR and returns the flat text."""
+def test_conclusion_not_significant_with_risk_is_inconclusive():
+    """A non-significant result ignores FPR and does not claim no effect."""
     msg = Engine.generate_conclusion_statement("B", False, 0.0, false_positive_risk=0.5)
-    assert "Inconclusive / Flat" in msg
+    assert msg.startswith("Inconclusive:")
+    assert "does not show that the variant has no effect" in msg
+    assert "false-positive" not in msg
 
 
-def test_conclusion_positive_low_risk():
-    """Low FPR keeps a positive winner framed as well supported."""
+def test_conclusion_positive_quotes_risk():
+    """A significant positive result quotes the FPR and names no action."""
     msg = Engine.generate_conclusion_statement("B", True, 0.2, false_positive_risk=0.04)
-    assert "Significant Positive Impact" in msg
-    assert "well supported" in msg
+    assert msg.startswith("Significant positive difference")
+    assert "The false-positive risk is 4%" in msg
+    assert "roll" not in msg and "supported" not in msg
 
 
-def test_conclusion_positive_high_risk_is_provisional():
-    """A high FPR on a winner downgrades the wording to provisional."""
+def test_conclusion_positive_high_risk_quotes_risk():
     msg = Engine.generate_conclusion_statement("B", True, 0.2, false_positive_risk=0.40)
-    assert "provisional" in msg
+    assert "The false-positive risk is 40%" in msg
 
 
-def test_conclusion_negative_low_risk():
-    """Low FPR on a loser frames discarding as well supported."""
+def test_conclusion_negative_quotes_risk():
     msg = Engine.generate_conclusion_statement(
         "B", True, -0.2, false_positive_risk=0.04
     )
-    assert "Significant Negative Impact" in msg
-    assert "well supported" in msg
+    assert msg.startswith("Significant negative difference")
+    assert "converts worse" in msg
+    assert "discard" not in msg
 
 
-def test_conclusion_negative_high_risk_confirm():
-    """A high FPR on a loser asks for confirmation before discarding."""
+def test_conclusion_without_risk_names_no_action():
+    for lift in (0.2, -0.2):
+        msg = Engine.generate_conclusion_statement("B", True, lift)
+        assert "confident" not in msg and "roll" not in msg and "discard" not in msg
+
+
+def test_conclusion_quotes_the_interval():
     msg = Engine.generate_conclusion_statement(
-        "B", True, -0.2, false_positive_risk=0.40
+        "B", False, 0.01, absolute_diff=0.001, ci_diff=(-0.0031, 0.0052), alpha=0.05
     )
-    assert "confirm before discarding" in msg
-
-
-def test_conclusion_default_path_positive_significant():
-    """No FPR supplied reproduces the original winner wording."""
-    msg = Engine.generate_conclusion_statement("B", True, 0.2)
-    assert "confidently roll this out" in msg
-
-
-def test_conclusion_default_path_negative_significant():
-    """No FPR supplied reproduces the original loser wording."""
-    msg = Engine.generate_conclusion_statement("B", True, -0.2)
-    assert "confidently discard" in msg
+    assert "The 95% interval for the difference is -0.31 to +0.52 percentage points" in msg
+    msg = Engine.generate_conclusion_statement(
+        "B", True, 0.2, absolute_diff=0.02, ci_diff=(0.004, float("inf")), alpha=0.05
+    )
+    assert "The 95% lower bound for the difference is +0.40 percentage points" in msg
 
 
 # --------------------------------------------------------------------- #

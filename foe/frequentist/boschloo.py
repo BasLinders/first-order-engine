@@ -46,6 +46,7 @@ from foe.frequentist.confidence import (
     compute_exact_intervals,
     compute_newcombe_interval,
 )
+from foe.frequentist.conclusions import inconclusive_statement, interval_sentence
 from foe.frequentist.flags import relative_interval_flags
 from foe.core.settings_echo import experiment_settings, peeking_flags
 from foe.frequentist.inference import apply_sidak
@@ -138,31 +139,28 @@ class BoschlooEngine:
         is_significant: bool,
         absolute_diff: float,
         uplift: Optional[float],
+        ci_diff: Optional[Tuple[float, float]] = None,
+        alpha: Optional[float] = None,
     ) -> str:
         """
         UI-agnostic summary. Direction comes from the absolute difference, so
-        a zero-conversion control still reads correctly.
+        a zero-conversion control still reads correctly. With ci_diff and
+        alpha the text quotes the interval (docs/dev/design/calibrated-statements.md).
         """
+        interval = interval_sentence(ci_diff, alpha)
         if not is_significant:
-            return (
-                f"Inconclusive / Flat: Boschloo's exact test finds no statistically "
-                f"significant difference between '{variant_name}' and the control."
-            )
+            return inconclusive_statement(variant_name, "Boschloo's exact test ", interval)
         lift = (
-            f"a relative impact of {uplift:+.2%}"
+            f"a relative difference of {uplift:+.2%}"
             if uplift is not None
-            else "an undefined relative impact (control had zero conversions)"
+            else "an undefined relative difference (control had zero conversions)"
         )
-        if absolute_diff > 0:
-            return (
-                f"Significant Positive Impact: '{variant_name}' converts better than "
-                f"control by {absolute_diff:+.2%} points ({lift}), "
-                "per Boschloo's exact test."
-            )
+        better = absolute_diff > 0
         return (
-            f"Significant Negative Impact: '{variant_name}' converts worse than "
-            f"control by {absolute_diff:+.2%} points ({lift}), "
-            "per Boschloo's exact test."
+            f"Significant {'positive' if better else 'negative'} difference: "
+            f"'{variant_name}' converts {'better' if better else 'worse'} than "
+            f"control by {absolute_diff * 100:+.2f} percentage points ({lift}), "
+            f"per Boschloo's exact test.{interval}"
         )
 
     # ------------------------------------------------------------------ #
@@ -236,7 +234,7 @@ class BoschlooEngine:
                     ci_relative=ci_rel,
                     ci_relative_method=RELATIVE_CI_EXACT,
                     conclusion=self.generate_conclusion_statement(
-                        labels[i], is_sig, diff, uplift
+                        labels[i], is_sig, diff, uplift, ci_diff=ci, alpha=alpha
                     ),
                     risk_flags=relative_interval_flags(uplift, ci_rel)
                     + peeking_flags(data.look_id),

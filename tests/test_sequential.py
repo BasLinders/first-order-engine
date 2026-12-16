@@ -98,9 +98,9 @@ def test_one_sample_needs_baseline():
 
 
 @pytest.mark.parametrize("diff, prefix", [
-    (0.01, "Winner Declared"),
-    (-0.01, "Significant Loss"),
-    (None, "Significant Difference"),
+    (0.01, "Significant gain"),
+    (-0.01, "Significant loss"),
+    (None, "Significant difference"),
 ])
 def test_conclusion_uses_direction(diff, prefix):
     text = SequentialEngine.generate_sequential_conclusion(
@@ -108,8 +108,7 @@ def test_conclusion_uses_direction(diff, prefix):
         days_elapsed=10, observed_diff=diff,
     )
     assert text.startswith(prefix)
-    if diff is None or diff < 0:
-        assert "confidently rolled out" not in text
+    assert "roll" not in text
 
 
 def test_remaining_time_is_zero_once_significant():
@@ -124,7 +123,7 @@ def test_futility_conclusion_does_not_rule_out_a_smaller_effect():
     text = SequentialEngine.generate_sequential_conclusion(
         "B", current_llr=-2.0, upper_bound=3.0, lower_bound=-1.6, days_elapsed=21,
     )
-    assert text.startswith("Futility Reached")
+    assert text.startswith("Futility reached")
     assert "not ruled out" in text
     assert "highly unlikely" not in text
 
