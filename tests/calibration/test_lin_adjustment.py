@@ -6,7 +6,11 @@ Lin's adjustment: Monte Carlo, 20,000 replicates a cell, alpha = 0.05 (Sidak ove
 challengers). The interacted regression fits each arm on its own, so the cells reproduce it per
 arm: the fitted mean at the covariate mean over all rows, m = ybar_a + b_a (xbar - xbar_a), and
 its HC3 variance sum c_i^2 e_i^2 / (1 - h_i)^2 (docs/dev/design/calibration-gate.md, section
-9.1). Outcomes:
+9.1). Every route adds the covariate mean's variance, (b_1 - R b_0)^2 sum (x - xbar)^2 / N^2
+(docs/dev/derivations/lin-unequal-arms.md, section 3.4). Binary outcomes are tested with the
+skewness-corrected score of that note (section 3.2); its intervals invert the score, so a tail
+misses when the score at the true value is beyond the critical value. Other outcomes keep the
+HC3 z-test and Fieller's interval. Outcomes:
 
 - binary: the covariate is the number of pre-period sessions, Poisson(2) with the tail lumped
   at SESSIONS_MAX, and the conversion probability rises with it, p (1 + x) / 3, so the mean is
@@ -37,12 +41,9 @@ Reduction factor:
 - reference rows: `run_synthesis` with phi = 1 - rho^2, a CUPED variance ratio, on unadjusted
   counts (computed exactly). This route exceeds alpha (section 9.3).
 
-Cells in C1_13 fail: with unequal arms the HC3 z-test and its intervals are skewed against the
-smaller arm on binary outcomes, and the sandwich variance leaves out the covariate mean's
-variance when the slopes differ (roadmap C1.13). Lognormal cells in HEAVY_TAILS fail as every
-test of means does on heavy tails with unequal arms (C1.11, section 3.3). Cells in
-NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance and are not strict expected
-failures.
+Lognormal cells in HEAVY_TAILS fail as every test of means does on heavy tails with unequal arms
+(C1.11, section 3.3). Cells in NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance
+and are not strict expected failures.
 
 Design: docs/dev/design/calibration-gate.md, section 9.
 """
@@ -68,7 +69,7 @@ from foe.frequentist.adjustment import (
 )
 from foe.frequentist.engine import run_synthesis
 from foe.frequentist.inference import apply_sidak
-from foe.stats.score import two_sample_score_z
+from foe.stats.score import corrected_score, two_sample_score_z
 
 pytestmark = pytest.mark.calibration
 
@@ -99,224 +100,127 @@ def _alpha(k):
     return apply_sidak(ALPHA, k + 1)
 
 
-# Expected failures, keyed as the cells' parameters. C1_13 and HEAVY_TAILS: more than 5 MC
-# standard errors over the tolerance (strict). NEAR_TOLERANCE: clearly above nominal (more than
-# 1 MC SE) and within 5 MC standard errors of the tolerance (section 3.2).
-C1_13 = {
-    ('fp', 'binary', 0.01, 200, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.01, 200, 0.25, 1, 'two-sided'),
-    ('fp', 'binary', 0.01, 200, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.01, 200, 4.0, 1, 'two-sided'),
-    ('fp', 'binary', 0.01, 200, 4.0, 3, 'greater'),
-    ('fp', 'binary', 0.01, 200, 4.0, 3, 'two-sided'),
-    ('fp', 'binary', 0.01, 1000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.01, 1000, 0.25, 1, 'two-sided'),
-    ('fp', 'binary', 0.01, 1000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.01, 1000, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.01, 1000, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.01, 1000, 4.0, 3, 'greater'),
-    ('fp', 'binary', 0.01, 5000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.01, 5000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.01, 5000, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.05, 200, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.05, 200, 0.25, 1, 'two-sided'),
-    ('fp', 'binary', 0.05, 200, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.05, 200, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.05, 200, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.05, 200, 4.0, 3, 'greater'),
-    ('fp', 'binary', 0.05, 1000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.05, 1000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.05, 1000, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.05, 5000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.2, 200, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.2, 200, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.2, 200, 0.25, 3, 'two-sided'),
-    ('slopes', -0.7, 200, 1.0, 'above'),
-    ('slopes', -0.7, 200, 1.0, 'below'),
-    ('slopes', -0.7, 1000, 0.25, 'below'),
-    ('slopes', -0.7, 1000, 1.0, 'above'),
-    ('slopes', -0.7, 1000, 1.0, 'below'),
-    ('slopes', -0.7, 1000, 4.0, 'below'),
-    ('slopes', 0.7, 200, 0.25, 'below'),
-    ('slopes', 0.7, 200, 1.0, 'above'),
-    ('slopes', 0.7, 200, 1.0, 'below'),
-    ('slopes', 0.7, 200, 4.0, 'above'),
-    ('slopes', 0.7, 1000, 1.0, 'above'),
-    ('slopes', 0.7, 1000, 1.0, 'below'),
-    ('slopes', 0.7, 1000, 4.0, 'above'),
-    ('tail', 'binary', 0.01, 200, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 200, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 200, 1.0, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 200, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.01, 200, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.01, 1000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 1000, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 1000, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.01, 1000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.01, 1000, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.01, 1000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.01, 5000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 5000, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.01, 5000, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 5000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.01, 5000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.01, 5000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 200, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 200, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 200, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 200, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 200, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 200, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 1000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 1000, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.05, 1000, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 1000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.05, 1000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 1000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 200, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.2, 200, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.2, 200, 0.25, 0.3, 'ci', 'below'),
-}
+# Expected failures, keyed as the cells' parameters. HEAVY_TAILS: more than 5 MC standard errors
+# over the tolerance (strict). NEAR_TOLERANCE: clearly above nominal (more than 1 MC SE) and
+# within 5 MC standard errors of the tolerance (section 3.2).
 HEAVY_TAILS = {
+    ('fp', 'lognormal', 1.0, 1000, 0.25, 1, 'less'),
     ('fp', 'lognormal', 1.0, 200, 0.25, 1, 'less'),
     ('fp', 'lognormal', 1.0, 200, 4.0, 1, 'greater'),
-    ('fp', 'lognormal', 1.0, 1000, 0.25, 1, 'less'),
-    ('fp', 'lognormal', 1.5, 200, 0.25, 1, 'less'),
-    ('fp', 'lognormal', 1.5, 200, 4.0, 1, 'greater'),
     ('fp', 'lognormal', 1.5, 1000, 0.25, 1, 'less'),
     ('fp', 'lognormal', 1.5, 1000, 4.0, 1, 'greater'),
-    ('tail', 'lognormal', 1.0, 200, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'lognormal', 1.0, 200, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'lognormal', 1.0, 200, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'lognormal', 1.0, 200, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'lognormal', 1.0, 200, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'lognormal', 1.0, 200, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'lognormal', 1.0, 200, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'lognormal', 1.0, 200, 4.0, 0.3, 'ci_relative', 'above'),
+    ('fp', 'lognormal', 1.5, 200, 0.25, 1, 'less'),
+    ('fp', 'lognormal', 1.5, 200, 4.0, 1, 'greater'),
     ('tail', 'lognormal', 1.0, 1000, 0.25, 0.1, 'ci', 'below'),
     ('tail', 'lognormal', 1.0, 1000, 0.25, 0.1, 'ci_relative', 'below'),
     ('tail', 'lognormal', 1.0, 1000, 0.25, 0.3, 'ci', 'below'),
     ('tail', 'lognormal', 1.0, 1000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'lognormal', 1.5, 200, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'lognormal', 1.5, 200, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'lognormal', 1.5, 200, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'lognormal', 1.5, 200, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'lognormal', 1.5, 200, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'lognormal', 1.5, 200, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'lognormal', 1.5, 200, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'lognormal', 1.5, 200, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'lognormal', 1.0, 200, 0.25, 0.1, 'ci', 'below'),
+    ('tail', 'lognormal', 1.0, 200, 0.25, 0.1, 'ci_relative', 'below'),
+    ('tail', 'lognormal', 1.0, 200, 0.25, 0.3, 'ci', 'below'),
+    ('tail', 'lognormal', 1.0, 200, 0.25, 0.3, 'ci_relative', 'below'),
+    ('tail', 'lognormal', 1.0, 200, 4.0, 0.1, 'ci_relative', 'above'),
+    ('tail', 'lognormal', 1.0, 200, 4.0, 0.3, 'ci_relative', 'above'),
     ('tail', 'lognormal', 1.5, 1000, 0.25, 0.1, 'ci', 'below'),
     ('tail', 'lognormal', 1.5, 1000, 0.25, 0.1, 'ci_relative', 'below'),
     ('tail', 'lognormal', 1.5, 1000, 0.25, 0.3, 'ci', 'below'),
     ('tail', 'lognormal', 1.5, 1000, 0.25, 0.3, 'ci_relative', 'below'),
     ('tail', 'lognormal', 1.5, 1000, 4.0, 0.1, 'ci', 'above'),
     ('tail', 'lognormal', 1.5, 1000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'lognormal', 1.5, 1000, 4.0, 0.3, 'ci', 'above'),
     ('tail', 'lognormal', 1.5, 1000, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'lognormal', 1.5, 200, 0.25, 0.1, 'ci', 'below'),
+    ('tail', 'lognormal', 1.5, 200, 0.25, 0.1, 'ci_relative', 'below'),
+    ('tail', 'lognormal', 1.5, 200, 0.25, 0.3, 'ci', 'below'),
+    ('tail', 'lognormal', 1.5, 200, 0.25, 0.3, 'ci_relative', 'below'),
+    ('tail', 'lognormal', 1.5, 200, 4.0, 0.1, 'ci', 'above'),
+    ('tail', 'lognormal', 1.5, 200, 4.0, 0.1, 'ci_relative', 'above'),
+    ('tail', 'lognormal', 1.5, 200, 4.0, 0.3, 'ci_relative', 'above'),
 }
 NEAR_TOLERANCE = {
-    ('fp', 'binary', 0.01, 200, 1.0, 1, 'greater'),
-    ('fp', 'binary', 0.01, 200, 1.0, 1, 'less'),
-    ('fp', 'binary', 0.01, 1000, 4.0, 1, 'two-sided'),
-    ('fp', 'binary', 0.01, 5000, 0.25, 1, 'two-sided'),
-    ('fp', 'binary', 0.01, 5000, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.05, 200, 4.0, 1, 'two-sided'),
-    ('fp', 'binary', 0.05, 1000, 0.25, 1, 'two-sided'),
     ('fp', 'binary', 0.05, 1000, 1.0, 1, 'greater'),
-    ('fp', 'binary', 0.05, 1000, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.05, 5000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.05, 5000, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.05, 5000, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.2, 200, 0.25, 1, 'two-sided'),
+    ('fp', 'binary', 0.05, 200, 0.25, 1, 'less'),
+    ('fp', 'binary', 0.05, 5000, 0.25, 1, 'greater'),
+    ('fp', 'binary', 0.2, 1000, 0.25, 3, 'greater'),
+    ('fp', 'binary', 0.2, 1000, 0.25, 3, 'two-sided'),
+    ('fp', 'binary', 0.2, 1000, 4.0, 1, 'less'),
+    ('fp', 'binary', 0.2, 200, 0.25, 3, 'greater'),
     ('fp', 'binary', 0.2, 200, 1.0, 1, 'two-sided'),
     ('fp', 'binary', 0.2, 200, 4.0, 1, 'greater'),
     ('fp', 'binary', 0.2, 200, 4.0, 1, 'two-sided'),
-    ('fp', 'binary', 0.2, 1000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.2, 1000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.2, 1000, 0.25, 3, 'two-sided'),
-    ('fp', 'binary', 0.2, 1000, 4.0, 1, 'greater'),
-    ('fp', 'binary', 0.2, 5000, 0.25, 1, 'less'),
-    ('fp', 'binary', 0.2, 5000, 0.25, 3, 'less'),
-    ('fp', 'binary', 0.2, 5000, 4.0, 1, 'greater'),
-    ('fp', 'lognormal', 1.0, 200, 0.25, 1, 'two-sided'),
-    ('fp', 'lognormal', 1.0, 200, 4.0, 1, 'two-sided'),
-    ('fp', 'lognormal', 1.0, 1000, 0.25, 1, 'two-sided'),
     ('fp', 'lognormal', 1.0, 1000, 4.0, 1, 'greater'),
-    ('fp', 'lognormal', 1.5, 200, 0.25, 1, 'two-sided'),
-    ('fp', 'lognormal', 1.5, 200, 4.0, 1, 'two-sided'),
+    ('fp', 'lognormal', 1.0, 200, 0.25, 1, 'two-sided'),
     ('fp', 'lognormal', 1.5, 1000, 0.25, 1, 'two-sided'),
-    ('slopes', -0.7, 200, 0.25, 'above'),
-    ('slopes', -0.7, 200, 0.25, 'below'),
-    ('slopes', -0.7, 200, 4.0, 'above'),
-    ('slopes', -0.7, 200, 4.0, 'below'),
+    ('fp', 'normal', 0.0, 1000, 0.25, 1, 'two-sided'),
+    ('fp', 'normal', 0.0, 1000, 1.0, 1, 'greater'),
     ('slopes', -0.7, 1000, 0.25, 'above'),
-    ('slopes', -0.7, 1000, 4.0, 'above'),
-    ('slopes', 0.7, 200, 0.25, 'above'),
-    ('slopes', 0.7, 200, 4.0, 'below'),
-    ('slopes', 0.7, 1000, 0.25, 'above'),
-    ('slopes', 0.7, 1000, 0.25, 'below'),
-    ('slopes', 0.7, 1000, 4.0, 'below'),
-    ('tail', 'binary', 0.01, 200, 1.0, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 1000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.01, 1000, 1.0, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.01, 5000, 1.0, 0.3, 'ci', 'below'),
+    ('slopes', -0.7, 1000, 0.25, 'below'),
+    ('slopes', -0.7, 1000, 1.0, 'above'),
+    ('slopes', -0.7, 1000, 1.0, 'below'),
+    ('slopes', 0.7, 1000, 1.0, 'above'),
+    ('slopes', 0.7, 200, 0.25, 'below'),
+    ('tail', 'binary', 0.01, 1000, 0.25, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.01, 1000, 0.25, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.01, 1000, 1.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.01, 1000, 1.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.01, 200, 1.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.01, 5000, 1.0, 0.3, 'ci', 'above'),
     ('tail', 'binary', 0.01, 5000, 1.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.01, 5000, 4.0, 0.1, 'ci', 'above'),
     ('tail', 'binary', 0.01, 5000, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 200, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.05, 1000, 1.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 1000, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 1000, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 5000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 5000, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.05, 5000, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.05, 5000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.05, 5000, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 5000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.05, 5000, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.05, 5000, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.01, 5000, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 1000, 0.25, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.05, 1000, 0.25, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 1000, 4.0, 0.1, 'ci', 'below'),
+    ('tail', 'binary', 0.05, 1000, 4.0, 0.1, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.05, 200, 0.25, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.05, 200, 0.25, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 200, 1.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.05, 200, 1.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 200, 4.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.05, 200, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 5000, 1.0, 0.1, 'ci', 'above'),
+    ('tail', 'binary', 0.05, 5000, 1.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.05, 5000, 4.0, 0.1, 'ci', 'below'),
+    ('tail', 'binary', 0.05, 5000, 4.0, 0.1, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci', 'below'),
+    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.2, 1000, 1.0, 0.1, 'ci', 'below'),
+    ('tail', 'binary', 0.2, 1000, 1.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.2, 1000, 1.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.2, 1000, 4.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.2, 1000, 4.0, 0.3, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.2, 200, 0.25, 0.1, 'ci', 'below'),
+    ('tail', 'binary', 0.2, 200, 0.25, 0.1, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.2, 200, 0.25, 0.3, 'ci', 'below'),
     ('tail', 'binary', 0.2, 200, 0.25, 0.3, 'ci_relative', 'below'),
     ('tail', 'binary', 0.2, 200, 1.0, 0.1, 'ci', 'above'),
     ('tail', 'binary', 0.2, 200, 1.0, 0.1, 'ci', 'below'),
     ('tail', 'binary', 0.2, 200, 1.0, 0.1, 'ci_relative', 'above'),
+    ('tail', 'binary', 0.2, 200, 1.0, 0.1, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.2, 200, 1.0, 0.3, 'ci', 'above'),
+    ('tail', 'binary', 0.2, 200, 1.0, 0.3, 'ci_relative', 'above'),
     ('tail', 'binary', 0.2, 200, 4.0, 0.1, 'ci', 'above'),
     ('tail', 'binary', 0.2, 200, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 200, 4.0, 0.3, 'ci', 'above'),
-    ('tail', 'binary', 0.2, 200, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 1000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.2, 1000, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.2, 1000, 0.25, 0.3, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.2, 1000, 1.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.2, 1000, 1.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 1000, 1.0, 0.3, 'ci', 'below'),
-    ('tail', 'binary', 0.2, 1000, 4.0, 0.1, 'ci', 'above'),
-    ('tail', 'binary', 0.2, 1000, 4.0, 0.1, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 1000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'binary', 0.2, 5000, 0.25, 0.1, 'ci', 'below'),
-    ('tail', 'binary', 0.2, 5000, 0.25, 0.1, 'ci_relative', 'below'),
-    ('tail', 'binary', 0.2, 5000, 1.0, 0.3, 'ci_relative', 'below'),
+    ('tail', 'binary', 0.2, 5000, 1.0, 0.3, 'ci_relative', 'above'),
     ('tail', 'binary', 0.2, 5000, 4.0, 0.3, 'ci', 'above'),
     ('tail', 'binary', 0.2, 5000, 4.0, 0.3, 'ci', 'below'),
     ('tail', 'binary', 0.2, 5000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'lognormal', 1.0, 200, 1.0, 0.1, 'ci', 'below'),
-    ('tail', 'lognormal', 1.0, 200, 1.0, 0.3, 'ci', 'below'),
     ('tail', 'lognormal', 1.0, 1000, 1.0, 0.3, 'ci', 'below'),
     ('tail', 'lognormal', 1.0, 1000, 4.0, 0.1, 'ci', 'above'),
     ('tail', 'lognormal', 1.0, 1000, 4.0, 0.1, 'ci_relative', 'above'),
     ('tail', 'lognormal', 1.0, 1000, 4.0, 0.3, 'ci', 'above'),
     ('tail', 'lognormal', 1.0, 1000, 4.0, 0.3, 'ci_relative', 'above'),
-    ('tail', 'lognormal', 1.5, 200, 1.0, 0.3, 'ci', 'below'),
+    ('tail', 'lognormal', 1.0, 200, 4.0, 0.1, 'ci', 'above'),
+    ('tail', 'lognormal', 1.0, 200, 4.0, 0.3, 'ci', 'above'),
     ('tail', 'lognormal', 1.5, 1000, 1.0, 0.3, 'ci', 'below'),
+    ('tail', 'lognormal', 1.5, 1000, 4.0, 0.3, 'ci', 'above'),
+    ('tail', 'lognormal', 1.5, 200, 1.0, 0.3, 'ci', 'below'),
+    ('tail', 'lognormal', 1.5, 200, 4.0, 0.3, 'ci', 'above'),
 }
 
 
 def _marks(key):
-    if key in C1_13:
-        return pytest.mark.xfail(
-            reason="HC3 z-test skewed with unequal arms, or slopes differ (C1.13)",
-            strict=STRICT,
-        )
     if key in HEAVY_TAILS:
         return pytest.mark.xfail(
             reason="no test of means holds at this size without a tail model (C1.11 §3.3)",
@@ -345,7 +249,7 @@ def _arm_from_rows(x, y, xbar):
     h = 1.0 / n + dx * dx / sxx
     c = 1.0 / n + shift * dx / sxx
     v = np.einsum("ij,ij->i", c * c, (e / (1.0 - h)) ** 2)
-    return (ya + b * shift)[:, 0], v
+    return (ya + b * shift)[:, 0], v, b[:, 0]
 
 
 SESSIONS = np.arange(SESSIONS_MAX + 1, dtype=float)
@@ -372,15 +276,53 @@ def _arm_from_counts(counts, xbar):
     for y in (0.0, 1.0):
         e = y - ya - b * dx
         v = v + (counts[:, :, int(y)] * weight * e * e).sum(axis=1)
-    return (ya + b * shift)[:, 0], v
+    return (ya + b * shift)[:, 0], v, b[:, 0]
 
 
-def _fieller(m1, m0, v1, v0, z):
-    """Fieller's set for m1 / m0 with independent arms (compute_relative_interval): bounds, and
-    whether it is bounded and defined."""
+def _binary_arm(counts, xbar):
+    """The score's quantities per replicate (foe.stats.regression_score.binary_arm) from counts
+    of shape (replicates, sessions, 2), with x centred at xbar."""
+    nx = counts.sum(axis=2).astype(float)
+    n = nx.sum(axis=1)
+    xc = SESSIONS[None, :] - xbar[:, None]
+    xa = (nx * xc).sum(axis=1) / n
+    ya = counts[:, :, 1].sum(axis=1) / n
+    dx = xc - xa[:, None]
+    sxx = (nx * dx * dx).sum(axis=1)
+    ok = sxx > 0
+    sxx_safe = np.where(ok, sxx, 1.0)
+    b = np.where(ok, (dx * counts[:, :, 1]).sum(axis=1) / sxx_safe, 0.0)
+    c = 1.0 / n[:, None] - np.where(ok, xa / sxx_safe, 0.0)[:, None] * dx
+    return {"nx": nx, "xc": xc, "n": n, "m": ya - b * xa, "b": b,
+            "a00": 1.0 / n + np.where(ok, xa * xa / sxx_safe, 0.0),
+            "a01": np.where(ok, -xa / sxx_safe, 0.0), "c": c}
+
+
+def _score_z(arm1, arm0, theta, ratio, spread):
+    """lin_score_z per replicate: H0 m1 - ratio m0 = theta; spread = sum (x - xbar)^2 / N^2."""
+    r = ratio
+    d = arm1["m"] - r * arm0["m"] - theta
+    lam = d / (arm1["a00"] + r * r * arm0["a00"])
+    fits = ((arm1, arm1["m"] - arm1["a00"] * lam, arm1["b"] - arm1["a01"] * lam),
+            (arm0, arm0["m"] + r * arm0["a00"] * lam, arm0["b"] + r * arm0["a01"] * lam))
+    sums = []
+    for arm, m, b in fits:
+        mu = np.clip(m[:, None] + b[:, None] * arm["xc"], 0.0, 1.0)
+        q = arm["nx"] * mu * (1.0 - mu)
+        sums.append(((arm["c"] ** 2 * q).sum(axis=1),
+                     (arm["c"] ** 3 * q * (1.0 - 2.0 * mu)).sum(axis=1)))
+    (v1, k1), (v0, k0) = sums
+    big_n = arm1["n"] + arm0["n"]
+    v = (v1 + r * r * v0) * big_n / (big_n - 1.0) + (fits[0][2] - r * fits[1][2]) ** 2 * spread
+    return corrected_score(d, v, k1 - r**3 * k0)
+
+
+def _fieller(m1, m0, v1, v0, z, cov=0.0):
+    """Fieller's set for m1 / m0 (compute_relative_interval): bounds, and whether it is bounded
+    and defined. cov is Cov(m1, m0), which the covariate mean's term adds."""
     qa = m0 * m0 - z * z * v0
     bounded = qa > 0
-    half_b = m1 * m0
+    half_b = m1 * m0 - z * z * cov
     qc = m1 * m1 - z * z * v1
     root = np.sqrt(np.maximum(half_b * half_b - qa * qc, 0.0))
     safe = np.where(bounded, qa, 1.0)
@@ -390,12 +332,13 @@ def _fieller(m1, m0, v1, v0, z):
     return low, high, bounded, undefined
 
 
-def _tally(out, m, v, k, truth_diff, truth_ratio):
-    """Add a chunk's rejections and misses to out; m, v hold the control first."""
+def _tally(out, m, v, b, spread, k, truth_diff, truth_ratio):
+    """Add a chunk's rejections and misses to out (HC3 Wald and Fieller, with the covariate
+    mean's term); m, v, b hold the control first."""
     a = _alpha(k)
     z2, z1 = norm.ppf(1 - a / 2), norm.ppf(1 - a)
     diff = m[1:] - m[0]
-    se = np.sqrt(v[1:] + v[0])
+    se = np.sqrt(v[1:] + v[0] + (b[1:] - b[0]) ** 2 * spread)
     with np.errstate(divide="ignore", invalid="ignore"):
         z = np.where(se > 0, diff / se, 0.0)  # a zero SE gives p = 1 (run_ztest)
     out["two-sided"] += int((np.abs(z) > z2).any(axis=0).sum())
@@ -407,10 +350,33 @@ def _tally(out, m, v, k, truth_diff, truth_ratio):
     out["ci_above"] += int((diff[0] - z2 * se[0] > truth_diff).sum())
     if truth_ratio is None:
         return
-    low, high, bounded, undefined = _fieller(m[1], m[0], v[1], v[0], z2)
+    low, high, bounded, undefined = _fieller(
+        m[1], m[0], v[1] + b[1] ** 2 * spread, v[0] + b[0] ** 2 * spread, z2,
+        b[1] * b[0] * spread)
     keep = bounded & ~undefined
     out["rel_below"] += int((keep & (high < truth_ratio)).sum())
     out["rel_above"] += int((keep & (low > truth_ratio)).sum())
+    out["rel_undefined"] += int(undefined.sum())
+
+
+def _tally_binary(out, arms, spread, k, truth_diff, truth_ratio):
+    """The same for the corrected score on binary counts: the test is Z(0); a tail misses when
+    Z at the truth is beyond the critical value (the interval inverts Z)."""
+    a = _alpha(k)
+    z2, z1 = norm.ppf(1 - a / 2), norm.ppf(1 - a)
+    z = np.array([_score_z(arm, arms[0], 0.0, 1.0, spread) for arm in arms[1:]])
+    out["two-sided"] += int((np.abs(z) > z2).any(axis=0).sum())
+    out["greater"] += int((z > z1).any(axis=0).sum())
+    out["less"] += int((z < -z1).any(axis=0).sum())
+    if k != 1:
+        return
+    zt = _score_z(arms[1], arms[0], truth_diff, 1.0, spread)
+    out["ci_below"] += int((zt > z2).sum())
+    out["ci_above"] += int((zt < -z2).sum())
+    undefined = ~(arms[0]["m"] > 0)
+    zr = _score_z(arms[1], arms[0], 0.0, truth_ratio, spread)
+    out["rel_below"] += int((~undefined & (zr > z2)).sum())
+    out["rel_above"] += int((~undefined & (zr < -z2)).sum())
     out["rel_undefined"] += int(undefined.sum())
 
 
@@ -479,9 +445,10 @@ def _binary(p, n0, ratio, k, lift):
         counts = [rng.multinomial(n, q, size=r).reshape(r, SESSIONS_MAX + 1, 2)
                   for n, q in zip(ns, probs)]
         xbar = sum((c.sum(axis=2) * SESSIONS).sum(axis=1) for c in counts) / sum(ns)
-        arms = [_arm_from_counts(c, xbar) for c in counts]
-        m, v = np.array([a[0] for a in arms]), np.array([a[1] for a in arms])
-        _tally(out, m, v, k, truth_diff, truth_ratio)
+        spread = sum((c.sum(axis=2) * (SESSIONS - xbar[:, None]) ** 2).sum(axis=1)
+                     for c in counts) / sum(ns) ** 2
+        arms = [_binary_arm(c, xbar) for c in counts]
+        _tally_binary(out, arms, spread, k, truth_diff, truth_ratio)
     return {key: val / REPS for key, val in out.items()}, seed
 
 
@@ -516,9 +483,10 @@ def _rows(family, shape, n0, ratio, k, lift):
         arms = [_draw_rows(rng, family, shape, (r, n), lift if j else 0.0, j > 0)
                 for j, n in enumerate(ns)]
         xbar = sum(x.sum(axis=1) for x, _ in arms) / sum(ns)
+        spread = sum(((x - xbar[:, None]) ** 2).sum(axis=1) for x, _ in arms) / sum(ns) ** 2
         stats = [_arm_from_rows(x, y, xbar) for x, y in arms]
-        m, v = np.array([s[0] for s in stats]), np.array([s[1] for s in stats])
-        _tally(out, m, v, k, truth_diff, truth_ratio)
+        m, v, b = (np.array([s[i] for s in stats]) for i in range(3))
+        _tally(out, m, v, b, spread, k, truth_diff, truth_ratio)
     return {key: val / REPS for key, val in out.items()}, seed
 
 
@@ -826,9 +794,13 @@ def _close(a, b):
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
-def _check_against_engine(arms, k, alternative):
-    """arms: [(x, y)] one data set, control first. Compare every challenger's row."""
+def _check_against_engine(arms, k, alternative, counts=None):
+    """arms: [(x, y)] one data set, control first; counts: the same as (sessions, converted)
+    counts for binary outcomes, which the engine tests with the corrected score. Compare every
+    challenger's row."""
     xbar = np.array([sum(x.sum() for x, _ in arms) / sum(len(x) for x, _ in arms)])
+    big_n = sum(len(x) for x, _ in arms)
+    spread = sum(((x - xbar[0]) ** 2).sum() for x, _ in arms) / big_n**2
     stats = [_arm_from_rows(x[None, :], y[None, :], xbar) for x, y in arms]
     labels = ["a_control"] + [f"challenger_{j}" for j in range(1, k + 1)]
     df = pd.DataFrame({
@@ -840,20 +812,38 @@ def _check_against_engine(arms, k, alternative):
                               alternative=AlternativeHypothesis(alternative))
     a = _alpha(k)
     zc = norm.ppf(1 - a / 2) if alternative == "two-sided" else norm.ppf(1 - a)
-    m0, v0 = stats[0][0][0], stats[0][1][0]
+    m0, v0, b0 = (t[0] for t in stats[0])
+    scores = [_binary_arm(c, xbar) for c in counts] if counts is not None else None
     for j, row in enumerate(rows, start=1):
-        m1, v1 = stats[j][0][0], stats[j][1][0]
-        diff, se = m1 - m0, math.sqrt(v1 + v0)
+        m1, v1, b1 = (t[0] for t in stats[j])
+        diff = m1 - m0
+        se = math.sqrt(v1 + v0 + (b1 - b0) ** 2 * spread)
         assert _close(diff, row.absolute_lift) and _close(se, row.std_err), (j, diff, row)
+        assert math.isclose(row.alpha, a, rel_tol=1e-12)
+        if scores is not None:
+            def z_at(theta=0.0, ratio=1.0):
+                return float(_score_z(scores[j], scores[0], theta, ratio, spread)[0])
+
+            p = float(_p_values(np.array(z_at()), alternative))
+            assert math.isclose(p, row.p_value, rel_tol=1e-9, abs_tol=1e-15), (j, p, row)
+            ends = [(row.ci[0], zc), (row.ci[1], -zc)]
+            rel = [(row.ci_relative[0], zc), (row.ci_relative[1], -zc)]
+            for (limit, target), (r_limit, r_target) in zip(ends, rel):
+                if math.isfinite(limit) and abs(limit) < 1:
+                    assert math.isclose(z_at(theta=limit), target, abs_tol=1e-7), (j, row)
+                if math.isfinite(r_limit) and r_limit > -1:
+                    assert math.isclose(z_at(ratio=1 + r_limit), r_target, abs_tol=1e-7)
+            assert row.ci_relative_method == "scas"
+            continue
         z = diff / se
         p = float(_p_values(np.array(z), alternative))
         assert math.isclose(p, row.p_value, rel_tol=1e-9, abs_tol=1e-15), (j, p, row.p_value)
-        assert math.isclose(row.alpha, a, rel_tol=1e-12)
         if alternative == "two-sided":
             assert _close(diff - zc * se, row.ci[0]) and _close(diff + zc * se, row.ci[1])
         low, high, bounded, undefined = (
-            float(t) for t in _fieller(np.array(m1), np.array(m0), np.array(v1), np.array(v0),
-                                       zc))
+            float(t) for t in _fieller(np.array(m1), np.array(m0),
+                                       np.array(v1 + b1**2 * spread),
+                                       np.array(v0 + b0**2 * spread), zc, b1 * b0 * spread))
         if undefined:
             assert row.ci_relative is None
         elif alternative == "two-sided":
@@ -886,10 +876,11 @@ def test_arrays_match_the_engine(outcome, shape):
                 arms.append(_counts_to_rows(c))
             xbar = np.array([sum(x.sum() for x, _ in arms) / sum(len(x) for x, _ in arms)])
             for c, (x, y) in zip(counts, arms):
-                mc, vc = _arm_from_counts(c, xbar)
-                mr, vr = _arm_from_rows(x[None, :], y[None, :], xbar)
-                assert _close(mc[0], mr[0]) and _close(vc[0], vr[0])
+                mc, vc, bc = _arm_from_counts(c, xbar)
+                mr, vr, br = _arm_from_rows(x[None, :], y[None, :], xbar)
+                assert _close(mc[0], mr[0]) and _close(vc[0], vr[0]) and _close(bc[0], br[0])
+            _check_against_engine(arms, k, alternative, counts)
         else:
             arms = [_draw_rows(rng, outcome, shape, n, 0.3 if j else 0.0, j > 0)
                     for j, n in enumerate([n0] + [n1] * k)]
-        _check_against_engine(arms, k, alternative)
+            _check_against_engine(arms, k, alternative)

@@ -2,6 +2,10 @@ from foe.stats.distributions import norm
 from foe.stats.proportions import newcombe_diff_interval
 from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
 from foe.stats.score import score_interval_difference, score_interval_ratio
+from foe.stats.regression_score import (
+    lin_score_interval_difference,
+    lin_score_interval_ratio,
+)
 from foe.stats import exact_unconditional
 from typing import Tuple, Dict, Any, Optional
 from foe.core.models import AlternativeHypothesis
@@ -87,6 +91,36 @@ def compute_score_intervals(
     r_low, r_high = score_interval_ratio(chal_conv, chal_n, ctrl_conv, ctrl_n, z, phi)
     ci_rel = _one_sided(float(r_low - 1.0), float(r_high - 1.0), alternative)
     return ci_diff, ci_rel
+
+
+def compute_lin_score_intervals(
+    arm_chal,
+    arm_ctrl,
+    spread: float,
+    alpha: float = 0.05,
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+) -> Tuple[Tuple[float, float], Optional[Tuple[float, float]]]:
+    r"""
+    Intervals that invert the skewness-corrected score of Lin's regression
+    on a binary outcome (foe.stats.regression_score; derivation in
+    docs/dev/derivations/lin-unequal-arms.md): ci for the difference of the
+    fitted means and ci_relative for their ratio minus 1. arm_chal and
+    arm_ctrl are BinaryArm fits; spread scales the covariate mean's
+    variance term. Returns (ci, ci_relative).
+
+    Each excludes 0 exactly when the score test at the same alpha and
+    direction rejects. One-sided alternatives give one bound at level
+    \(1 - \alpha\), the other side at +/-inf. ci_relative is None when the
+    control's fitted mean is not positive.
+    """
+    two_sided = alternative == AlternativeHypothesis.TWO_SIDED
+    z = norm.ppf(1 - alpha / 2) if two_sided else norm.ppf(1 - alpha)
+    low, high = lin_score_interval_difference(arm_chal, arm_ctrl, z, spread)
+    ci = _one_sided(float(low), float(high), alternative)
+    if not arm_ctrl.m > 0:
+        return ci, None
+    r_low, r_high = lin_score_interval_ratio(arm_chal, arm_ctrl, z, spread)
+    return ci, _one_sided(float(r_low - 1.0), float(r_high - 1.0), alternative)
 
 
 def compute_interval_difference(

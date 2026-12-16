@@ -14,6 +14,7 @@ from scipy.stats import norm
 from foe.core.models import AlternativeHypothesis, ExperimentInput
 from foe.frequentist import compute_newcombe_interval, compute_non_inferiority
 from foe.frequentist import FrequentistEngine, apply_sidak
+from foe.stats.regression_score import binary_arm, lin_score_z
 
 GREATER = AlternativeHypothesis.GREATER
 LESS = AlternativeHypothesis.LESS
@@ -169,11 +170,13 @@ def test_lin_unknown_control_label_raises():
         )
 
 
-def test_lin_two_sided_p_and_ci_are_wald_z():
+def test_lin_two_sided_p_and_ci_are_wald_z_for_continuous_outcomes():
     # Estimates and HC3 SEs are checked against R in test_stats_regression.py;
-    # here: p-value and CI follow from them as a two-sided Wald z test.
+    # here: p-value and CI follow from std_err as a two-sided Wald z test.
+    df = _lin_frame()
+    df["converted"] += np.random.default_rng(2).normal(0, 0.1, len(df))
     res = FrequentistEngine.run_lin_adjustment(
-        _lin_frame(), "converted", "pre", control_label="control"
+        df, "converted", "pre", control_label="control"
     )[0]
     z = res.absolute_lift / res.std_err
     assert res.p_value == pytest.approx(2 * norm.sf(abs(z)), rel=1e-12)
@@ -181,6 +184,31 @@ def test_lin_two_sided_p_and_ci_are_wald_z():
     assert res.ci == pytest.approx(
         [res.absolute_lift - half, res.absolute_lift + half], rel=1e-12
     )
+    assert res.ci_relative_method == "fieller"
+
+
+def test_lin_binary_outcome_uses_the_corrected_score():
+    # Binary outcome: p-value from the corrected score at 0, and ci's limits
+    # are where the score equals -/+ z (docs/dev/derivations/lin-unequal-arms.md).
+    df = _lin_frame()
+    res = FrequentistEngine.run_lin_adjustment(
+        df, "converted", "pre", control_label="control"
+    )[0]
+    x = (df["pre"] - df["pre"].mean()).to_numpy()
+    y = df["converted"].to_numpy()
+    arm0 = binary_arm(x[df["variant"] == "control"], y[df["variant"] == "control"])
+    arm1 = binary_arm(x[df["variant"] == "Alt"], y[df["variant"] == "Alt"])
+    spread = ((x - x.mean()) ** 2).sum() / len(x) ** 2
+    z0 = lin_score_z(arm1, arm0, 0.0, 1.0, spread)
+    assert res.p_value == pytest.approx(2 * norm.sf(abs(z0)), rel=1e-12)
+    z = norm.ppf(0.975)
+    assert lin_score_z(arm1, arm0, res.ci[0], 1.0, spread) == pytest.approx(z, abs=1e-9)
+    assert lin_score_z(arm1, arm0, res.ci[1], 1.0, spread) == pytest.approx(-z, abs=1e-9)
+    for limit, target in zip(res.ci_relative, (z, -z)):
+        assert lin_score_z(arm1, arm0, 0.0, 1.0 + limit, spread) == pytest.approx(
+            target, abs=1e-9)
+    assert res.ci_relative_method == "scas"
+    assert res.absolute_lift == pytest.approx(arm1.m - arm0.m, rel=1e-10)
 
 
 def test_lin_one_sided():

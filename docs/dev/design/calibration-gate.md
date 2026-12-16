@@ -5,7 +5,7 @@ fixed by C1.9; **fixed-horizon z-test and Boschloo cells implemented 2026-12-14*
 defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **continuous-metric cells implemented 2026-12-15**, with
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
 **Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
-§9.5 (roadmap C1.13); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
+§9.5 (roadmap C1.13; fixed 2026-12-16 except heavy tails, §9.7); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
 of §10.4 (roadmap C1.15); decisions in §15. The other engines follow, one PR each (§11).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
@@ -810,11 +810,11 @@ of rows. Continuous outcomes need the rows.
    smaller arm (§9.3). This is the same defect as C1.10's Wald test. It is serious at small counts
    (19.7% at 0.5 expected conversions, 12.0% at 2.5, 7.2% at 12.5). `run_synthesis` no longer has
    this defect, but its score test needs counts and does not carry over to a regression.
-   Roadmap item C1.13 (decision 18).
+   Roadmap item C1.13 (decision 18); fixed 2026-12-16 (§9.7).
 2. **Heavy tails.** On lognormal data at σ 1.5 the error stays at 7.5% at 5,000 : 1,250 rows.
    This is the limit of a test of means that §8.5 and C1.11 recorded (`HEAVY_TAILS`, decision 19).
 3. **Population effect with heterogeneous slopes.** The sandwich omits the variance from the
-   covariate mean (§9.3), so `ci` undercovers the effect in the population. Roadmap item C1.13
+   covariate mean (§9.3), so `ci` undercovers the effect in the population. Fixed 2026-12-16 (§9.7). Roadmap item C1.13
    (decision 20).
 4. **Text.** The `reduction_factor` field and `run_synthesis`'s docstring offered a CUPED variance
    ratio as φ. On the unadjusted counts that route exceeds α at any ρ > 0 (16.2% at ρ = 0.7).
@@ -861,6 +861,37 @@ standard error, p-value, `ci`, `ci_relative`) for every outcome with 1 and 3 cha
 every alternative; the φ cells check their arrays against `calculate_aggregate_variance_factor`
 and `run_synthesis`. R notebook 14 checks the arrays and the engine against `lm` with HC3 in
 base R and simulates six cells with R's draws (§14).
+
+### 9.7 After C1.13
+
+C1.13 ([derivation note](../derivations/lin-unequal-arms.md)) tests binary outcomes with a
+skewness-corrected score built from the regression, whose intervals invert it, and adds the
+covariate mean's variance to every route. The binary cells now evaluate the score: the test at 0,
+and a tail misses when the score at the true value is beyond the critical value. The other cells
+add the term to the HC3 variance and to Fieller's variances and covariance. Same grid, same
+draws:
+
+| Cells | Count | Result |
+|---|---|---|
+| False positives, normal | 24 | All pass, 4.2–5.3% |
+| False positives, binary, equal arms | 54 | All pass, at most 5.2% |
+| False positives, binary, unequal arms | 108 | All pass, at most 5.3% with one and with three challengers (was up to 23.1%) |
+| False positives, lognormal, equal arms | 24 | All pass, at most 5.0% |
+| False positives, lognormal, unequal arms | 24 | 7 fail, up to 7.7% (`HEAVY_TAILS`) |
+| `ci` tails, binary | 108 | 2 fail, 3.0% and 3.1% (was up to 23.6%) |
+| `ci_relative` tails, binary | 108 | 2 fail, 3.0% and 3.1% |
+| `ci` tails, lognormal | 48 | 15 fail, up to 6.6%, all with unequal arms; equal arms at most 2.8% |
+| `ci_relative` tails, lognormal | 48 | 16 fail, up to 4.7% |
+| `ci` tails, heterogeneous slopes | 24 | All pass, 2.3–2.7% (was 3.2–4.1%) |
+| `ci_relative` undefined (binary 1%, 200 control rows) | 6 | Reference: 12.8–13.8% (no control conversions; was 14–63%) |
+
+The four binary tails that fail are the upper side at a 30% lift with a 1 : 4 split, about 3
+expected conversions in the challenger, within 5 MC standard errors of the band
+(`NEAR_TOLERANCE`). `C1_13` is gone; `HEAVY_TAILS` holds 31 lognormal cells and `NEAR_TOLERANCE`
+80 cells of every outcome, recomputed by the rule of §9.6. With `FOE_CALIBRATION_SEED=1` no
+unmarked cell fails. The module still runs in about 70 s. R notebook 17 rebuilds the score in base
+R and simulates four binary cells on R's draws; notebooks 01, 08 and 14 check the covariate
+mean's term.
 
 ## 10. Bayesian decision rules
 
@@ -1104,7 +1135,7 @@ C1.3 and C1.7 both come before A4b.
   the data that the cells cannot model in general. Winsorizing is covered (§8.2).
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the fixed-horizon
   cells. φ from daily counts and the CUPED-ratio route are measured in §9.
-- The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR.
+- The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR (§9.7).
 - The fixes for the Bayesian engine (§10.4, defects 1 and 2): C1.15, in its own PR.
 - A correction of the "Strong Winner" rule for several challengers, and the conclusion texts:
   C1.7(b). A flag for a result driven by the lift prior: C7.5's `prior_sensitive`.
