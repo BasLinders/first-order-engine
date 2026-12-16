@@ -129,7 +129,7 @@ def settings_of(result) -> AnalysisSettings:
 EXPECTED_FIELDS = {
     "frequentist": {"alpha", "alpha_per_comparison", "correction", "alternative", "reduction_factor"},
     "boschloo": {"alpha", "alpha_per_comparison", "correction", "alternative"},
-    "bayesian": {"beta_prior", "n_samples", "seed"},
+    "bayesian": {"beta_prior", "lift_prior", "n_samples", "seed"},
     "risk": {"alpha", "alpha_per_comparison", "correction", "alternative", "power", "prior_probability"},
     "continuous": {"alpha", "alpha_per_comparison", "correction", "approach", "unit",
                    "count_max_unique", "count_max_unique_ratio", "zero_inflation_threshold"},

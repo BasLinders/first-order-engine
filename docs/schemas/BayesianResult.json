@@ -186,6 +186,18 @@
           "title": "Foe Version",
           "type": "string"
         },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistorySettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "History given as prior information, as given."
+        },
         "input_hash": {
           "description": "SHA-256 of the data analysed, variant labels and column names excluded (64 lowercase hex digits). Format in docs/stability.md.",
           "pattern": "^[0-9a-f]{64}$",
@@ -202,7 +214,7 @@
             }
           ],
           "default": null,
-          "description": "None when no lift prior was used."
+          "description": "The lift prior used: the caller's, or the default N(0, 1) on log lift. None in results from FOE versions without a default."
         },
         "look_id": {
           "anyOf": [
@@ -422,7 +434,7 @@
       "type": "string"
     },
     "BetaPriorSettings": {
-      "description": "The Beta prior of every arm's conversion rate.",
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
       "properties": {
         "alpha": {
           "anyOf": [
@@ -574,6 +586,42 @@
       "title": "GSDSpendingMethod",
       "type": "string"
     },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
+    },
     "LiftPriorSettings": {
       "description": "A normal prior on log-lift.",
       "properties": {
@@ -694,7 +742,7 @@
         }
       ],
       "default": null,
-      "description": "Kish effective sample size of the lift-prior importance weights. Equals n_samples without a lift prior; a small fraction of n_samples means the estimates carry more Monte Carlo error.",
+      "description": "Kish effective sample size of the lift-prior importance weights, a diagnostic of the weights. For the Monte Carlo error of a probability use its _mc_se field.",
       "title": "Effective Sample Size"
     },
     "expected_loss": {
@@ -766,6 +814,7 @@
         }
       ],
       "default": null,
+      "description": "Each arm's Beta prior alpha, history included.",
       "title": "Prior Alphas"
     },
     "prior_betas": {
@@ -793,6 +842,7 @@
         }
       ],
       "default": null,
+      "description": "Each arm's Beta prior beta, history included.",
       "title": "Prior Betas"
     },
     "prob_beat_control": {
@@ -811,6 +861,27 @@
       ],
       "title": "Prob Beat Control"
     },
+    "prob_beat_control_mc_se": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Monte Carlo standard error of prob_beat_control (self-normalised importance sampling); mc_margin(se=...) turns it into a margin.",
+      "title": "Prob Beat Control Mc Se"
+    },
     "prob_being_best": {
       "anyOf": [
         {
@@ -826,6 +897,27 @@
         }
       ],
       "title": "Prob Being Best"
+    },
+    "prob_being_best_mc_se": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Monte Carlo standard error of prob_being_best.",
+      "title": "Prob Being Best Mc Se"
     },
     "risk_flags": {
       "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",

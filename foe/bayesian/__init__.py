@@ -6,20 +6,24 @@ Import from this package (``from foe.bayesian import BayesianEngine``); the
 submodules are an implementation detail.
 """
 
-from foe.bayesian.engine import (
+from foe.bayesian.engine import BayesianEngine
+from foe.bayesian.priors import (
+    DEFAULT_LIFT_PRIOR,
     BetaPrior,
+    History,
     LiftPrior,
     LiftPriorWidth,
     get_beta_prior,
     get_lift_prior,
     prior_prob_positive_lift,
     mc_margin,
-    BayesianEngine,
 )
 
 __all__ = [
     "BayesianEngine",
     "BetaPrior",
+    "DEFAULT_LIFT_PRIOR",
+    "History",
     "get_beta_prior",
     "get_lift_prior",
     "LiftPrior",

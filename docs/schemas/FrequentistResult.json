@@ -186,6 +186,18 @@
           "title": "Foe Version",
           "type": "string"
         },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistorySettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "History given as prior information, as given."
+        },
         "input_hash": {
           "description": "SHA-256 of the data analysed, variant labels and column names excluded (64 lowercase hex digits). Format in docs/stability.md.",
           "pattern": "^[0-9a-f]{64}$",
@@ -202,7 +214,7 @@
             }
           ],
           "default": null,
-          "description": "None when no lift prior was used."
+          "description": "The lift prior used: the caller's, or the default N(0, 1) on log lift. None in results from FOE versions without a default."
         },
         "look_id": {
           "anyOf": [
@@ -422,7 +434,7 @@
       "type": "string"
     },
     "BetaPriorSettings": {
-      "description": "The Beta prior of every arm's conversion rate.",
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
       "properties": {
         "alpha": {
           "anyOf": [
@@ -492,6 +504,42 @@
       ],
       "title": "GSDSpendingMethod",
       "type": "string"
+    },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
     },
     "LiftPriorSettings": {
       "description": "A normal prior on log-lift.",

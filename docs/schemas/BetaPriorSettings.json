@@ -1,5 +1,5 @@
 {
-  "description": "The Beta prior of every arm's conversion rate.",
+  "description": "The Beta prior of every arm's conversion rate, before any history.",
   "properties": {
     "alpha": {
       "anyOf": [

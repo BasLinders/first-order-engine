@@ -38,6 +38,7 @@ PUBLIC_API = {
         "InteractionScreenTerm",
         "InteractionTerm",
         "LiftPriorSettings",
+        "HistorySettings",
         "LinAdjustmentRow",
         "RiskFlag",
         "SCHEMA_VERSION",
@@ -88,6 +89,8 @@ PUBLIC_API = {
     ],
     "foe.bayesian": [
         "BayesianEngine",
+        "DEFAULT_LIFT_PRIOR",
+        "History",
         "LiftPrior",
         "get_lift_prior",
         "mc_margin",

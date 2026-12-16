@@ -18,6 +18,7 @@ from foe.core.models.settings import (
     BetaPriorSettings,
     Correction,
     LiftPriorSettings,
+    HistorySettings,
 )
 from foe.core.models.rows import (
     InteractionScreenTerm,
@@ -118,6 +119,7 @@ __all__ = [
     "BetaPriorSettings",
     "Correction",
     "LiftPriorSettings",
+    "HistorySettings",
     "LinAdjustmentRow",
     "SrmCheck",
     "SrmSegmentRow",

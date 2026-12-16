@@ -1,6 +1,5 @@
 import warnings
-from dataclasses import dataclass
-from typing import Dict, List, Any, Literal, Optional
+from typing import Dict, List, Any, Optional, Tuple
 
 import numpy as np
 from foe.stats.distributions import norm
@@ -10,134 +9,24 @@ from foe.core.models import (
     BetaPriorSettings,
     BusinessCaseInput,
     ExperimentInput,
+    HistorySettings,
     LiftPriorSettings,
 )
 from foe.core.settings_echo import experiment_settings
 
-
-# BetaPrior and LiftPrior are intentionally plain dataclasses rather than
-# Pydantic models. They are still public inputs: foe.schemas publishes their
-# JSON schemas and from_json validates them.
-
-@dataclass(frozen=True)
-class BetaPrior:
-    alpha: float = 1.0
-    beta: float = 1.0
-
-
-@dataclass(frozen=True)
-class LiftPrior:
-    mean_log_lift: float
-    std_log_lift: float
-
-
-_LIFT_PRIOR_STD: Dict[str, float] = {
-    "narrow": 0.10,
-    "medium": 0.25,
-    "wide":   1.00,
-}
-
-# Original names, kept as aliases so existing callers keep working. They
-# describe the prior's width only when expected_lift_pct is 0: a narrow prior
-# around a non-zero lift is a confident directional belief, not skepticism.
-_LIFT_PRIOR_WIDTH_ALIASES: Dict[str, str] = {
-    "skeptical":     "narrow",
-    "moderate":      "medium",
-    "uninformative": "wide",
-}
-
-LiftPriorWidth = Literal[
-    "narrow", "medium", "wide", "skeptical", "moderate", "uninformative"
-]
-
-
-def get_beta_prior() -> BetaPrior:
-    """
-    Returns a fixed uninformative prior. At typical sample sizes the data
-    dominates regardless; prior beliefs about lift are expressed via get_lift_prior.
-    """
-    return BetaPrior(alpha=1.0, beta=1.0)
-
-
-def get_lift_prior(
-    expected_lift_pct: float,
-    skepticism: LiftPriorWidth,
-) -> LiftPrior:
-    r"""
-    Builds a normal prior on log-lift, centred at
-    \(\log(1 + \text{expected\_lift\_pct}/100)\), with a width that controls
-    how strongly lifts far from that centre are penalised.
-
-    Args:
-        expected_lift_pct: Expected relative lift as a percentage (e.g. 5.0
-                           for +5%). Use 0.0 for no directional expectation.
-                           Must be greater than -100.
-        skepticism:        Prior width on the log-lift scale: 'narrow'
-                           (\(\sigma\) 0.10), 'medium' (0.25) or 'wide' (1.00).
-                           The original names 'skeptical', 'moderate' and
-                           'uninformative' are accepted as aliases.
-
-    Only a prior centred at 0 is skeptical. A narrow prior around a non-zero
-    expected lift is a confident belief in that direction (+20% / narrow
-    alone gives \(P(\text{lift} > 0) \approx 0.97\)); see
-    prior_prob_positive_lift.
-    """
-    width = _LIFT_PRIOR_WIDTH_ALIASES.get(skepticism, skepticism)
-    if width not in _LIFT_PRIOR_STD:
-        raise ValueError(
-            f"skepticism must be one of {list(_LIFT_PRIOR_STD)} (or the aliases "
-            f"{list(_LIFT_PRIOR_WIDTH_ALIASES)}), got {skepticism!r}."
-        )
-    if expected_lift_pct <= -100:
-        raise ValueError("expected_lift_pct must be greater than -100.")
-
-    return LiftPrior(
-        mean_log_lift=np.log1p(expected_lift_pct / 100.0),
-        std_log_lift=_LIFT_PRIOR_STD[width],
-    )
-
-
-def prior_prob_positive_lift(lift_prior: Optional[LiftPrior]) -> float:
-    """
-    P(lift > 0) implied by the lift prior alone, before seeing any data.
-
-    0.5 means the prior is neutral about direction. Anything else means the
-    prior by itself pushes prob_beat_control toward one side. A non-zero
-    expected lift combined with a narrow ('skeptical') prior is a strong
-    directional belief: +10% / narrow gives ~0.83 here. Callers should
-    surface this value so the prior's pull on the decision is visible.
-
-    This is the lift-prior component only; the flat Beta(1, 1) base prior is
-    symmetric in log-lift, so it does not move this probability.
-    """
-    if lift_prior is None:
-        return 0.5
-    return float(norm.cdf(lift_prior.mean_log_lift / lift_prior.std_log_lift))
-
-
-def mc_margin(p: float, ess: float, z: float = 1.96) -> float:
-    r"""
-    Monte Carlo margin of error for a probability estimated from importance-
-    weighted draws:
-
-    \[
-    z \sqrt{\frac{p(1 - p)}{\mathrm{ess}}}
-    \]
-
-    Pass a result's probability (e.g. prob_beat_control) and its
-    effective_sample_size. With the default \(z = 1.96\) this is the half-width
-    of an approximate 95% interval for the Monte Carlo error alone; it says
-    nothing about uncertainty from the data, which the probability itself
-    already expresses. Known issue (C1.15): under a lift prior the data
-    contradict, it covers the exact value in only about three runs in four.
-    """
-    if not 0.0 <= p <= 1.0:
-        raise ValueError(f"p must be in [0, 1], got {p!r}.")
-    if ess <= 0:
-        raise ValueError(f"ess must be positive, got {ess!r}.")
-    if z <= 0:
-        raise ValueError(f"z must be positive, got {z!r}.")
-    return float(z * np.sqrt(p * (1.0 - p) / ess))
+from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names live here too)
+    DEFAULT_LIFT_PRIOR,
+    BetaPrior,
+    History,
+    LiftPrior,
+    LiftPriorWidth,
+    arm_priors,
+    get_beta_prior,
+    get_lift_prior,
+    mc_margin,
+    mc_standard_error,
+    prior_prob_positive_lift,
+)
 
 
 class BayesianEngine:
@@ -147,11 +36,20 @@ class BayesianEngine:
     importance weighting, and Decision Theory-based monetary risk projections
     with log-normal AOV sampling.
 
-    Known issues (roadmap C1.15; rates in docs/risk-flags.md): the Beta prior
-    shared by the arms favours the smaller arm, so "Strong Winner" (P >= 0.95)
-    fires in up to 8.4% of experiments with no difference under the flat
-    prior, and 10% or more under an informed prior whose rate has drifted;
-    with three challengers one is called a winner in 11-12% of them.
+    Priors (docs/dev/derivations/bayesian-priors.md): every arm gets the
+    same Beta prior (Beta(1, 1) by default) and every challenger a normal
+    prior on its log lift, DEFAULT_LIFT_PRIOR N(0, 1) unless the caller
+    passes one. Independent Beta priors alone favour the smaller arm under
+    the null (up to 8.4% "Strong Winner" at a nominal 5%); with the default
+    lift prior the rate is at most 5.25% on the calibration grid. History
+    (``history=``) is split between the arms in proportion to their visitors,
+    so a rate that has drifted since the history favours neither arm.
+
+    Known issues (rates in docs/risk-flags.md): with three challengers one
+    is called a "Strong Winner" in 11-12% of experiments with no difference
+    (no multiplicity correction); a beta_prior with many pseudo-observations
+    given by hand is shared by the arms and still favours one of them when
+    its mean is far from the true rate (pass history= instead).
     """
 
     def __init__(self, seed: Optional[int] = None):
@@ -165,18 +63,18 @@ class BayesianEngine:
         self,
         visitors: List[int],
         conversions: List[int],
-        beta_prior: BetaPrior,
+        priors: Tuple[np.ndarray, np.ndarray],
         n_samples: int,
         rng: Optional[np.random.Generator] = None,
     ) -> np.ndarray:
         """
-        Returns a (num_variants, n_samples) array of Beta posterior samples,
-        using the provided BetaPrior as the starting point for all variants.
+        Returns a (num_variants, n_samples) array of Beta posterior samples
+        from each arm's (alpha, beta) prior (arm_priors).
         """
         visitors_arr = np.array(visitors, dtype=float)
         conversions_arr = np.array(conversions, dtype=float)
-        a_post = beta_prior.alpha + conversions_arr
-        b_post = beta_prior.beta + (visitors_arr - conversions_arr)
+        a_post = priors[0] + conversions_arr
+        b_post = priors[1] + (visitors_arr - conversions_arr)
         return (rng or self.rng).beta(
             a_post[:, np.newaxis],
             b_post[:, np.newaxis],
@@ -198,8 +96,8 @@ class BayesianEngine:
         downstream quantity (P(best), P(beat control), uplift, monetary
         projection), so they all describe the same posterior.
 
-        lift_prior=None means no lift prior: uniform weights, i.e. the plain
-        Beta-Binomial posterior.
+        lift_prior=None gives uniform weights, the posterior without a lift
+        prior; the public methods pass DEFAULT_LIFT_PRIOR instead of None.
         """
         n_samples = samples.shape[1]
         if lift_prior is None or samples.shape[0] < 2:
@@ -312,37 +210,37 @@ class BayesianEngine:
         lift_prior: Optional[LiftPrior] = None,
         n_samples: int = 100_000,
         seed: Optional[int] = None,
+        history: Optional[History] = None,
     ) -> List[BayesianResult]:
         """
         Calculates Probability of Being Best using vectorized Monte Carlo sampling.
-        Applies lift prior importance weights when provided; lift_prior=None
-        means no lift prior (plain Beta-Binomial posterior).
         Returns one BayesianResult per challenger variant. The control's
         P(best) is 1 - sum of the challengers' prob_being_best.
+
+        Priors: every arm gets beta_prior (Beta(1, 1) by default), plus with
+        ``history`` its share of the history's pseudo-observations
+        (arm_priors; reported in prior_alphas / prior_betas). Every challenger's
+        log lift gets lift_prior, DEFAULT_LIFT_PRIOR N(0, 1) when None, applied
+        as importance weights. prob_beat_control_mc_se and
+        prob_being_best_mc_se are the Monte Carlo standard errors of the
+        weighted shares; mc_margin(se=...) turns one into a margin.
 
         Every call draws from its own generator, seeded with ``seed``; without
         one, the seed is first drawn from the engine's generator (so an engine
         created with a seed stays deterministic over a sequence of calls).
         analysis_settings.seed holds the seed used: passing it back as
         ``seed=`` reproduces the result exactly, on any engine. It also echoes
-        the priors, n_samples, input_hash and data.look_id (no flag: repeated
-        Bayesian looks are roadmap item A6).
+        the priors, history, n_samples, input_hash and data.look_id (no flag:
+        repeated Bayesian looks are roadmap item A6).
         """
         beta_prior = beta_prior or get_beta_prior()
+        lift_prior = lift_prior or DEFAULT_LIFT_PRIOR
         if seed is None:
             seed = int(self.rng.integers(0, 2**63 - 1))
         rng = np.random.default_rng(seed)
         settings = experiment_settings(
             data,
-            beta_prior=BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
-            lift_prior=(
-                LiftPriorSettings(
-                    mean_log_lift=lift_prior.mean_log_lift,
-                    std_log_lift=lift_prior.std_log_lift,
-                )
-                if lift_prior is not None
-                else None
-            ),
+            **self._prior_settings(beta_prior, lift_prior, history),
             n_samples=n_samples,
             seed=seed,
         )
@@ -354,10 +252,9 @@ class BayesianEngine:
         ]
         num_variants = len(visitors)
 
+        priors = arm_priors(beta_prior, history, visitors)
         # (num_variants, n_samples)
-        samples = self._sample_posteriors(
-            visitors, conversions, beta_prior, n_samples, rng
-        )
+        samples = self._sample_posteriors(visitors, conversions, priors, n_samples, rng)
         control_samples = samples[0]
 
         weights = self._compute_joint_lift_weights(samples, lift_prior)
@@ -372,9 +269,8 @@ class BayesianEngine:
         for i in range(1, num_variants):
             challenger_samples = samples[i]
 
-            prob_beat_control = float(
-                np.average(challenger_samples > control_samples, weights=weights)
-            )
+            beats = (challenger_samples > control_samples).astype(float)
+            prob_beat_control = float(np.average(beats, weights=weights))
             expected_uplift = float(
                 np.average(np.maximum(challenger_samples - control_samples, 0), weights=weights)
             )
@@ -399,12 +295,40 @@ class BayesianEngine:
                     expected_loss=expected_loss,
                     conclusion=conclusion,
                     effective_sample_size=ess,
+                    prob_beat_control_mc_se=mc_standard_error(weights, beats),
+                    prob_being_best_mc_se=mc_standard_error(
+                        weights, (winner_indices == i).astype(float)
+                    ),
                     n_samples=n_samples,
+                    prior_alphas=priors[0].tolist(),
+                    prior_betas=priors[1].tolist(),
                     analysis_settings=settings,
                 )
             )
 
         return results
+
+    @staticmethod
+    def _prior_settings(
+        beta_prior: BetaPrior, lift_prior: LiftPrior, history: Optional[History]
+    ) -> Dict[str, Any]:
+        """The priors as the settings echo records them."""
+        return {
+            "beta_prior": BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
+            "lift_prior": LiftPriorSettings(
+                mean_log_lift=lift_prior.mean_log_lift,
+                std_log_lift=lift_prior.std_log_lift,
+            ),
+            "history": (
+                HistorySettings(
+                    conversions=history.conversions,
+                    visitors=history.visitors,
+                    weight=history.weight,
+                )
+                if history is not None
+                else None
+            ),
+        }
 
     def simulate_uplift_distributions(
         self,
@@ -412,6 +336,7 @@ class BayesianEngine:
         beta_prior: Optional[BetaPrior] = None,
         lift_prior: Optional[LiftPrior] = None,
         n_samples: int = 20_000,
+        history: Optional[History] = None,
     ) -> List[np.ndarray]:
         """
         Posterior draws of the relative conversion-rate uplift
@@ -420,12 +345,13 @@ class BayesianEngine:
         Draws are resampled with the joint lift-prior weights (sampling-
         importance-resampling), so the arrays are unweighted and can be fed
         straight into a histogram. The same resampled indices are used for
-        every challenger, keeping the arrays jointly consistent.
+        every challenger, keeping the arrays jointly consistent. Priors as in
+        run_probability_analysis (lift_prior=None is DEFAULT_LIFT_PRIOR).
         """
         beta_prior = beta_prior or get_beta_prior()
-
-        samples = self._sample_posteriors(data.visitors, data.conversions, beta_prior, n_samples)
-        weights = self._compute_joint_lift_weights(samples, lift_prior)
+        priors = arm_priors(beta_prior, history, data.visitors)
+        samples = self._sample_posteriors(data.visitors, data.conversions, priors, n_samples)
+        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
         idx = self.rng.choice(n_samples, size=n_samples, p=weights)
 
         control = samples[0]
@@ -445,12 +371,15 @@ class BayesianEngine:
         lift_prior: Optional[LiftPrior] = None,
         aov_cv: float = 0.5,
         n_simulations: int = 50_000,
+        history: Optional[History] = None,
     ) -> List[Dict[str, Any]]:
         r"""
         Translates conversion rate posteriors into monetary risk and uplift
         projections. AOV is modelled as a log-normal variable to add realistic
         spread without biasing point estimates. Lift prior weights are applied
-        to all monetary aggregations; lift_prior=None means no lift prior.
+        to all monetary aggregations; lift_prior=None is DEFAULT_LIFT_PRIOR,
+        N(0, 1) on log lift, as in run_probability_analysis. ``history`` is
+        split between the arms in proportion to their visitors (arm_priors).
 
         Variants are compared on conversion *rate*, projected onto the same
         daily traffic per arm (mean visitors per arm / runtime_days). Comparing
@@ -479,7 +408,9 @@ class BayesianEngine:
         is \(P(\text{revenue difference} > 0)\).
 
         beta_prior defaults to Beta(biz_case.alpha_prior, biz_case.beta_prior);
-        an explicit beta_prior takes precedence.
+        an explicit beta_prior takes precedence. Each row carries
+        prob_beat_control_mc_se and prob_best_overall_mc_se, the Monte Carlo
+        standard errors of those weighted shares.
 
         prob_best_overall in the results is computed from this projection's
         own weighted draws (rate-based, like run_probability_analysis), so it
@@ -523,12 +454,12 @@ class BayesianEngine:
             )
 
         # (num_variants, n_simulations)
-        samples = self._sample_posteriors(visitors, conversions, beta_prior, n_simulations)
-        weights = self._compute_joint_lift_weights(samples, lift_prior)
+        priors = arm_priors(beta_prior, history, visitors)
+        samples = self._sample_posteriors(visitors, conversions, priors, n_simulations)
+        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
         ess = self._effective_sample_size(weights)
-        prob_best = np.bincount(
-            np.argmax(samples, axis=0), weights=weights, minlength=num_variants
-        )
+        winners = np.argmax(samples, axis=0)
+        prob_best = np.bincount(winners, weights=weights, minlength=num_variants)
 
         daily_visitors_per_arm = float(np.mean(visitors)) / biz_case.runtime_days
 
@@ -564,7 +495,8 @@ class BayesianEngine:
             )
 
             # Rate-based, so it matches run_probability_analysis.
-            prob_beat_control = float(np.average(variant_cr > control_cr, weights=weights))
+            beats = (variant_cr > control_cr).astype(float)
+            prob_beat_control = float(np.average(beats, weights=weights))
             prob_revenue_better = float(np.average(rev_diff > 0, weights=weights))
 
             period = biz_case.projection_period
@@ -590,6 +522,10 @@ class BayesianEngine:
                 "expected_total_contribution": round(uplift - risk, 2),
                 "conclusion": conclusion,
                 "effective_sample_size": ess,
+                "prob_beat_control_mc_se": mc_standard_error(weights, beats),
+                "prob_best_overall_mc_se": mc_standard_error(
+                    weights, (winners == i).astype(float)
+                ),
                 "n_samples": n_simulations,
             })
 

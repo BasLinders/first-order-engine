@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from scipy.stats import beta as beta_dist, norm
 
 from foe.bayesian import (
+    DEFAULT_LIFT_PRIOR,
     BayesianEngine,
     get_beta_prior,
     get_lift_prior,
@@ -434,19 +435,24 @@ def test_prob_beat_control_matches_exact_integration(skepticism):
     assert abs(result.prob_beat_control - exact) < 0.01
 
 
-def test_no_lift_prior_is_plain_beta_binomial():
+def test_no_lift_prior_means_the_default_lift_prior():
     """
-    lift_prior=None must apply no weighting at all: full effective sample
-    size and agreement with the exact Beta-Binomial answer.
+    lift_prior=None applies DEFAULT_LIFT_PRIOR, N(0, 1) on log lift (C1.15):
+    the same draws and weights as passing it, the exact posterior under it,
+    and the echo records it.
     """
     visitors, conversions = [1000, 1000], [30, 42]
-    result = BayesianEngine(seed=1).run_probability_analysis(
-        data=make_experiment(visitors, conversions),
-        lift_prior=None,
+    data = make_experiment(visitors, conversions)
+    default = BayesianEngine().run_probability_analysis(data, lift_prior=None, seed=1)[0]
+    explicit = BayesianEngine().run_probability_analysis(
+        data, lift_prior=DEFAULT_LIFT_PRIOR, seed=1
     )[0]
-    assert result.effective_sample_size == pytest.approx(result.n_samples)
-    exact = _exact_prob_beat_control(visitors, conversions, None)
-    assert abs(result.prob_beat_control - exact) < 0.005
+    assert default.prob_beat_control == explicit.prob_beat_control
+    assert DEFAULT_LIFT_PRIOR == get_lift_prior(0.0, "wide")
+    echoed = default.analysis_settings.lift_prior
+    assert (echoed.mean_log_lift, echoed.std_log_lift) == (0.0, 1.0)
+    exact = _exact_prob_beat_control(visitors, conversions, DEFAULT_LIFT_PRIOR)
+    assert abs(default.prob_beat_control - exact) < 0.005
 
 
 def test_multi_variant_uses_product_of_lift_priors():
@@ -479,11 +485,12 @@ def test_multi_variant_uses_product_of_lift_priors():
 
 def test_effective_sample_size_drops_under_skeptical_prior():
     data = make_experiment([1000, 1000], [30, 42])
-    flat = BayesianEngine(seed=1).run_probability_analysis(data, lift_prior=None)[0]
+    default = BayesianEngine(seed=1).run_probability_analysis(data, lift_prior=None)[0]
     skeptical = BayesianEngine(seed=1).run_probability_analysis(
         data, lift_prior=get_lift_prior(0.0, "skeptical")
     )[0]
-    assert skeptical.effective_sample_size < 0.5 * flat.effective_sample_size
+    assert default.effective_sample_size > 0.95 * default.n_samples
+    assert skeptical.effective_sample_size < 0.5 * default.effective_sample_size
 
 
 def test_prior_prob_positive_lift():
@@ -663,7 +670,18 @@ def test_explicit_beta_prior_overrides_biz_case():
 # --- Monte Carlo margin ---
 
 def test_mc_margin_formula_and_validation():
-    assert mc_margin(0.5, 10_000) == pytest.approx(1.96 * 0.005)
+    assert mc_margin(se=0.005) == pytest.approx(1.96 * 0.005)
+    assert mc_margin(se=0.01, z=1.0) == pytest.approx(0.01)
+    assert mc_margin(se=0.0) == 0.0
+    for bad in [dict(se=-0.1), dict(se=0.1, z=0), dict(), dict(p=0.5, ess=10, se=0.1)]:
+        with pytest.raises(ValueError):
+            mc_margin(**bad)
+
+
+@pytest.mark.filterwarnings("ignore:mc_margin:DeprecationWarning")
+def test_mc_margin_deprecated_kish_form():
+    with pytest.warns(DeprecationWarning, match="se=result.prob_beat_control_mc_se"):
+        assert mc_margin(0.5, 10_000) == pytest.approx(1.96 * 0.005)
     assert mc_margin(0.9, 2_500, z=1.0) == pytest.approx(np.sqrt(0.09 / 2_500))
     assert mc_margin(0.0, 100) == 0.0
     for bad in [dict(p=1.2, ess=10), dict(p=0.5, ess=0), dict(p=0.5, ess=10, z=0)]:
@@ -671,10 +689,11 @@ def test_mc_margin_formula_and_validation():
             mc_margin(**bad)
 
 
-def test_mc_margin_matches_seed_to_seed_spread():
+def test_mc_se_matches_seed_to_seed_spread():
     """
     Under a skeptical lift prior (ESS well below n_samples), the spread of
-    prob_beat_control across seeds should match mc_margin(p, ess) / z.
+    prob_beat_control and prob_being_best across seeds matches their
+    Monte Carlo standard errors.
     """
     data = make_experiment([3000, 3000], [90, 110])
     prior = get_lift_prior(0.0, "skeptical")
@@ -684,15 +703,12 @@ def test_mc_margin_matches_seed_to_seed_spread():
         )[0]
         for s in range(200)
     ]
-    probs = np.array([r.prob_beat_control for r in runs])
-    ess_values = [
-        r.effective_sample_size for r in runs if r.effective_sample_size is not None
-    ]
-    assert len(ess_values) == len(runs)
-    ess = np.mean(ess_values)
-    assert ess < 0.8 * 4_000
-    predicted_sd = mc_margin(probs.mean(), ess, z=1.0)
-    assert probs.std(ddof=1) == pytest.approx(predicted_sd, rel=0.25)
+    assert np.mean([r.effective_sample_size for r in runs]) < 0.8 * 4_000
+    for value, se in (("prob_beat_control", "prob_beat_control_mc_se"),
+                      ("prob_being_best", "prob_being_best_mc_se")):
+        spread = np.std([getattr(r, value) for r in runs], ddof=1)
+        predicted = np.mean([getattr(r, se) for r in runs])
+        assert spread == pytest.approx(predicted, rel=0.25)
 
 
 # --- prob_best_overall computed inside run_monetary_projection ---

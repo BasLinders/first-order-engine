@@ -25,14 +25,28 @@ class BayesianResult(FoeModel):
     effective_sample_size: Optional[float] = Field(
         default=None,
         description=(
-            "Kish effective sample size of the lift-prior importance weights. "
-            "Equals n_samples without a lift prior; a small fraction of "
-            "n_samples means the estimates carry more Monte Carlo error."
+            "Kish effective sample size of the lift-prior importance weights, a "
+            "diagnostic of the weights. For the Monte Carlo error of a probability "
+            "use its _mc_se field."
         ),
     )
+    prob_beat_control_mc_se: Optional[float] = Field(
+        default=None,
+        description=(
+            "Monte Carlo standard error of prob_beat_control (self-normalised "
+            "importance sampling); mc_margin(se=...) turns it into a margin."
+        ),
+    )
+    prob_being_best_mc_se: Optional[float] = Field(
+        default=None, description="Monte Carlo standard error of prob_being_best."
+    )
     n_samples: Optional[int] = None
-    prior_alphas: Optional[List[float]] = None
-    prior_betas: Optional[List[float]] = None
+    prior_alphas: Optional[List[float]] = Field(
+        default=None, description="Each arm's Beta prior alpha, history included."
+    )
+    prior_betas: Optional[List[float]] = Field(
+        default=None, description="Each arm's Beta prior beta, history included."
+    )
     biz_case: Optional[BusinessCaseInput] = None
     risk_flags: RiskFlags
     analysis_settings: AnalysisSettingsField
