@@ -5,6 +5,170 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.3.0 (2026-12-16)
+
+A release of fixes that change results in three engines, each found by the calibration suite.
+In all three, the smaller of two unequal arms was treated unfairly.
+
+- **`BayesianEngine`** called the smaller arm a "Strong Winner" too often when nothing had
+  changed: up to 8.4% of experiments at a nominal 5%. With an informed prior and a rate that had
+  drifted since the history, it reached 10% to 80%. The engine now uses a default N(0, 1) prior on
+  the log lift. It takes history as an argument, `history=History(...)`, and splits it between the
+  arms so that a drift favours neither arm. Both stay at or below 5.25%. Results also report the
+  Monte Carlo standard error of `prob_beat_control` and `prob_being_best`.
+- **`BoschlooEngine`'s intervals** are now exact unconditional score intervals. Before, a
+  one-sided bound could miss the truth in 9.9% of experiments at a nominal 5%.
+- **`run_lin_adjustment`** rejected up to 19.6% at a nominal 5% on conversions with unequal arms.
+  Binary outcomes now get a skewness-corrected score test, at most 5.3% on the calibration grid.
+  Every outcome's standard error now includes the variance of the covariate mean.
+
+Re-run Bayesian analyses with unequal arms or an informed prior. Also re-run small-sample Boschloo
+intervals and covariate-adjusted analyses of conversions with unequal arms (see "Fixed" below).
+
+Two functions are deprecated and will be removed in 4.0: `get_informed_beta_prior`, replaced by
+`history=`, and `mc_margin(p, ess)`, replaced by `mc_margin(se=...)`.
+
+The description of `reduction_factor` no longer suggests passing a CUPED variance ratio. Doing so
+made `run_synthesis` reject 9–16% at a nominal 5%. Use `reduction_factor=1.0` or
+`run_lin_adjustment` instead.
+
+Not fixed in this release: on heavy-tailed revenue with unequal arms, Lin's adjustment still
+reaches up to 7.7% at a nominal 5%. `docs/risk-flags.md` lists the measured rates.
+
+### Deprecated: `get_informed_beta_prior` and `mc_margin(p, ess)`
+
+`get_informed_beta_prior` warns that it is deprecated: its prior, given as `beta_prior`, is shared
+by the arms and favours one of them when the rate has drifted from the history. Pass
+`history=History(conversions, visitors, weight)` to the engine instead. `mc_margin(p, ess)` warns
+too: pass `mc_margin(se=result.prob_beat_control_mc_se)`. Both will be removed in the next major
+version.
+
+### Fixed: known error rates of the Bayesian decision rules
+
+The calibration suite now measures how often `BayesianEngine` calls a challenger a "Strong Winner"
+(`prob_beat_control` at least 0.95) when the arms do not differ. With the flat prior and arms of
+equal size it did so in at most 5% of experiments. With unequal arms the smaller arm won too
+often, because the Beta prior shared by the arms pulls it further towards the prior's mean: at a 1%
+base rate 8.4% with 50 and 200 visitors and 6.0% with 1,250 and 5,000. An informed prior from
+`get_informed_beta_prior` did the same when the rate had moved since the history (10% after a
+drift of a tenth, 80% after a third). These two are fixed in this release (see "the Bayesian engine
+ties the arms together"). With three challengers at least one is called a "Strong Winner" in about
+11% of such experiments, as there is no multiplicity correction.
+
+The risk-flags page lists the rates, and the docstrings of `BayesianEngine` and `mc_margin`
+summarise them.
+
+### Fixed: the Bayesian engine ties the arms together and reports its Monte Carlo error
+
+`BayesianEngine` gave every arm the same Beta prior and no prior on the lift, so with arms of
+unequal size the smaller arm was called a "Strong Winner" too often when nothing changed (up to
+8.4% at a nominal 5%), and an informed prior made it worse once the rate had drifted from the
+history (10% to 80%). Three changes:
+
+- **Default lift prior.** Without `lift_prior` the engine now uses N(0, 1) on the log lift
+  (`DEFAULT_LIFT_PRIOR`, the same as `get_lift_prior(0, "wide")`), in `run_probability_analysis`,
+  `run_monetary_projection` and `simulate_uplift_distributions`. "Strong Winner" now appears in at
+  most 5.25% of experiments with no difference, for any split of visitors on the calibration grid.
+  `prob_beat_control` and the other numbers change a little for every call without a lift prior,
+  most with few conversions; at 20,000 visitors an arm the power to detect a 10% lift is unchanged
+  (72.4% against 72.5%). `analysis_settings.lift_prior` records the prior used.
+- **History as an argument.** `history=History(conversions, visitors, weight)` splits the history's
+  pseudo-observations between the arms in proportion to their visitors, so every arm moves the same
+  fraction towards the historical rate and a drift favours neither arm ("Strong Winner" at most
+  5.0% on the grid). The result's `prior_alphas` and `prior_betas` give each arm's prior, and
+  `analysis_settings.history` echoes the history.
+- **Monte Carlo standard error.** `BayesianResult` has `prob_beat_control_mc_se` and
+  `prob_being_best_mc_se` (the monetary rows `prob_beat_control_mc_se` and
+  `prob_best_overall_mc_se`), from the variance of a self-normalised importance-sampling estimate.
+  `mc_margin(se=result.prob_beat_control_mc_se)` covers the exact probability in 94–96% of runs at
+  a nominal 95%; the Kish effective sample size behind `mc_margin(p, ess)` covered as little as 77%
+  under a lift prior the data contradict.
+
+If you passed `beta_prior=BetaPrior(*get_informed_beta_prior(...))`, pass
+`history=History(conversions, visitors, weight)` instead.
+
+### Fixed: intervals of Boschloo's engine no longer miss too often on one side at small counts
+
+`BoschlooEngine` reported Newcombe's hybrid score interval for `ci_diff` and a MOVER interval with
+Wilson limits for `ci_relative`. At the small counts this engine is meant for, their two tails were
+unequal and favoured the smaller arm: a one-sided bound missed the true difference in up to 9.9% of
+experiments at a nominal 5% (20 control and 5 challenger visitors), and two-sided tails up to 4.1%
+at a nominal 2.5%.
+
+Both intervals are now exact unconditional score intervals (the tail method of Chan & Zhang 1999,
+as given by Agresti & Min 2001). Each tail misses the truth at most α/2 (α for a one-sided bound)
+at every pair of rates, with one small exception: the limit search can skip an accepted stretch of
+parameter values narrower than its scan step, and in the designs measured a tail then missed at
+most 2.52% at a nominal 2.5%. `ci_method` and `ci_relative_method` are now
+`"exact_unconditional_score"`.
+
+What changes for callers:
+
+- **Intervals are wider**, by 1–18% at these sizes (most with a small arm), and their limits move.
+  `p_value` and `is_significant` (Boschloo's test) are unchanged. The interval inverts the exact
+  score test, not Boschloo's test, so in borderline cases they can still disagree.
+- **`ci_relative` is always defined**: its lower limit is −100% when the challenger has no
+  conversions, and its upper limit is +∞ when the control has none. `relative_interval_undefined`
+  no longer comes from this engine.
+- **Slower**: the intervals add about 4 s a challenger at 100 : 400 visitors and about 20 s at
+  1,000 : 1,000 (the engine's cap), where Boschloo's test itself takes about 19 s.
+
+### Fixed: Lin's adjustment keeps its error rate with arms of unequal size and covers the population effect
+
+`run_lin_adjustment` tested every outcome with an HC3 standard error and a normal reference. With
+arms of unequal size that statistic is skewed on conversions: it rejected too often in the
+direction "the smaller arm is lower", up to 19.6% at a nominal 5% with 0.5 expected conversions in
+the smaller arm and 7.6% with 12.5, and its intervals missed on the same side. And when a variant
+changed how the outcome depends on the covariate, `ci` missed the effect in the population in
+3.2–4.1% of experiments per tail at a nominal 2.5%, however large the sample.
+
+What changes for callers:
+
+- **Binary outcomes** (every value 0 or 1) are now tested with a skewness-corrected score built
+  from the regression: the binomial variance and skewness at the regression fitted under the
+  null. `ci` and `ci_relative` are the values that test does not reject, and
+  `ci_relative_method` is now `"scas"`. On the calibration grid the false-positive rate is at most
+  5.3% at a nominal 5%, and each interval tail misses at most 3.1% at a nominal 2.5% (with about
+  3 expected conversions in the smaller arm).
+- **Every outcome**: `std_err`, the test and the intervals include the variance of the covariate
+  mean, (b_challenger − b_control)² Σ(x − x̄)² / N². `ci` now covers the effect in the population
+  when the slopes differ (2.3–2.7% per tail). When a variant scales the outcome without changing
+  its dependence on the covariate, the term is small: on lognormal data with a 30% lift
+  `std_err` grows by about 0.4% in the median data set, and by 2–5% in one data set in twenty.
+- **`ci_relative` on binary outcomes** is now defined when the challenger has no conversions (its
+  lower limit is −100%). Its lower limit is never below −100%; its upper limit is +∞ when the
+  control mean is too imprecise to bound the ratio.
+- **Slower on binary outcomes**: with 1,000,000 rows and three challengers, about 1.6 s instead of
+  1.0 s with a whole-number covariate (such as pre-period sessions) and about 4.3 s instead of
+  1.1 s with a continuous one.
+
+Heavy-tailed continuous outcomes are unchanged: with unequal arms the test of means still exceeds
+its level (up to 7.7% at a nominal 5% on lognormal data with shape 1.5). Re-run covariate-adjusted
+analyses of conversions with arms of unequal size.
+
+### Fixed: no CUPED variance ratio as a reduction factor; known error rates of Lin's adjustment
+
+The description of `ExperimentInput.reduction_factor` and the docstring of `run_synthesis` offered a
+CUPED variance ratio as a value for φ. That use is wrong: `run_synthesis` tests the unadjusted
+conversion counts, whose variance CUPED does not change, so a factor below 1 makes the test reject
+too often. At a nominal 5% the false-positive rate is 9% at a pre-period correlation of 0.5 and 16%
+at 0.7. The text now says that a φ below 1 is valid only when the variance of the tested difference
+really is smaller, and `apply_cuped`'s docstring says the same. Nothing in the code changes.
+
+If you passed a CUPED variance ratio as `reduction_factor`, rerun those analyses with
+`reduction_factor=1.0`, or analyse the user-level data with `run_lin_adjustment`, which adjusts for
+the pre-period covariate and tests the adjusted effect.
+
+#### Lin's adjustment with arms of unequal size
+
+The calibration suite now measures `run_lin_adjustment`. With arms of equal size it keeps its error
+rate. With unequal arms its statistic is skewed: on conversions it rejects too often in the
+direction "the smaller arm is lower" (at a nominal 5%: 19.6% with 0.5 expected conversions in the
+smaller arm, 12.3% with 2.5, 7.6% with 12.5), and on heavy-tailed revenue up to 8.4%. When a variant
+changes how the outcome depends on the covariate, `ci` also undercovers the effect in the
+population. The docstring and the risk-flags page list the rates; a fix is planned. Until then,
+plan arms of equal size for a covariate-adjusted analysis of conversions.
+
 ## 3.2.0 (2026-12-15)
 
 A release that changes results of the continuous-metric engine (`run_comparison_suite`). Its
