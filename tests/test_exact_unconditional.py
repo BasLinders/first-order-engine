@@ -82,7 +82,7 @@ def test_supremum_not_below_dense_grid(x1, n1, x2, n2, theta, kind):
 
 
 @pytest.mark.parametrize("kind", [DIFF, RATIO])
-@pytest.mark.parametrize("x1, n1, x2, n2", [(5, 40, 20, 160), (4, 20, 1, 5), (30, 160, 4, 40)])
+@pytest.mark.parametrize("x1, n1, x2, n2", [(2, 12, 9, 48), (4, 20, 1, 5), (9, 48, 2, 12)])
 def test_tail_at_limits_equals_level(kind, x1, n1, x2, n2):
     low, high = eu.interval(x1, n1, x2, n2, kind, 0.05, "two-sided")
     to_u = (lambda t: t) if kind == DIFF else math.log
@@ -94,7 +94,7 @@ def test_tail_at_limits_equals_level(kind, x1, n1, x2, n2):
         assert eu.tail(x1, n1, x2, n2, outside, kind, upper) <= 0.025
 
 
-@pytest.mark.parametrize("x1, n1, x2, n2", [(5, 40, 20, 160), (4, 20, 1, 5), (0, 30, 3, 30)])
+@pytest.mark.parametrize("x1, n1, x2, n2", [(2, 12, 9, 48), (4, 20, 1, 5), (0, 15, 3, 15)])
 def test_swapping_arms_mirrors_the_difference_and_inverts_the_ratio(x1, n1, x2, n2):
     d = eu.interval(x1, n1, x2, n2, DIFF, 0.05, "two-sided")
     d_swap = eu.interval(x2, n2, x1, n1, DIFF, 0.05, "two-sided")
@@ -108,9 +108,9 @@ def test_swapping_arms_mirrors_the_difference_and_inverts_the_ratio(x1, n1, x2, 
 
 @pytest.mark.parametrize("kind", [DIFF, RATIO])
 def test_one_sided_bounds_equal_two_sided_limits_at_twice_alpha(kind):
-    two = eu.interval(5, 40, 20, 160, kind, 0.10, "two-sided")
-    greater = eu.interval(5, 40, 20, 160, kind, 0.05, "greater")
-    less = eu.interval(5, 40, 20, 160, kind, 0.05, "less")
+    two = eu.interval(2, 12, 9, 48, kind, 0.10, "two-sided")
+    greater = eu.interval(2, 12, 9, 48, kind, 0.05, "greater")
+    less = eu.interval(2, 12, 9, 48, kind, 0.05, "less")
     assert greater[0] == pytest.approx(two[0], abs=1e-12)
     assert less[1] == pytest.approx(two[1], abs=1e-12)
     assert greater[1] == (1.0 if kind == DIFF else math.inf)
