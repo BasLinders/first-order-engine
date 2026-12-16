@@ -1,0 +1,36 @@
+{
+  "description": "History used as prior information, split between the arms by visitors.",
+  "properties": {
+    "conversions": {
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "visitors": {
+      "title": "Visitors",
+      "type": "integer"
+    },
+    "weight": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Weight"
+    }
+  },
+  "required": [
+    "conversions",
+    "visitors",
+    "weight"
+  ],
+  "title": "HistorySettings",
+  "type": "object"
+}

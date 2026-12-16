@@ -1,40 +1,40 @@
 """
-Calibration cells of the Bayesian decision rules (`BayesianEngine`), roadmap C1.3.
+Calibration cells of the Bayesian decision rules (`BayesianEngine`), roadmap C1.3 and C1.15.
 
 The conclusion calls a challenger a "Strong Winner" when `prob_beat_control` is at least 0.95.
 Under the null (equal rates in every arm) every such call is a false positive. The cells compute
 its rate exactly and hold it to the band of a 20,000-replicate cell:
 
-- `prob_beat_control` for given counts is an integral, int f1(p) F0(p) dp for the arms' Beta
-  posteriors, and with a lift prior (a normal density on t = log(p1 / p0), the engine's
-  importance weight) a two-dimensional one over log p0 and t, split at t = 0. Both by
-  Gauss-Legendre quadrature, accurate to 1e-9 against base R (notebook 15);
+- `prob_beat_control` for given counts is an integral over the arms' Beta posteriors weighted by
+  the lift prior's normal density on t = log(p1 / p0): a two-dimensional integral over log p0
+  and t, split at t = 0 (one-dimensional, int f1(p) F0(p) dp, without a lift prior). Both by
+  Gauss-Legendre quadrature, accurate to 1e-9 against base R (notebooks 15 and 18);
 - P rises with the challenger's count, so for every control count a bisection finds the smallest
   challenger count with P >= 0.95, and the rate is a sum over the control count's binomial
-  distribution. With three challengers of equal size the challengers are independent given the
-  control count, so the family-wise rate is exact as well. A challenger's own rate among three
-  equals the one-challenger rate, which the one-challenger cell already holds.
+  distribution.
 
-Claims and reference rows (docs/dev/design/calibration-gate.md, section 10):
+Every call has a lift prior since C1.15: the caller's, or the default N(0, 1) on log lift. The
+lift prior links the challengers through the control's rate, so the rate with three challengers
+is no longer a product of one-challenger rates; it is not computed here.
 
-- "Strong Winner" at most 5%: flat prior Beta(1, 1) and lift priors centred at 0 (narrow, medium,
-  wide), one challenger; informed priors built from history (`get_informed_beta_prior`), shared
-  by the arms, whose rate may have drifted from the true one;
-- `mc_margin`: its interval around `prob_beat_control` covers the exact value in exactly 95% of
-  seeds (Monte Carlo over seeds of the engine);
-- reference rows: "Clear Loser" (P <= 0.10), the family-wise "Strong Winner" rate with three
-  challengers, lift priors centred away from 0, and the monetary conclusion's rules from engine
-  draws.
+Claims and reference rows (docs/dev/design/calibration-gate.md, sections 10 and 10.7):
 
-Cells in C1_15 fail: every arm gets the same Beta prior, and an arm with fewer visitors is pulled
-further towards its mean, which favours the smaller arm when the mean is far from the true rate;
-and `mc_margin`'s Kish effective sample size understates the Monte Carlo error when the lift
-prior's weights depend on the event (roadmap C1.15). Exact cells are strict. Margin cells in
-NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance and are not strict.
+- "Strong Winner" at most 5%, one challenger: the default prior; lift priors centred at 0
+  (narrow, medium, wide); history (`History`) split between the arms in proportion to their
+  visitors, whose rate may have drifted from the true one;
+- `prob_beat_control_mc_se`: p +- 1.96 se covers the exact value in exactly 95% of seeds (Monte
+  Carlo over seeds of the engine);
+- reference rows: "Clear Loser" (P <= 0.10) under the default prior, lift priors centred away
+  from 0, the pre-C1.15 informed prior shared by the arms (`get_informed_beta_prior` given as
+  `beta_prior`), and the monetary conclusion's rules from engine draws.
+
+Margin cells in NEAR_TOLERANCE sit within 5 MC standard errors of the tolerance and are not
+strict.
 
 `test_quadrature_matches_the_engine` checks the quadrature against `run_probability_analysis`.
 
-Design: docs/dev/design/calibration-gate.md, section 10.
+Design: docs/dev/design/calibration-gate.md, section 10; derivation:
+docs/dev/derivations/bayesian-priors.md.
 """
 
 import functools
@@ -51,10 +51,9 @@ from scipy.stats import binom
 from _cells import (
     AT_MOST, EXACTLY, REFERENCE, cell_id, evaluate, evaluate_exact, seed_for,
 )
-from foe.bayesian import BayesianEngine, get_lift_prior
-from foe.bayesian.engine import BetaPrior, LiftPrior, mc_margin
+from foe.bayesian import DEFAULT_LIFT_PRIOR, BayesianEngine, History, LiftPrior, \
+    get_lift_prior, mc_margin
 from foe.core.models import BusinessCaseInput, ExperimentInput
-from foe.core.priors import get_informed_beta_prior
 
 pytestmark = pytest.mark.calibration
 
@@ -75,15 +74,20 @@ LIFT_PRIORS = (("0_narrow", 0.0, "narrow"), ("0_medium", 0.0, "medium"), ("0_wid
                ("5_medium", 5.0, "medium"), ("10_medium", 10.0, "medium"),
                ("10_narrow", 10.0, "narrow"), ("20_narrow", 20.0, "narrow"))
 CENTRED = {"0_narrow", "0_medium", "0_wide"}
+DEFAULT_LIFT = (DEFAULT_LIFT_PRIOR.mean_log_lift, DEFAULT_LIFT_PRIOR.std_log_lift)
 HISTORY_RATE = 0.03
-PSEUDO_N = (1_000, 10_000)  # weight x historical visitors
-INFORMED_RATES = (0.027, 0.03, 0.033)
+PSEUDO_N = (1_000, 10_000, 100_000)  # weight x historical visitors
+INFORMED_RATES = (0.02, 0.027, 0.03, 0.033, 0.04)  # true rates; 3% is the history's own
 INFORMED_N = (5_000, 20_000, 50_000)
+SHARED_PSEUDO_N = 10_000  # reference rows: the history shared by the arms (before C1.15)
+SHARED_RATES = (0.027, 0.033)
+SHARED_N = (20_000, 50_000)
+SHARED_RATIOS = (0.25, 4.0)
 MARGIN_SEEDS = 2_000
 MARGIN_CHUNK = 500
-# (name, prior centre %, width or None for no lift prior, n0, x0, n1, x1)
+# (name, prior centre %, width or None for the default lift prior, n0, x0, n1, x1)
 MARGIN_CASES = (
-    ("flat", None, None, 1_000, 50, 1_000, 62),
+    ("default", None, None, 1_000, 50, 1_000, 62),
     ("narrow_0_near", 0.0, "narrow", 20_000, 1_000, 20_000, 1_080),
     ("narrow_10_against", 10.0, "narrow", 20_000, 1_000, 20_000, 900),
     ("narrow_20_against", 20.0, "narrow", 50_000, 2_500, 50_000, 2_400),
@@ -100,39 +104,12 @@ GL2 = np.polynomial.legendre.leggauss(64)
 PRIOR_SD_RANGE = 12.0  # the lift prior's weight is below exp(-72) beyond 12 SD
 SUPPORT_SD = 9.0
 
-# Expected failures. Exact cells over the band are strict (they do not change with the seed).
-# Margin cells: strict more than 5 MC standard errors past the tolerance; NEAR_TOLERANCE clearly
-# off nominal and within 5 MC standard errors of the tolerance (section 3.2).
-C1_15 = {
-    ("flat", 0.01, 50, 0.25),
-    ("flat", 0.01, 200, 0.25),
-    ("flat", 0.01, 1_000, 0.25),
-    ("flat", 0.01, 5_000, 0.25),
-    ("flat", 0.05, 50, 0.25),
-    ("flat", 0.05, 200, 0.25),
-    ("flat", 0.05, 1_000, 0.25),
-    ("flat", 0.2, 50, 0.25),
-    ("informed", 1_000, 0.027, 50_000, 0.25),
-    ("informed", 10_000, 0.027, 20_000, 0.25),
-    ("informed", 10_000, 0.027, 50_000, 0.25),
-    ("informed", 10_000, 0.033, 20_000, 4.0),
-    ("informed", 10_000, 0.033, 50_000, 4.0),
-    ("margin", "narrow_10_against"),
-    ("margin", "narrow_20_against"),
-}
-NEAR_TOLERANCE = {
-    ("margin", "narrow_0_near"),
-    ("margin", "narrow_0_large"),
-    ("margin", "narrow_10_large"),
-}
+# Margin cells: NEAR_TOLERANCE clearly off nominal and within 5 MC standard errors of the
+# tolerance (section 3.2), not strict.
+NEAR_TOLERANCE = set()
 
 
 def _marks(key):
-    if key in C1_15:
-        return pytest.mark.xfail(
-            reason="shared Beta prior favours the smaller arm, or Kish margin (C1.15)",
-            strict=STRICT or key[0] != "margin",
-        )
     if key in NEAR_TOLERANCE:
         return pytest.mark.xfail(reason="near the tolerance (section 10)", strict=False)
     return ()
@@ -202,23 +179,45 @@ def _support(n, p):
             min(n, int(n * p + SUPPORT_SD * sd) + 3))
 
 
-def _crossing(n0, n1, p, prior, lift, x0, level, upper):
+COARSE_STRIDE = 8
+
+
+def _crossing(n0, n1, p, priors, lift, x0, level, upper):
     """Per control count: the smallest challenger count with P >= level (upper), or the
-    largest with P <= level (lower). The search runs over the challenger's support; a crossing
-    outside it moves the rate by less than its tail mass."""
+    largest with P <= level (lower). priors: each arm's (alpha, beta). The search runs over
+    the challenger's support; a crossing outside it moves the rate by less than its tail mass.
+
+    P falls as the control count rises, so the first challenger count where the predicate
+    holds is non-decreasing in x0 (x0 ascending). Every COARSE_STRIDE-th control count is
+    bisected over the whole support; the counts between two of them are bisected between
+    their crossings, which bracket theirs. test_crossing_matches_a_full_scan checks both
+    passes against every count."""
+    (a0, b0), (a1, b1) = priors
+
+    def bisect(xs, lo, hi):  # predicate false at lo, true at hi
+        lo, hi = lo.copy(), hi.copy()
+        while np.any(hi - lo > 1):
+            act = hi - lo > 1
+            mid = (lo + hi) // 2
+            xa, x1 = xs[act], mid[act]
+            prob = p_beat(a0 + xa, b0 + n0 - xa, a1 + x1, b1 + n1 - x1, lift)
+            cond = prob >= level if upper else prob > level
+            hi[act] = np.where(cond, x1, hi[act])
+            lo[act] = np.where(cond, lo[act], x1)
+        return hi
+
     lo_s, hi_s = _support(n1, p)
-    lo = np.full(x0.shape, lo_s - 1, dtype=np.int64)  # predicate false here
-    hi = np.full(x0.shape, hi_s + 1, dtype=np.int64)  # predicate true here
-    while np.any(hi - lo > 1):
-        act = hi - lo > 1
-        mid = (lo + hi) // 2
-        xs, x1 = x0[act], mid[act]
-        prob = p_beat(prior[0] + xs, prior[1] + n0 - xs, prior[0] + x1, prior[1] + n1 - x1,
-                      lift)
-        cond = prob >= level if upper else prob > level
-        hi[act] = np.where(cond, x1, hi[act])
-        lo[act] = np.where(cond, lo[act], x1)
-    return hi if upper else lo
+    idx = np.arange(x0.size)
+    coarse = np.unique(np.append(idx[::COARSE_STRIDE], idx[-1]))
+    first = np.empty(x0.size, dtype=np.int64)
+    first[coarse] = bisect(x0[coarse], np.full(coarse.size, lo_s - 1, dtype=np.int64),
+                           np.full(coarse.size, hi_s + 1, dtype=np.int64))
+    rest = np.setdiff1d(idx, coarse)
+    if rest.size:
+        below = coarse[np.searchsorted(coarse, rest) - 1]
+        above = coarse[np.searchsorted(coarse, rest)]
+        first[rest] = bisect(x0[rest], first[below] - 1, first[above])
+    return first if upper else first - 1
 
 
 # --------------------------------------------------------------------------------------------
@@ -254,24 +253,35 @@ def _lift_params(name):
     return prior.mean_log_lift, prior.std_log_lift
 
 
+def _split_history(pseudo_n, n0, n1):
+    """History at HISTORY_RATE with pseudo_n pseudo-observations, split in proportion to the
+    arms' visitors on top of Beta(1, 1) (derivation note section 3.2)."""
+    k0, k1 = pseudo_n * n0 / (n0 + n1), pseudo_n * n1 / (n0 + n1)
+    return ((1 + HISTORY_RATE * k0, 1 + (1 - HISTORY_RATE) * k0),
+            (1 + HISTORY_RATE * k1, 1 + (1 - HISTORY_RATE) * k1))
+
+
 @_design
 def _exact(kind, shape, p, n0, ratio):
-    """Exact null rates of one design. kind: 'flat' (shape unused), 'lift' (shape: prior name)
-    or 'informed' (shape: pseudo-observations)."""
+    """Exact null rates of one design. kind: 'default' (shape unused), 'lift' (shape: prior
+    name), 'informed' (shape: pseudo-observations, split between the arms) or 'shared' (shape:
+    pseudo-observations, the same prior in both arms, as before C1.15)."""
     n1 = _n1(n0, ratio)
     if kind == "informed":
-        prior = get_informed_beta_prior(round(HISTORY_RATE * shape), shape, 1.0)
+        priors = _split_history(shape, n0, n1)
+    elif kind == "shared":
+        k = shape
+        priors = ((1 + HISTORY_RATE * k, 1 + (1 - HISTORY_RATE) * k),) * 2
     else:
-        prior = (1.0, 1.0)
-    lift = _lift_params(shape) if kind == "lift" else None
+        priors = ((1.0, 1.0), (1.0, 1.0))
+    lift = _lift_params(shape) if kind == "lift" else DEFAULT_LIFT
     lo, hi = _support(n0, p)
     x0 = np.arange(lo, hi + 1)
     w = binom.pmf(x0, n0, p)
-    win = binom.sf(_crossing(n0, n1, p, prior, lift, x0, WINNER, True) - 1, n1, p)
-    out = {"win": float(np.sum(w * win)),
-           "win_3": float(np.sum(w * (1 - (1 - win) ** 3)))}
-    if kind == "flat":
-        loser = binom.cdf(_crossing(n0, n1, p, prior, lift, x0, LOSER, False), n1, p)
+    win = binom.sf(_crossing(n0, n1, p, priors, lift, x0, WINNER, True) - 1, n1, p)
+    out = {"win": float(np.sum(w * win))}
+    if kind == "default":
+        loser = binom.cdf(_crossing(n0, n1, p, priors, lift, x0, LOSER, False), n1, p)
         out["loser"] = float(np.sum(w * loser))
     return out
 
@@ -279,7 +289,7 @@ def _exact(kind, shape, p, n0, ratio):
 def _margin_case(name):
     case = next(c for c in MARGIN_CASES if c[0] == name)
     _, centre, width, n0, x0, n1, x1 = case
-    lift = None if width is None else get_lift_prior(centre, width)
+    lift = DEFAULT_LIFT_PRIOR if width is None else get_lift_prior(centre, width)
     return lift, n0, x0, n1, x1
 
 
@@ -288,13 +298,14 @@ def _margin_hits(name, chunk):
     """Seeds of the engine in one chunk whose mc_margin covers the exact prob_beat_control."""
     lift, n0, x0, n1, x1 = _margin_case(name)
     exact = float(p_beat(1 + x0, 1 + n0 - x0, 1 + x1, 1 + n1 - x1,
-                         None if lift is None else (lift.mean_log_lift, lift.std_log_lift)))
+                         (lift.mean_log_lift, lift.std_log_lift)))
     data = ExperimentInput(visitors=[n0, n1], conversions=[x0, x1])
-    base = seed_for(cell_id(ENGINE, "mc_margin_coverage", case=name))
+    # A block of MARGIN_SEEDS seeds per cell: FOE_CALIBRATION_SEED moves to a disjoint block.
+    base = seed_for(cell_id(ENGINE, "mc_margin_coverage", case=name)) * MARGIN_SEEDS
     hits = 0
     for i in range(chunk * MARGIN_CHUNK, (chunk + 1) * MARGIN_CHUNK):
         r = BayesianEngine().run_probability_analysis(data, lift_prior=lift, seed=base + i)[0]
-        margin = mc_margin(r.prob_beat_control, r.effective_sample_size)
+        margin = mc_margin(se=r.prob_beat_control_mc_se)
         hits += abs(r.prob_beat_control - exact) <= margin
     return hits
 
@@ -316,12 +327,14 @@ def _money(p, n0, n1):
 
 
 def _jobs():
-    jobs = [("_exact", ("flat", None, p, n0, r))
+    jobs = [("_exact", ("default", None, p, n0, r))
             for p, n0, r in itertools.product(FLAT_RATES, FLAT_N, RATIOS)]
     lift_grid = itertools.product(LIFT_PRIORS, LIFT_RATES, LIFT_N, RATIOS)
     jobs += [("_exact", ("lift", name, p, n0, r)) for (name, _, _), p, n0, r in lift_grid]
     jobs += [("_exact", ("informed", k, p, n0, r))
              for k, p, n0, r in itertools.product(PSEUDO_N, INFORMED_RATES, INFORMED_N, RATIOS)]
+    jobs += [("_exact", ("shared", SHARED_PSEUDO_N, p, n0, r))
+             for p, n0, r in itertools.product(SHARED_RATES, SHARED_N, SHARED_RATIOS)]
     jobs += [("_margin_hits", (c[0], i)) for c in MARGIN_CASES
              for i in range(MARGIN_SEEDS // MARGIN_CHUNK)]
     jobs += [("_money", (p, n0, n1)) for p in MONEY_RATES for n0, n1 in MONEY_SPLITS]
@@ -329,7 +342,7 @@ def _jobs():
     def size(job):  # largest first
         name, a = job
         if name == "_exact":
-            return a[3] * (1 + a[4]) * (4 if a[0] == "lift" else 1)
+            return a[3] * (1 + a[4])
         return 1e6
 
     return sorted(jobs, key=size, reverse=True)
@@ -365,30 +378,29 @@ def _record_exact(report, claim, kind, nominal, value, **grid):
         assert row.passed, row.message()
 
 
-FLAT_CELLS = [("flat", p, n0, r) for p, n0, r in itertools.product(FLAT_RATES, FLAT_N, RATIOS)]
+DEFAULT_CELLS = [("default", p, n0, r)
+                 for p, n0, r in itertools.product(FLAT_RATES, FLAT_N, RATIOS)]
 LIFT_CELLS = [("lift", name, p, n0, r) for (name, _, _), p, n0, r in
               itertools.product(LIFT_PRIORS, LIFT_RATES, LIFT_N, RATIOS)]
 INFORMED_CELLS = [("informed", k, p, n0, r) for k, p, n0, r in
                   itertools.product(PSEUDO_N, INFORMED_RATES, INFORMED_N, RATIOS)]
+SHARED_CELLS = list(itertools.product(SHARED_RATES, SHARED_N, SHARED_RATIOS))
 MARGIN_CELLS = [("margin", c[0]) for c in MARGIN_CASES]
 
 
-@_params("cell,p,n0,ratio", FLAT_CELLS)
-def test_strong_winner_flat_prior(calibration_report, cell, p, n0, ratio):
-    rates = _exact("flat", None, p, n0, ratio)
+@_params("cell,p,n0,ratio", DEFAULT_CELLS)
+def test_strong_winner_default_prior(calibration_report, cell, p, n0, ratio):
+    rates = _exact("default", None, p, n0, ratio)
     _record_exact(calibration_report, "strong_winner_rate", AT_MOST, NOMINAL, rates["win"],
-                  prior="flat", rate=p, control_n=n0, ratio=ratio, challengers=1)
+                  prior="default", rate=p, control_n=n0, ratio=ratio, challengers=1)
 
 
-@pytest.mark.parametrize("p,n0,ratio", [c[1:] for c in FLAT_CELLS])
-def test_flat_prior_reference_rows(calibration_report, p, n0, ratio):
-    """'Clear Loser' with one challenger and the family-wise 'Strong Winner' rate with three."""
-    rates = _exact("flat", None, p, n0, ratio)
+@pytest.mark.parametrize("p,n0,ratio", [c[1:] for c in DEFAULT_CELLS])
+def test_clear_loser_reference_rows(calibration_report, p, n0, ratio):
+    """'Clear Loser' with one challenger under the default prior."""
+    rates = _exact("default", None, p, n0, ratio)
     _record_exact(calibration_report, "clear_loser_rate", REFERENCE, LOSER, rates["loser"],
-                  prior="flat", rate=p, control_n=n0, ratio=ratio, challengers=1)
-    _record_exact(calibration_report, "strong_winner_familywise", REFERENCE, NOMINAL,
-                  rates["win_3"], prior="flat", rate=p, control_n=n0, ratio=ratio,
-                  challengers=3)
+                  prior="default", rate=p, control_n=n0, ratio=ratio, challengers=1)
 
 
 @_params("cell,prior,p,n0,ratio", LIFT_CELLS)
@@ -401,11 +413,22 @@ def test_strong_winner_lift_prior(calibration_report, cell, prior, p, n0, ratio)
 
 @_params("cell,pseudo_n,p,n0,ratio", INFORMED_CELLS)
 def test_strong_winner_informed_prior(calibration_report, cell, pseudo_n, p, n0, ratio):
-    """History rate 3% with pseudo_n pseudo-observations, shared by both arms; true rate p."""
+    """History rate 3% with pseudo_n pseudo-observations, split between the arms in proportion
+    to their visitors, and the default lift prior; true rate p."""
     rates = _exact("informed", pseudo_n, p, n0, ratio)
     _record_exact(calibration_report, "strong_winner_rate", AT_MOST, NOMINAL, rates["win"],
-                  prior=f"informed_{pseudo_n}", history_rate=HISTORY_RATE, rate=p, control_n=n0,
+                  prior=f"history_{pseudo_n}", history_rate=HISTORY_RATE, rate=p, control_n=n0,
                   ratio=ratio, challengers=1)
+
+
+@pytest.mark.parametrize("p,n0,ratio", SHARED_CELLS)
+def test_shared_informed_prior_reference_rows(calibration_report, p, n0, ratio):
+    """Reference: the pre-C1.15 informed prior, the same Beta in both arms (what
+    get_informed_beta_prior given as beta_prior still does), with the default lift prior."""
+    rates = _exact("shared", SHARED_PSEUDO_N, p, n0, ratio)
+    _record_exact(calibration_report, "strong_winner_rate", REFERENCE, NOMINAL, rates["win"],
+                  prior=f"shared_{SHARED_PSEUDO_N}", history_rate=HISTORY_RATE, rate=p,
+                  control_n=n0, ratio=ratio, challengers=1)
 
 
 @_params("cell,case", MARGIN_CELLS)
@@ -431,28 +454,28 @@ def test_monetary_rules(calibration_report, p, n0, n1):
                                            MONEY_REPS, seed, cid))
 
 
-@pytest.mark.parametrize("prior", [None, "informed", "0_wide", "10_medium", "0_narrow"])
+@pytest.mark.parametrize("prior", [None, "history", "0_narrow", "10_medium"])
 def test_quadrature_matches_the_engine(prior):
     """p_beat against run_probability_analysis at 1,000,000 draws, on count pairs across the
-    grid's sizes and splits."""
+    grid's sizes and splits, within 5 of the engine's Monte Carlo standard errors."""
     pairs = ((200, 2, 50, 1), (1_000, 10, 250, 6), (5_000, 250, 1_250, 70),
              (20_000, 4_000, 5_000, 1_050), (50, 0, 200, 0), (20_000, 600, 80_000, 2_500))
     for n0, x0, n1, x1 in pairs:
-        beta, lift, quad_lift = (1.0, 1.0), None, None
-        if prior == "informed":
-            beta = get_informed_beta_prior(300, 10_000, 1.0)
+        priors, lift, history = ((1.0, 1.0), (1.0, 1.0)), DEFAULT_LIFT_PRIOR, None
+        if prior == "history":
+            history = History(300, 10_000, 1.0)
+            priors = _split_history(10_000, n0, n1)
         elif prior is not None:
             lift = LiftPrior(*_lift_params(prior))
-            quad_lift = (lift.mean_log_lift, lift.std_log_lift)
-        exact = float(p_beat(beta[0] + x0, beta[1] + n0 - x0, beta[0] + x1, beta[1] + n1 - x1,
-                             quad_lift))
+        (a0, b0), (a1, b1) = priors
+        exact = float(p_beat(a0 + x0, b0 + n0 - x0, a1 + x1, b1 + n1 - x1,
+                             (lift.mean_log_lift, lift.std_log_lift)))
         r = BayesianEngine().run_probability_analysis(
             ExperimentInput(visitors=[n0, n1], conversions=[x0, x1]),
-            beta_prior=BetaPrior(*beta), lift_prior=lift, n_samples=1_000_000, seed=7,
+            lift_prior=None if prior is None else lift, history=history,
+            n_samples=1_000_000, seed=7,
         )[0]
-        # Kish's size can understate the Monte Carlo error under a lift prior (C1.15), so the
-        # band is 10 of its standard errors rather than 4.
-        tol = 10 * np.sqrt(max(exact * (1 - exact), 1e-6) / r.effective_sample_size)
+        tol = 5 * max(r.prob_beat_control_mc_se, 1e-6)
         assert abs(r.prob_beat_control - exact) <= tol, (prior, n0, x0, n1, x1, exact, r)
 
 
@@ -461,12 +484,17 @@ def test_crossing_matches_a_full_scan():
     n0, n1, p = 1_000, 250, 0.05
     lo, hi = _support(n0, p)
     x0 = np.arange(lo, hi + 1)
-    for lift in (None, _lift_params("10_medium")):
-        found = _crossing(n0, n1, p, (1.0, 1.0), lift, x0, WINNER, True)
-        lo1, hi1 = _support(n1, p)
-        x1 = np.arange(lo1, hi1 + 1)
-        grid = p_beat(1 + x0[:, None], 1 + n0 - x0[:, None], 1 + x1[None, :],
-                      1 + n1 - x1[None, :], lift)
-        first = np.where(grid.max(axis=1) >= WINNER, x1[np.argmax(grid >= WINNER, axis=1)],
-                         hi1 + 1)
-        assert np.array_equal(found, first)
+    lo1, hi1 = _support(n1, p)
+    x1 = np.arange(lo1, hi1 + 1)
+    for lift, priors in ((None, ((1.0, 1.0), (1.0, 1.0))),
+                         (DEFAULT_LIFT, ((1.0, 1.0), (1.0, 1.0))),
+                         (_lift_params("10_medium"), ((1.0, 1.0), (1.0, 1.0))),
+                         (DEFAULT_LIFT, _split_history(10_000, n0, n1))):
+        (a0, b0), (a1, b1) = priors
+        grid = p_beat(a0 + x0[:, None], b0 + n0 - x0[:, None], a1 + x1[None, :],
+                      b1 + n1 - x1[None, :], lift)
+        for level, upper in ((WINNER, True), (LOSER, False)):
+            found = _crossing(n0, n1, p, priors, lift, x0, level, upper)
+            hit = grid >= level if upper else grid > level
+            first = np.where(hit.any(axis=1), x1[np.argmax(hit, axis=1)], hi1 + 1)
+            assert np.array_equal(found, first if upper else first - 1), (lift, priors, level)

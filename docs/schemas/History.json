@@ -1,0 +1,36 @@
+{
+  "description": "Historical conversions and visitors of the metric, used as prior\ninformation on the arms' common rate.\n\nweight is the fraction of the historical visitors counted as pseudo-\nobservations: k = weight * visitors at the historical rate\nh = conversions / visitors. The engine splits the k pseudo-observations\nbetween the arms in proportion to their visitors (arm_priors), so every\narm is pulled the same fraction k / (N + k) of the way towards h and a\nrate that has drifted since the history favours neither arm.\n\nRaises:\n    ValueError: If visitors or conversions are negative, conversions\n        exceed visitors, or weight is outside [0, 1].",
+  "properties": {
+    "conversions": {
+      "title": "Conversions",
+      "type": "integer"
+    },
+    "visitors": {
+      "title": "Visitors",
+      "type": "integer"
+    },
+    "weight": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.1,
+      "title": "Weight"
+    }
+  },
+  "required": [
+    "conversions",
+    "visitors"
+  ],
+  "title": "History",
+  "type": "object"
+}

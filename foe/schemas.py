@@ -26,7 +26,7 @@ from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
 import foe.core.models as _models
-from foe.bayesian import BetaPrior, LiftPrior
+from foe.bayesian import BetaPrior, History, LiftPrior
 
 NON_FINITE_STRINGS = ("Infinity", "-Infinity", "NaN")
 
@@ -51,6 +51,7 @@ def _registry() -> Dict[str, Any]:
             types[name] = obj
     types["BetaPrior"] = BetaPrior
     types["LiftPrior"] = LiftPrior
+    types["History"] = History
     return dict(sorted(types.items()))
 
 

@@ -33,7 +33,7 @@ class Correction(str, Enum):
 
 
 class BetaPriorSettings(FoeModel):
-    """The Beta prior of every arm's conversion rate."""
+    """The Beta prior of every arm's conversion rate, before any history."""
 
     alpha: float
     beta: float
@@ -44,6 +44,14 @@ class LiftPriorSettings(FoeModel):
 
     mean_log_lift: float
     std_log_lift: float
+
+
+class HistorySettings(FoeModel):
+    """History used as prior information, split between the arms by visitors."""
+
+    conversions: int
+    visitors: int
+    weight: float
 
 
 class AnalysisSettings(FoeModel):
@@ -85,7 +93,14 @@ class AnalysisSettings(FoeModel):
     )
     beta_prior: Optional[BetaPriorSettings] = None
     lift_prior: Optional[LiftPriorSettings] = Field(
-        default=None, description="None when no lift prior was used."
+        default=None,
+        description=(
+            "The lift prior used: the caller's, or the default N(0, 1) on log lift. "
+            "None in results from FOE versions without a default."
+        ),
+    )
+    history: Optional[HistorySettings] = Field(
+        default=None, description="History given as prior information, as given."
     )
     n_samples: Optional[int] = Field(default=None, description="Monte Carlo draws.")
     seed: Optional[int] = Field(
@@ -147,4 +162,5 @@ __all__ = [
     "BetaPriorSettings",
     "Correction",
     "LiftPriorSettings",
+    "HistorySettings",
 ]

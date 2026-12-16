@@ -56,6 +56,7 @@ nav:
           - Boschloo's exact intervals: dev/derivations/boschloo-intervals.md
           - Continuous tests of means: dev/derivations/continuous-means.md
           - Lin's adjustment, unequal arms: dev/derivations/lin-unequal-arms.md
+          - Bayesian priors and Monte Carlo margin: dev/derivations/bayesian-priors.md
   - Changelog: changelog.md
 
 plugins:

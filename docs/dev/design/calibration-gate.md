@@ -6,7 +6,7 @@ defects of §6.4 and §7.4 (roadmap C1.10; §6.4 fixed 2026-12-15, §6.5); **con
 the defects of §8.4 (roadmap C1.11; fixed as far as a test of means can be 2026-12-15, §8.5);
 **Lin's adjustment and the reduction factor implemented 2026-12-15** (§9), with the defects of
 §9.5 (roadmap C1.13; fixed 2026-12-16 except heavy tails, §9.7); **Bayesian decision rules implemented 2026-12-15** (§10), with the defects
-of §10.4 (roadmap C1.15); decisions in §15. The other engines follow, one PR each (§11).
+of §10.4 (roadmap C1.15; fixed 2026-12-16, §10.7); decisions in §15. The other engines follow, one PR each (§11).
 
 C1.3 makes calibration a build gate. For every estimator, the suite measures a Monte Carlo
 false-positive rate on a fixed grid, and coverage too where the method reports an interval. The
@@ -1102,6 +1102,51 @@ checks the bisection against every challenger count. R notebook 15 (138 checks, 
 recomputes `prob_beat_control` on 48 count pairs, the decision regions and rates of nine designs,
 and three cells on R's own draws, in base R (§14).
 
+### 10.7 After C1.15
+
+C1.15 ([derivation note](../derivations/bayesian-priors.md)) gives every challenger's log lift a
+normal prior, N(0, 1) unless the caller passes one; splits history (`history=`) between the arms
+in proportion to their visitors; and reports a Monte Carlo standard error per probability from the
+self-normalised importance-sampling variance (Owen, eq. (9.9)). The cells follow:
+
+- The flat-prior cells are cells of the default prior: the two-dimensional quadrature with
+  m = 0, s = 1.
+- The informed cells use the split prior on a wider grid: history 3%; k 1,000, 10,000 and
+  100,000; true rate 2%, 2.7%, 3%, 3.3% and 4%; control visitors 5,000, 20,000 and 50,000; the
+  three splits.
+- The pre-C1.15 shared informed prior (what `get_informed_beta_prior` given as `beta_prior` still
+  does) stays as reference rows, now with the default lift prior: k 10,000, true rate 2.7% and
+  3.3%, 20,000 and 50,000 control visitors, splits 1 : 4 and 4 : 1.
+- The margin cells use `mc_margin(se=prob_beat_control_mc_se)`. Each cell's 2,000 engine seeds
+  are a block of their own, so `FOE_CALIBRATION_SEED` moves to a disjoint block. Before, the seeds
+  were consecutive from the cell's seed, and an offset of 1 reran 1,999 of the 2,000.
+- The family-wise rows with three challengers are gone. The lift prior links the challengers
+  through the control's rate, so the rate is no longer a product of one-challenger rates. Engine
+  simulation (4,000 null experiments each, Monte Carlo SE 0.5%) gives 10.5% at 1,000 visitors an
+  arm and 11.3% at 5,000, at a 5% base rate.
+- The crossing search bisects every eighth control count over the challenger's support and the
+  counts between them within their neighbours' crossings, which bracket theirs because P falls as
+  the control count rises. The rates are identical to the full bisection on every cell, and
+  `test_crossing_matches_a_full_scan` checks both directions, with the split prior too.
+
+| Cells | Count | Result |
+|---|---|---|
+| "Strong Winner", default prior | 45 | All pass, at most 5.25% (1%, 20,000 : 5,000; was up to 8.4% without a lift prior) |
+| "Strong Winner", lift prior centred at 0 | 72 | All pass, at most 5.25% (wide, the default) |
+| "Strong Winner", history split by visitors | 135 | All pass, at most 5.02% (k 1,000), 4.67% (k 10,000) and 2.95% (k 100,000); was up to 10.4% at k 10,000 and 80% at a true 2% |
+| `mc_margin` coverage | 6 | All pass, 94.6–96.05% (was down to 77.1%); with `FOE_CALIBRATION_SEED=1` 94.4–95.25% |
+| "Strong Winner", shared informed prior | 8 | Reference: 0.07–10.4% |
+| "Strong Winner", lift prior away from 0 | 96 | Reference: 0–100% (+20% narrow) |
+| "Clear Loser", default prior | 45 | Reference: 0–10.6% |
+| Monetary rules | 24 | Reference: "Strong Winner" 3.1–5.4%, "Asymmetric Bet" 21.0–31.8%, "Clear Loser" 7.1–11.2% |
+
+No cell is an expected failure: `C1_15` and `NEAR_TOLERANCE` are empty. The module has 420 tests
+and 431 report rows and runs in about 2¼ minutes with 8 processes (the default prior moves the
+flat and informed designs onto the two-dimensional quadrature; on a smaller history grid the
+module took 3¾ minutes before the two-pass search and 2 minutes after it). R notebook 15 is rebuilt for the new priors (146 checks, about 45 s), notebook 18
+checks the history split and the standard error on R's own draws (33 checks, about 10 s), and
+notebook 03 checks the engine's default prior (48 checks).
+
 ## 11. Order for the other engines
 
 One PR each. Each moves its existing checks into the suite or adds new cells, with report rows:
@@ -1136,7 +1181,7 @@ C1.3 and C1.7 both come before A4b.
 - The reduction factor φ of the fixed-horizon test: an input, set to 1 in the fixed-horizon
   cells. φ from daily counts and the CUPED-ratio route are measured in §9.
 - The fixes for Lin's adjustment (§9.5, defects 1 and 3): C1.13, in its own PR (§9.7).
-- The fixes for the Bayesian engine (§10.4, defects 1 and 2): C1.15, in its own PR.
+- The fixes for the Bayesian engine (§10.4, defects 1 and 2): C1.15, in its own PR (§10.7).
 - A correction of the "Strong Winner" rule for several challengers, and the conclusion texts:
   C1.7(b). A flag for a result driven by the lift prior: C7.5's `prior_sensitive`.
 - The calibration of the reported probabilities under the prior: C1.7(a).
