@@ -497,8 +497,28 @@ the truth too often, with a small control below it. The worst one-sided bound mi
 nominal 5% (5% base rate, 20 control and 5 challenger visitors, true lift 10%). The same intervals
 are the fallback of `run_synthesis` when both arms are at 0% or 100% (§6.1). Laud (2017), the
 source of C1.9, is about equal-tailed intervals and compares Newcombe's hybrid interval; roadmap
-item C1.10 now covers these intervals as well. The failing tails are strict expected failures
-(`SMALL_COUNTS_INTERVALS`).
+item C1.10 now covers these intervals as well. The failing tails were strict expected failures
+(`SMALL_COUNTS_INTERVALS`) until the fix of §7.5.
+
+### 7.5 After the fix (C1.10)
+
+`BoschlooEngine` now reports exact unconditional score intervals by the tail method
+([derivation note](../derivations/boschloo-intervals.md)). A tail misses the truth where the
+exact p-value at the true value is at most the level, so the cells compute that p-value for every
+table at once: the tables in score order, cumulative probabilities on a closed grid of 1,000
+nuisance rates, maximized. That grid is a lower bound on the engine's supremum (checked at sampled
+tables, never above it by more than 10⁻¹⁴), so the cells report at least the accepted set's miss
+rate, and a test checks that wherever the engine's interval excludes a truth, the cells count a
+miss. The engine's limit search can skip accepted islands narrower than its scan step; the cells
+on tails cannot see that, so 36 more cells compute the engine's own two-sided intervals for every
+table of the 20 : 5 design. The undefined-`ci_relative` reference row is gone: the interval is
+always defined. The module takes about 1½ minutes instead of 67 s.
+
+All 823 tests pass, `SMALL_COUNTS_INTERVALS` (96 entries) is removed, and no interval cell exceeds
+its nominal level: two-sided tails at most 2.49% (nominal 2.5%), one-sided at most 4.90% (5%); the
+engine's own intervals at 20 : 5 at most 2.39%. Test and `ci_diff` disagree under the null up to
+2.86% (reference). Notebook 11 recomputes the tail rates in base R; notebook 16 checks the
+intervals themselves.
 
 ## 8. Continuous metrics
 
@@ -1077,8 +1097,8 @@ C1.3 and C1.7 both come before A4b.
 - Confidence sequences for the mSPRT (A6).
 - Changes to the mSPRT boundaries or statistic. The audit found nothing to fix in them.
 - The fix for the group-sequential defect (§5.3): C1.9, done in its own PR.
-- The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, in its own PR
-  (the fixed-horizon part done, §6.5; Boschloo's intervals open).
+- The fix for the fixed-horizon and Boschloo interval defects (§6.4, §7.4): C1.10, in two PRs
+  (§6.5, §7.5).
 - The fix for the continuous-metric defects (§8.4): C1.11, in its own PR right after this slice.
 - `detect_outliers`: it flags rows for the caller to drop, and dropping rows is a choice about
   the data that the cells cannot model in general. Winsorizing is covered (§8.2).
@@ -1185,8 +1205,8 @@ closed form in §4.1 is derived from eq. (7) and can be checked by hand.
     as C1.9 was.
 11. **Boschloo grid.** Control visitors 20, 50 and 100, so the module stays near a minute (§7.1).
     Alternative: up to 200, five more minutes per run.
-12. **Boschloo's intervals.** Their failing tails are strict expected failures under C1.10, which
-    now covers the Newcombe and MOVER intervals of both engines (§7.4). How often the interval and
+12. **Boschloo's intervals.** Their failing tails were strict expected failures under C1.10, which
+    covered the Newcombe and MOVER intervals of both engines (§7.4); fixed in §7.5. How often the interval and
     the test disagree is a reference row; whether the interval should be derived from the test is
     for C1.10's derivation note. Alternative: a separate roadmap item.
 13. **R check of exact rates.** Exact cells get a base-R recomputation of a subset of their rates

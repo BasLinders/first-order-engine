@@ -7,11 +7,15 @@ Computed exactly, as the fixed-horizon cells (test_fixed_horizon.py), and held t
 - False-positive rate under the null, at most alpha, family-wise over K challengers (Sidak), at
   the grid's base rates, and its largest value over base rates 0.001 to 0.999: an exact test
   claims control at every base rate.
-- `ci_diff` (Newcombe's hybrid score interval) and `ci_relative` (MOVER with Wilson limits): each
-  finite tail misses the truth at most alpha/2 (two-sided) or alpha (one-sided), at a true lift of
-  0%, 10% and 30%. The intervals are not derived from the test.
-- Reference rows: how often `ci_diff` and `is_significant` disagree under the null, and how often
-  `ci_relative` is undefined.
+- `ci_diff` and `ci_relative`, exact unconditional score intervals (roadmap C1.10): each finite
+  tail misses the truth at most alpha/2 (two-sided) or alpha (one-sided), at a true lift of 0%,
+  10% and 30%. A tail misses where the exact p-value at the truth is at most the level. The cells
+  compute that p-value for every table at once on a dense closed grid of NUISANCE_POINTS nuisance
+  rates, a lower bound on the engine's supremum, so the miss rate they report is at least the
+  accepted set's; spot checks compare with BoschlooEngine. Accepted islands narrower than the
+  engine's scan step are not seen here: the ENGINE_INTERVAL design computes the engine's own
+  intervals for every table instead. The intervals are not derived from the test.
+- Reference row: how often `ci_diff` and `is_significant` disagree under the null.
 
 The rejection region comes from the engine. scipy's Boschloo p-value is a supremum over the
 nuisance rate of the probability of tables whose Fisher statistic is at most the observed one, so
@@ -20,26 +24,23 @@ threshold is found by bisection with the engine's p-value, and the region is che
 engine at random tables. A two-sided p-value is twice the smaller one-sided one, so the two-sided
 region is the union of the one-sided regions at alpha/2, checked against the engine as well.
 
-Interval tails listed in SMALL_COUNTS_INTERVALS fail: Newcombe's and MOVER's tails are unequal at
-small counts, most with unequal arms, favouring the smaller arm (roadmap C1.10).
-
 Design: docs/dev/design/calibration-gate.md.
 """
 
 import functools
 import itertools
+import os
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pytest
-from scipy.stats import binom, hypergeom, norm
+from scipy.stats import binom, hypergeom
 
 from _cells import AT_MOST, REFERENCE, cell_id, evaluate_exact, seed_for
 from foe.core.models import AlternativeHypothesis, ExperimentInput
 from foe.frequentist.boschloo import BoschlooEngine
-from foe.frequentist.confidence import (
-    compute_mover_relative_interval,
-    compute_newcombe_interval,
-)
+from foe.frequentist.confidence import compute_exact_intervals
+from foe.stats import exact_unconditional as eu
 from foe.frequentist.inference import apply_sidak
 
 pytestmark = pytest.mark.calibration
@@ -59,106 +60,10 @@ NUISANCE = np.linspace(0.001, 0.999, 999)
 DESIGNS = list(itertools.product(CONTROL_N, RATIOS, ALTERNATIVES, CHALLENGERS))
 INTERVAL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
 
-# Interval tails over the band (exact, so strict): Newcombe's and MOVER's tails are unequal at
-# small counts, most with unequal arms, favouring the smaller arm (roadmap C1.10).
-SMALL_COUNTS_INTERVALS = {
-    (0.01, 20, 4.0, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 20, 4.0, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 50, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.01, 50, 4.0, 0.1, 'less', 'ci_diff', 'below'),
-    (0.01, 100, 4.0, 0.0, 'less', 'ci_diff', 'below'),
-    (0.01, 100, 4.0, 0.0, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 100, 4.0, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.01, 100, 4.0, 0.3, 'less', 'ci_diff', 'below'),
-    (0.01, 100, 4.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.01, 100, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.01, 100, 4.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 20, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.05, 20, 0.25, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.05, 20, 4.0, 0.0, 'less', 'ci_diff', 'below'),
-    (0.05, 20, 4.0, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 20, 4.0, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 20, 4.0, 0.3, 'less', 'ci_diff', 'below'),
-    (0.05, 20, 4.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 20, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 20, 4.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 50, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.05, 50, 0.25, 0.0, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 50, 0.25, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.05, 50, 0.25, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 50, 4.0, 0.0, 'less', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.0, 'less', 'ci_relative', 'below'),
-    (0.05, 50, 4.0, 0.0, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.0, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 50, 4.0, 0.1, 'less', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.1, 'less', 'ci_relative', 'below'),
-    (0.05, 50, 4.0, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 50, 4.0, 0.3, 'less', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 50, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 50, 4.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 100, 0.25, 0.0, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 100, 0.25, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.05, 100, 0.25, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.05, 100, 0.25, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 100, 0.25, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.05, 100, 0.25, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.05, 100, 0.25, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.05, 100, 0.25, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.05, 100, 4.0, 0.0, 'less', 'ci_diff', 'below'),
-    (0.05, 100, 4.0, 0.0, 'less', 'ci_relative', 'below'),
-    (0.05, 100, 4.0, 0.0, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 100, 4.0, 0.0, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 100, 4.0, 0.1, 'less', 'ci_diff', 'below'),
-    (0.05, 100, 4.0, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 100, 4.0, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.05, 100, 4.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.05, 100, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.05, 100, 4.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 20, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.0, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.0, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 20, 0.25, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 20, 0.25, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.3, 'greater', 'ci_relative', 'above'),
-    (0.2, 20, 0.25, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 20, 0.25, 0.3, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 20, 1.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 20, 4.0, 0.0, 'less', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.0, 'less', 'ci_relative', 'below'),
-    (0.2, 20, 4.0, 0.0, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.0, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 20, 4.0, 0.1, 'less', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.1, 'less', 'ci_relative', 'below'),
-    (0.2, 20, 4.0, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.3, 'less', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.2, 20, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 20, 4.0, 0.3, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 50, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.2, 50, 0.25, 0.0, 'greater', 'ci_relative', 'above'),
-    (0.2, 50, 0.25, 0.0, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 50, 0.25, 0.0, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 50, 0.25, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 50, 0.25, 0.1, 'two-sided', 'ci_relative', 'above'),
-    (0.2, 50, 0.25, 0.3, 'greater', 'ci_diff', 'above'),
-    (0.2, 50, 0.25, 0.3, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 50, 1.0, 0.3, 'less', 'ci_relative', 'below'),
-    (0.2, 50, 4.0, 0.0, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 50, 4.0, 0.1, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 50, 4.0, 0.1, 'two-sided', 'ci_relative', 'below'),
-    (0.2, 50, 4.0, 0.3, 'two-sided', 'ci_diff', 'below'),
-    (0.2, 100, 0.25, 0.0, 'greater', 'ci_diff', 'above'),
-    (0.2, 100, 0.25, 0.0, 'greater', 'ci_relative', 'above'),
-    (0.2, 100, 0.25, 0.0, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 100, 0.25, 0.1, 'greater', 'ci_diff', 'above'),
-    (0.2, 100, 0.25, 0.1, 'greater', 'ci_relative', 'above'),
-    (0.2, 100, 0.25, 0.1, 'two-sided', 'ci_diff', 'above'),
-    (0.2, 100, 0.25, 0.1, 'two-sided', 'ci_relative', 'above'),
-}
+NUISANCE_POINTS = 1000
+# The engine's own intervals for every table: (control visitors, challenger visitors), two-sided.
+ENGINE_INTERVAL = (20, 5)
+WORKERS = int(os.environ.get("FOE_CALIBRATION_WORKERS", min(8, os.cpu_count() or 1)))
 
 
 def _p_value(x0, n0, x1, n1, side):
@@ -247,67 +152,95 @@ def test_false_positives(calibration_report, n0, n1, alternative, k):
 
 
 def test_engine_uses_the_primitives():
-    """run() reports exact_p_value, compute_newcombe_interval and the MOVER interval."""
+    """run() reports exact_p_value and compute_exact_intervals."""
     data = ExperimentInput(visitors=[50, 12, 12], conversions=[3, 2, 0],
                            alternative=AlternativeHypothesis.GREATER)
     alpha = apply_sidak(ALPHA, 3)
     for result, (x1, n1) in zip(BOSCHLOO.run(data), [(2, 12), (0, 12)]):
         assert result.p_value == _p_value(3, 50, x1, n1, "greater")
         greater = AlternativeHypothesis.GREATER
-        assert result.ci_diff == compute_newcombe_interval(3, 50, x1, n1, alpha, greater)
-        assert result.ci_relative == compute_mover_relative_interval(3, 50, x1, n1, alpha,
-                                                                     greater)
+        assert (result.ci_diff, result.ci_relative) == compute_exact_intervals(
+            3, 50, x1, n1, alpha, greater
+        )
 
 
 # --- Intervals ------------------------------------------------------------------------------
 
 
-def _wilson(x, n, level):
-    z = norm.isf(level / 2)
-    p = x / n
-    den = 1 + z * z / n
-    centre = (p + z * z / (2 * n)) / den
-    half = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
-    return centre - half, centre + half
+def _truths(n0, n1):
+    """(kind, theta) of every true value an interval cell of the design needs."""
+    diffs = sorted({round(p0 * lift, 12) for p0 in BASE_RATES for lift in LIFTS})
+    return [(eu.DIFFERENCE, d) for d in diffs] + [(eu.RATIO, 1 + lift) for lift in LIFTS]
 
 
-@functools.lru_cache(maxsize=None)
-def _intervals(n0, n1, alternative):
-    """ci_diff and ci_relative of every table, reproducing the confidence module on arrays."""
-    level = ALPHA if alternative == "two-sided" else 2 * ALPHA
-    x0 = np.arange(n0 + 1)[:, None].astype(float)
-    x1 = np.arange(n1 + 1)[None, :].astype(float)
-    p0, p1 = x0 / n0, x1 / n1
-    l0, u0 = _wilson(x0, n0, level)
-    l1, u1 = _wilson(x1, n1, level)
-    shape = (n0 + 1, n1 + 1)
-    d = p1 - p0
-    lo = np.broadcast_to(np.maximum(d - np.hypot(p1 - l1, u0 - p0), -1.0), shape).copy()
-    hi = np.broadcast_to(np.minimum(d + np.hypot(u1 - p1, p0 - l0), 1.0), shape).copy()
-    undefined = np.broadcast_to((x0 == 0) | (x1 == 0), shape)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        lp0, lp1 = np.log(p0), np.log(p1)
-        rlo = np.exp(lp1 - lp0 - np.hypot(lp1 - np.log(l1), np.log(u0) - lp0)) - 1
-        rhi = np.exp(lp1 - lp0 + np.hypot(np.log(u1) - lp1, lp0 - np.log(l0))) - 1
-    rlo = np.broadcast_to(rlo, shape).copy()
-    rhi = np.broadcast_to(rhi, shape).copy()
-    if alternative == "greater":
-        hi[:] = np.inf
-        rhi[:] = np.inf
-    elif alternative == "less":
-        lo[:] = -np.inf
-        rlo[:] = -np.inf
-    # The reproduction must match the confidence module.
-    alt = AlternativeHypothesis(alternative)
-    rng = np.random.default_rng(seed_for(f"{ENGINE}/intervals/{n0},{n1},{alternative}"))
-    for i, j in zip(rng.integers(0, n0 + 1, 15), rng.integers(0, n1 + 1, 15)):
-        diff = compute_newcombe_interval(int(i), n0, int(j), n1, ALPHA, alt)
-        rel = compute_mover_relative_interval(int(i), n0, int(j), n1, ALPHA, alt)
-        np.testing.assert_allclose((lo[i, j], hi[i, j]), diff, rtol=1e-9, atol=1e-12)
-        assert (rel is None) == undefined[i, j]
-        if rel is not None:
-            np.testing.assert_allclose((rlo[i, j], rhi[i, j]), rel, rtol=1e-9, atol=1e-12)
-    return lo, hi, rlo, rhi, undefined
+def _all_tails(n0, n1, kind, theta):
+    """Exact p-values P_U(theta) and P_L(theta) of every table, as arrays indexed [x0, x1]
+    (control, challenger): the observed table's score region, summed over all tables at once in
+    score order, maximized over a closed grid of NUISANCE_POINTS nuisance rates."""
+    t = eu.score(np.arange(n1 + 1)[:, None], n1, np.arange(n0 + 1)[None, :], n0, theta, kind)
+    t = t.ravel()
+    order = np.argsort(-t, kind="stable")
+    ts = t[order]
+    tol = eu.TIE_TOL * np.maximum(1.0, np.abs(ts))
+    last = np.searchsorted(-ts, -(ts - tol), side="right") - 1  # T >= t - tol up to here
+    first = np.searchsorted(-ts, -(ts + tol), side="left")  # T <= t + tol from here
+    lo, hi = eu.nuisance_range(theta, kind)
+    q = np.linspace(lo, hi, NUISANCE_POINTS)
+    lc1, lc0 = eu._log_choose(n1), eu._log_choose(n0)
+    up, down = np.zeros(t.size), np.zeros(t.size)
+    for s in range(0, NUISANCE_POINTS, 50):
+        qq = q[s:s + 50]
+        p1 = qq + theta if kind == eu.DIFFERENCE else qq * theta
+        m = eu._pmf_rows(lc1, p1)[:, :, None] * eu._pmf_rows(lc0, qq)[:, None, :]
+        c = np.cumsum(m.reshape(len(qq), -1)[:, order], axis=1)
+        up = np.maximum(up, c[:, last].max(axis=0))
+        before = np.concatenate([np.zeros((len(qq), 1)), c], axis=1)[:, first]
+        down = np.maximum(down, (c[:, -1:] - before).max(axis=0))
+    out_up, out_down = np.empty_like(up), np.empty_like(down)
+    out_up[order], out_down[order] = up, down
+    return out_up.reshape(n1 + 1, n0 + 1).T, out_down.reshape(n1 + 1, n0 + 1).T
+
+
+def _engine_intervals(x0, n0, x1, n1):
+    return compute_exact_intervals(x0, n0, x1, n1, ALPHA, AlternativeHypothesis.TWO_SIDED)
+
+
+_TAILS = {}
+_ENGINE = {}
+
+
+def _tail_jobs():
+    designs = sorted({(n0, int(n0 * ratio)) for n0 in CONTROL_N for ratio in RATIOS})
+    return [(n0, n1, kind, theta) for n0, n1 in designs for kind, theta in _truths(n0, n1)]
+
+
+def _engine_jobs():
+    n0, n1 = ENGINE_INTERVAL
+    return [(x0, n0, x1, n1) for x0 in range(n0 + 1) for x1 in range(n1 + 1)]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _precomputed(request):
+    """When most of the module runs, compute every design's tails, and the engine intervals of
+    ENGINE_INTERVAL, in WORKERS processes first. A narrow selection (-k) computes as it goes."""
+    selected = sum(1 for item in request.session.items if item.module is request.module)
+    if WORKERS > 1 and selected > 200:
+        jobs = [j for j in _tail_jobs() if j not in _TAILS]
+        engine_jobs = [j for j in _engine_jobs() if j not in _ENGINE]
+        with ProcessPoolExecutor(WORKERS) as pool:
+            futures = [pool.submit(_engine_intervals, *j) for j in engine_jobs]
+            for job, result in zip(jobs, pool.map(_all_tails, *zip(*jobs))):
+                _TAILS[job] = result
+            for job, future in zip(engine_jobs, futures):
+                _ENGINE[job] = future.result()
+    yield
+
+
+def _tails_at(n0, n1, kind, theta):
+    key = (n0, n1, kind, theta)
+    if key not in _TAILS:
+        _TAILS[key] = _all_tails(*key)
+    return _TAILS[key]
 
 
 def _weights(p, lift, n0, n1):
@@ -321,17 +254,17 @@ def _tails(alternative):
     return (("above", ALPHA),) if alternative == "greater" else (("below", ALPHA),)
 
 
+def _truth(interval, p0, lift):
+    if interval == "ci_diff":
+        return eu.DIFFERENCE, round(p0 * lift, 12)
+    return eu.RATIO, 1 + lift
+
+
 def _interval_params():
     for p0, n0, ratio, lift, alternative in INTERVAL_GRID:
         for interval in ("ci_diff", "ci_relative"):
             for tail, nominal in _tails(alternative):
-                cell = (p0, n0, ratio, lift, alternative, interval, tail)
-                marks = ()
-                if cell in SMALL_COUNTS_INTERVALS:
-                    marks = pytest.mark.xfail(
-                        reason="unequal tails at small counts (roadmap C1.10)", strict=True
-                    )
-                yield pytest.param(*cell, nominal, marks=marks)
+                yield p0, n0, ratio, lift, alternative, interval, tail, nominal
 
 
 @pytest.mark.parametrize(
@@ -340,18 +273,62 @@ def _interval_params():
 def test_interval_tails(
     calibration_report, p0, n0, ratio, lift, alternative, interval, tail, nominal
 ):
+    """The interval misses below the truth where P_L(truth) <= level, above where P_U does."""
     n1 = int(n0 * ratio)
-    lo, hi, rlo, rhi, undefined = _intervals(n0, n1, alternative)
-    w = _weights(p0, lift, n0, n1)
-    if interval == "ci_diff":
-        truth, low, high, defined = p0 * lift, lo, hi, np.ones_like(w, dtype=bool)
-    else:
-        truth, low, high, defined = lift, rlo, rhi, ~undefined
-    missed = (high < truth) if tail == "below" else (low > truth)
+    up, down = _tails_at(n0, n1, *_truth(interval, p0, lift))
+    missed = (down if tail == "below" else up) <= nominal
     claim = f"{interval}_miss_{tail}"
     cid = cell_id(ENGINE, claim, p0=p0, n_control=n0, ratio=ratio, lift=lift,
                   alternative=alternative)
-    row = evaluate_exact(ENGINE, claim, AT_MOST, nominal, float(w[defined & missed].sum()), cid)
+    w = _weights(p0, lift, n0, n1)
+    row = evaluate_exact(ENGINE, claim, AT_MOST, nominal, float(w[missed].sum()), cid)
+    calibration_report.append(row)
+    assert row.passed, row.message()
+
+
+@pytest.mark.parametrize("n0, ratio", [(20, 0.25), (50, 4.0), (100, 1.0)])
+def test_tails_agree_with_the_engine(n0, ratio):
+    """Where the engine's interval excludes a truth, the cells' p-value there is at most the
+    level: the cells never count a table as covered that the engine does not cover."""
+    n1 = int(n0 * ratio)
+    rng = np.random.default_rng(seed_for(f"{ENGINE}/exact-intervals/{n0},{n1}"))
+    for x0, x1 in zip(rng.integers(0, n0 // 2 + 1, 3), rng.integers(0, n1 // 2 + 1, 3)):
+        ci_diff, ci_rel = _engine_intervals(int(x0), n0, int(x1), n1)
+        for kind, theta in _truths(n0, n1):
+            low, high = ci_diff if kind == eu.DIFFERENCE else (ci_rel[0] + 1, ci_rel[1] + 1)
+            up, down = _tails_at(n0, n1, kind, theta)
+            if low > theta:
+                assert up[x0, x1] <= ALPHA / 2
+            if high < theta:
+                assert down[x0, x1] <= ALPHA / 2
+
+
+def _engine_params():
+    n0, n1 = ENGINE_INTERVAL
+    for p0, lift in itertools.product(BASE_RATES, LIFTS):
+        for interval in ("ci_diff", "ci_relative"):
+            for tail in ("below", "above"):
+                yield p0, lift, interval, tail
+
+
+@pytest.mark.parametrize("p0,lift,interval,tail", list(_engine_params()))
+def test_engine_interval_tails(calibration_report, p0, lift, interval, tail):
+    """The engine's own two-sided intervals for every table of ENGINE_INTERVAL: misses include
+    any accepted island the limit search skipped."""
+    n0, n1 = ENGINE_INTERVAL
+    miss = np.zeros((n0 + 1, n1 + 1), dtype=bool)
+    kind, theta = _truth(interval, p0, lift)
+    for job in _engine_jobs():
+        if job not in _ENGINE:
+            _ENGINE[job] = _engine_intervals(*job)
+        ci_diff, ci_rel = _ENGINE[job]
+        low, high = ci_diff if kind == eu.DIFFERENCE else (ci_rel[0] + 1, ci_rel[1] + 1)
+        miss[job[0], job[2]] = (high < theta) if tail == "below" else (low > theta)
+    claim = f"{interval}_engine_miss_{tail}"
+    cid = cell_id(ENGINE, claim, p0=p0, n_control=n0, ratio=n1 / n0, lift=lift,
+                  alternative="two-sided")
+    w = _weights(p0, lift, n0, n1)
+    row = evaluate_exact(ENGINE, claim, AT_MOST, ALPHA / 2, float(w[miss].sum()), cid)
     calibration_report.append(row)
     assert row.passed, row.message()
 
@@ -360,17 +337,19 @@ def test_interval_tails(
     "p0,n0,ratio,alternative", list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, ALTERNATIVES))
 )
 def test_reference_rows(calibration_report, p0, n0, ratio, alternative):
-    """Recorded, not gated: test and interval disagreeing, and an undefined ci_relative."""
+    """Recorded, not gated: Boschloo's test and ci_diff disagreeing about the null."""
     n1 = int(n0 * ratio)
-    lo, hi, _, _, undefined = _intervals(n0, n1, alternative)
+    up, down = _tails_at(n0, n1, eu.DIFFERENCE, 0.0)
+    level = ALPHA / 2 if alternative == "two-sided" else ALPHA
+    excludes_zero = np.zeros_like(up, dtype=bool)
+    if alternative in ("two-sided", "greater"):
+        excludes_zero |= up <= level
+    if alternative in ("two-sided", "less"):
+        excludes_zero |= down <= level
     w = _weights(p0, 0.0, n0, n1)
-    excludes_zero = (lo > 0) | (hi < 0)
     disagree = float(w[_region(n0, n1, alternative, ALPHA) != excludes_zero].sum())
     grid = dict(p0=p0, n_control=n0, ratio=ratio, alternative=alternative)
-    calibration_report.extend([
+    calibration_report.append(
         evaluate_exact(ENGINE, "test_and_ci_diff_disagree", REFERENCE, 0.0, disagree,
-                       cell_id(ENGINE, "test_and_ci_diff_disagree", **grid)),
-        evaluate_exact(ENGINE, "ci_relative_undefined", REFERENCE, 0.0,
-                       float(w[undefined].sum()),
-                       cell_id(ENGINE, "ci_relative_undefined", **grid)),
-    ])
+                       cell_id(ENGINE, "test_and_ci_diff_disagree", **grid))
+    )

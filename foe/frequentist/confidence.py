@@ -2,12 +2,56 @@ from foe.stats.distributions import norm
 from foe.stats.proportions import newcombe_diff_interval
 from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
 from foe.stats.score import score_interval_difference, score_interval_ratio
+from foe.stats import exact_unconditional
 from typing import Tuple, Dict, Any, Optional
 from foe.core.models import AlternativeHypothesis
 
 RELATIVE_CI_FIELLER = "fieller"
 RELATIVE_CI_MOVER = "mover_wilson_log"
 RELATIVE_CI_SCAS = "scas"
+RELATIVE_CI_EXACT = "exact_unconditional_score"
+
+_EXACT_ALTERNATIVE = {
+    AlternativeHypothesis.TWO_SIDED: "two-sided",
+    AlternativeHypothesis.GREATER: "greater",
+    AlternativeHypothesis.LESS: "less",
+}
+
+
+def compute_exact_intervals(
+    ctrl_conv: int,
+    ctrl_n: int,
+    chal_conv: int,
+    chal_n: int,
+    alpha: float = 0.05,
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    r"""
+    Exact unconditional score intervals (tail method; Chan & Zhang 1999, as
+    given by Agresti & Min 2001) for \(p_{\text{chal}} - p_{\text{ctrl}}\)
+    and the relative lift \(p_{\text{chal}} / p_{\text{ctrl}} - 1\). Returns
+    (ci_diff, ci_relative).
+
+    Two-sided: each limit inverts a one-sided exact test at alpha / 2, so each
+    tail misses with probability at most alpha / 2 at every pair of rates,
+    up to accepted islands narrower than the limit search's scan step
+    (foe.stats.exact_unconditional; worst measured 2.52% against 2.5%).
+    One-sided alternatives give one bound at level \(1 - \alpha\), the
+    other side at +/-inf. Both intervals are defined with zero counts: with no
+    challenger conversions the relative lower limit is -100%, with none in the
+    control the relative upper limit is +inf. No reduction_factor.
+    Derivation: docs/dev/derivations/boschloo-intervals.md.
+    """
+    alt = _EXACT_ALTERNATIVE[alternative]
+    low, high = exact_unconditional.interval(
+        chal_conv, chal_n, ctrl_conv, ctrl_n, exact_unconditional.DIFFERENCE, alpha, alt
+    )
+    r_low, r_high = exact_unconditional.interval(
+        chal_conv, chal_n, ctrl_conv, ctrl_n, exact_unconditional.RATIO, alpha, alt
+    )
+    ci_diff = _one_sided(float(low), float(high), alternative)
+    ci_rel = _one_sided(float(r_low - 1.0), float(r_high - 1.0), alternative)
+    return ci_diff, ci_rel
 
 
 def compute_score_intervals(

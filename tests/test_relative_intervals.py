@@ -23,6 +23,7 @@ from foe.frequentist import (
     compute_relative_interval,
 )
 from foe.frequentist.adjustment import run_lin_adjustment
+from foe.frequentist.confidence import compute_exact_intervals
 from foe.frequentist.engine import run_synthesis
 from foe.stats.distributions import norm
 from foe.stats.ratio import fieller_interval, mover_log_ratio_interval
@@ -276,10 +277,13 @@ def test_mover_is_invariant_to_swapping_arms():
     assert s.high == pytest.approx(1 / r.low)
 
 
-def test_boschloo_reports_mover():
+def test_boschloo_reports_exact_intervals():
     r = BoschlooEngine().run(ExperimentInput(visitors=[60, 60], conversions=[5, 14]))[0]
-    assert r.ci_relative_method == "mover_wilson_log"
-    assert r.ci_relative == pytest.approx(compute_mover_relative_interval(5, 60, 14, 60))
+    assert r.ci_relative_method == "exact_unconditional_score"
+    assert r.ci_method == "exact_unconditional_score"
+    ci_diff, ci_rel = compute_exact_intervals(5, 60, 14, 60, r.alpha)
+    assert r.ci_diff == pytest.approx(ci_diff)
+    assert r.ci_relative == pytest.approx(ci_rel)
     assert BoschlooResult.model_validate_json(r.model_dump_json()).ci_relative is not None
 
 

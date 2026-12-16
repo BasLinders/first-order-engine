@@ -1,18 +1,19 @@
 # Exact unconditional intervals for Boschloo's engine (roadmap item C1.10, second step)
 
-Status: **decisions recorded** (§9); not yet implemented. Open before implementing: how far the
-accepted islands of §3.4 reach at larger arms, which sets the scan window of decision 4.
+Status: **implemented 2026-12-16**; decisions in §9.
 
-`BoschlooEngine` reports an exact p-value (Boschloo's test) next to two approximate intervals:
+`BoschlooEngine` reported an exact p-value (Boschloo's test) next to two approximate intervals:
 Newcombe's hybrid score interval for the difference (`ci_diff`) and MOVER-Wilson on the log scale
-for the ratio (`ci_relative`). At the engine's sample sizes their tails are unequal: 96 tail cells
-of the calibration suite are strict expected failures (`SMALL_COUNTS_INTERVALS` in
+for the ratio (`ci_relative`). At the engine’s sample sizes their tails are unequal: 96 tail cells
+of the calibration suite were strict expected failures (`SMALL_COUNTS_INTERVALS` in
 `tests/calibration/test_boschloo_exact.py`), up to 9.89% one-sided against 5%. The first step of
 C1.10 (`fixed-horizon-score.md`, decision 6) left the engine's intervals unchanged: the
 skewness-corrected score intervals (SCAS) of `run_synthesis` removed most of those cells but swung
 around α at small counts. This note replaces both intervals with exact unconditional intervals by
 the tail method (Chan & Zhang 1999, as given by Agresti & Min 2001 and Hawila & Berg 2021): each
-tail has probability at most α/2 at every parameter value, by construction.
+tail has probability at most α/2 at every parameter value, by construction, up to accepted
+islands narrower than the limit search's scan step (§3.4: largest measured excess 0.02 percentage
+points).
 
 ## 1. Audit
 
@@ -45,7 +46,9 @@ a 20,000-replicate cell (2.94% at 2.5% a tail, 5.62% at 5%). 162 cells per measu
 
 The 96 cells of the first two rows are exactly the 96 entries of `SMALL_COUNTS_INTERVALS`. The
 exact rows use a 100-point grid over the nuisance rate, which underestimates the supremum (§3.3);
-the true miss rates are at most these, and the one cell at 5.03% is that underestimate.
+the true miss rates are at most these, and the one cell at 5.03% is that underestimate. With the
+implemented search and a 1,000-point grid in the cells, every cell is at or below its nominal
+level (§7).
 
 SCAS keeps 27 one-sided cells over the band, at about 2.5–10 expected conversions in the smaller
 arm. The exact interval has none and stays at or below the nominal level.
@@ -94,7 +97,8 @@ once.
 Two-sided interval: the θ with P_U(θ) > α/2 and P_L(θ) > α/2 (Agresti & Min eq. 1). One-sided:
 "greater" gives the lower bound from P_U(θ) > α, upper bound +∞ (+∞ for the ratio); "less" the
 mirror. Coverage holds at every (θ, q): the interval misses above only where P_U(θ_true) ≤ α/2,
-and by the supremum Pr_{θ_true,q}[P_U ≤ α/2] ≤ α/2 (Hawila & Berg, Theorem 1).
+and by the supremum Pr_{θ_true,q}[P_U ≤ α/2] ≤ α/2 (Hawila & Berg, Theorem 1). This needs every
+accepted θ inside the interval; §3.4 says how far the search achieves that.
 
 ### 3.3 Supremum over the nuisance rate
 
@@ -113,19 +117,55 @@ agree on 18 checks (6 tables at 20–500 visitors, three alternatives).
 ### 3.4 Limits
 
 For a table the accepted set is not always one interval: next to a limit the tails can dip below
-α/2 and come back over one or two steps of 0.005 (at 50 : 50, 362 of 2,601 tables for the
-difference; the count does not change between 100 and 1,000 nuisance points, so these are
-real). Agresti & Min (§5) report the same and take the interval from the lowest lower bound to the
-highest upper bound. FOE does the same: each limit is the outermost θ where the tail exceeds the
-level. Search: bracket a crossing outward from the SCAS limit and bisect it to 10⁻⁷, then scan a
-fixed window beyond it on a fine grid; if any point there is accepted, bisect the crossing beyond
-the outermost one and scan again. Doubling steps are not used, as they can jump over an island.
-The difference is searched on θ, the ratio on log θ. The window's width and spacing come from a
-measurement of how far islands reach: at 50 : 50 one or two steps of 0.005; at 100 : 400 (θ
-scanned over [−0.2, 0.3] in steps of 0.001) 4,128, 4,190 and 4,275 of 11,384 tables have an
-island with 100, 1,000 and 2,000 nuisance points, reaching 0.035, 0.034 and 0.034 beyond the first
-crossing. The islands are real, not an artefact of the grid, and the window must reach at least
-about 0.04 on the difference there; 1,000 : 1,000 and the ratio are still to be measured.
+α/2 and come back (at 50 : 50, 362 of 2,601 tables for the difference over steps of 0.005; the
+count does not change between 100 and 1,000 nuisance points, so these are real). Agresti & Min
+(§5) report the same and take the interval from the lowest lower bound to the highest upper bound.
+FOE does the same: each limit is the outermost θ where its tail exceeds the level.
+
+**Search.** On θ for the difference, on log θ for the ratio. A scan unit is twice the distance
+between the skewness-corrected score limits at z and at z/2 at the same level: about the distance
+from the estimate to the limit, and finite when a count is zero (the log-ratio estimate is then
+infinite). From the score limit, fixed steps of one unit bracket a crossing, which is bisected to
+10⁻⁷; then the points of one unit beyond it are scanned at a step of 0.005 unit, and if any is
+accepted, the crossing beyond the outermost one is bisected and scanned again. Doubling steps are
+not used, as they can jump over an island.
+
+**Window.** On tables drawn uniformly over the table space (20 : 80, 100 : 400, 400 : 100 and
+1,000 : 1,000 visitors, both measures, 1,330 limits), islands reached at most 0.76 unit beyond the
+first crossing (99th percentile 0.06–0.53 unit by design and measure), and no scan ended on an
+accepted point. On realistic tables (base rates 1–20%, lifts 0–30%) the reach was at most 0.17
+unit. A window of one unit covers every measured reach.
+
+**Step.** Some islands are slivers, 0.3–0.6% of a unit wide (at 400 : 100, table 375 / 84, the
+ratio's lower limit has accepted islands [0.00625, 0.00646] and [0.01657, 0.01700] on log θ). A
+scan steps over an island narrower than its step, and then the interval is slightly short of the
+hull, so a tail can miss an accepted value. Computing the engine's two-sided intervals for every
+table of 50 : 12 and 20 : 80 visitors, the largest miss rate of a tail over all parameter values
+and nuisance rates (the same check as the calibration claim, at every point instead of the grid's):
+
+| Limit search | 50 : 12, difference | 50 : 12, ratio | 20 : 80, difference | 20 : 80, ratio |
+|---|---|---|---|---|
+| Innermost crossing, no scan | 2.57% | 2.55% | 2.60% | 2.56% |
+| Scan step 0.02 unit | 2.55% | 2.55% | 2.60% | 2.50% |
+| Scan step 0.005 unit (implemented) | 2.52% | 2.50% | 2.50% | 2.50% |
+
+against a nominal 2.5%. At 20 : 80 with the 0.02 step the whole excess came from skipped islands:
+the accepted set's miss rate at that point was 2.37%, the interval's 2.60%. With the 0.005 step
+the excess is at most 0.02 percentage points. 9% of the limits of 720 realistic tables moved
+between steps 0.02 and 0.002, by up to 7% of the interval's width, most under 2%.
+
+**An exact island search** would remove this. For a fixed region the tail falls as θ moves
+outward: moving θ outward makes every pair of rates on the line stochastically smaller in the
+direction of the region (difference: for θ′ < θ and any (p₁′, p₂′) with p₁′ − p₂′ = θ′ there is a
+pair on the θ line with p₁ ≥ p₁′ and p₂ ≤ p₂′, inside [0, 1] since θ ≤ 1; ratio: p₂ = p₂′,
+p₁ = θp₂′, or p₁ = 1, p₂ = 1/θ when θp₂′ > 1). So islands can only start where the region changes,
+and a scan point whose region is contained in that of an evaluated, rejected point further in is
+rejected too. The scan uses this to skip tails (identical limits on 100 random tables with and
+without it); for the difference it skips almost every scan point. For the ratio at larger arms the
+region's boundary rotates rather than shrinks (at 1,000 : 1,000 it gains tables at large x₁ at
+every step), so most points still need a tail, and a union bound over the added tables (each at
+its largest possible probability) is too loose to help. That is why the scan cannot simply be made
+fine enough to find every island; an exact search is left for later (decision 4).
 
 ### 3.5 Agreement with Boschloo's test
 
@@ -180,39 +220,52 @@ describe the tail method (conservative where the test is most discrete). A singl
 inversion (Agresti & Min) is shorter but bounds only the sum of the tails, not each tail, so it
 does not meet the per-tail claim of the calibration cells or give one-sided bounds (decision 1).
 
-**Runtime** (prototype, one challenger, both intervals, limits searched from the SCAS limits;
-timed with the corrected score, which costs the same as the uncorrected one):
-1.1 s at 100 : 400, 1.3 s at 400 : 100, 20 s at 1,000 : 1,000, against 0.27 s and 19 s for the
-engine's whole call today (decision 6). Per θ, a tail costs one score per table and one matrix
-product over the grid: 0.27 s at 1,000 : 1,000, about 60 evaluations for the four limits.
+**Runtime** (implemented search, one challenger, both intervals two-sided): 0.4 s at 5 : 20,
+0.9 s at 20 : 80, 3.5 s at 100 : 400, 3.1 s at 400 : 100, 5–20 s at 1,000 : 1,000 (most of it the
+ratio's scan), against
+0.27 s and 19 s for Boschloo's test at 100 : 400 and 1,000 : 1,000 (decision 6). A tail costs a
+binary search per x₁ for the region (the score rises with x₁ and falls with x₂, so the region is a
+staircase; checked against all tables at 1,600 regions) and binomial sums over the nuisance grid:
+8 ms at 100 : 400, 25 ms at 1,000 : 1,000. With a scan step of 0.02 unit and no skipping the
+intervals took 1.4 s and 6 s; most of the time is the scan.
 
 ## 6. Output changes
 
 - `ci_diff`, `ci_relative`: the intervals of §3, at the same α and alternative.
-- `ci_relative_method`: `"exact_unconditional_score"` (new value of the existing string field).
+- `ci_relative_method` and `ci_method`: `"exact_unconditional_score"` (new value of the existing
+  string fields; `ci_method` was `"newcombe_hybrid_score"`).
 - `ci_relative` defined when an arm has no conversions (§4); `relative_interval_undefined` no
   longer raised by this engine.
 - Module docstring: the interval is the exact unconditional score interval (tail method); it can
   disagree with Boschloo's test (§3.5).
 - Unchanged: `p_value`, `is_significant` (Boschloo), `BoschlooEngine.newcombe_interval` (public
   method, no longer used by `run`), `compute_newcombe_interval`, `compute_mover_relative_interval`.
-- New private module `foe/stats/exact_unconditional.py` (tails, supremum, limit search); no new
-  public name, no new dependency.
+- New private module `foe/stats/exact_unconditional.py` (tails, supremum, limit search) and
+  `foe.frequentist.confidence.compute_exact_intervals` (not exported); no new public name, no new
+  dependency. Model field descriptions and the schema snapshot follow.
 - Changelog: a `fixed` fragment.
 
 ## 7. Validation
 
-- **Unit tests:** Agresti & Min's Table 3; tail at each returned limit equal to the level (and above
-  it just inside); one-sided bounds equal the two-sided limits at 2α; swapping arms mirrors the
-  difference and inverts the ratio; zero counts; the supremum against a dense grid at a few tables.
-- **Calibration** (`tests/calibration/test_boschloo_exact.py`): the interval cells compute every
-  table's tail at the true value on a dense closed grid, a lower bound on the engine's supremum, so
-  the miss rate they report is an upper bound on the engine's; checked against `BoschlooEngine.run`
-  at sampled tables. `SMALL_COUNTS_INTERVALS` goes (96 entries); the `ci_relative_undefined`
-  reference row goes; the disagreement row stays. Runtime timed on one design before the full run.
-- **R check, new notebook (base R):** the tails by summing `dbinom` over the region on a grid plus
-  `optimize` around the peaks, at the engine's limits, equal α/2 (two-sided) and α (one-sided) to
-  10⁻⁶; Table 3; a few designs with zero counts and 1 : 4 and 4 : 1 arms.
+- **Unit tests** (`tests/test_exact_unconditional.py`): Agresti & Min's Table 3 (all 11 tables to
+  three decimals); the staircase region against all tables; the supremum against a 5,000-point
+  grid; the tail at each returned limit above the level and at most the level 3·10⁻⁷ outside;
+  one-sided bounds equal the two-sided limits at 2α; swapping arms mirrors the difference and
+  inverts the ratio; zero counts; the engine for each alternative.
+- **Calibration** (`tests/calibration/test_boschloo_exact.py`, calibration note §7.5): each
+  table's exact p-values at the true value on a closed 1,000-point grid (never above the engine's
+  supremum by more than 10⁻¹⁴), a check that the cells count a miss wherever the engine's interval
+  excludes a truth, and 36 cells on the engine's own intervals for every table of 20 : 5.
+  `SMALL_COUNTS_INTERVALS` (96 entries) and the `ci_relative_undefined` reference row are gone.
+  823 tests pass in about 1½ minutes; two-sided tails at most 2.49%, one-sided at most 4.90%, the
+  engine's own intervals at most 2.39%.
+- **R, notebook 16 (base R):** restricted estimates by bisection on the likelihood, every table's
+  score, the supremum on a 400-point grid refined by `optimize`; at every finite limit of 10 tables
+  (zero counts, 1 : 4 and 4 : 1, both measures, three alternatives) R's tail is above the level just
+  inside and at most the level 10⁻⁶ outside, and FOE's tail equals R's to 10⁻⁶ (largest difference
+  6·10⁻¹³); Table 3; the engine with three challengers. 288 checks, about 75 s. Notebook 11
+  recomputes the calibration tail rates (to 10⁻⁹); notebook 08 now checks MOVER through its
+  primitive.
 
 ## 8. Sources
 
@@ -236,17 +289,20 @@ product over the grid: 0.27 s at 1,000 : 1,000, about 60 evaluations for the fou
 3. **Supremum.** Closed nuisance range, 100-point grid and a bounded search around each grid
    maximum (§3.3). Alternative: Berger–Boos restriction to a confidence set for the nuisance rate,
    faster, but it changes the p-value and gives no gain in coverage or width (Agresti & Min §5).
-4. **Limits.** The hull of the accepted set (§3.4), as Agresti & Min, found by bisection and a
-   fixed-window scan beyond each crossing (window from the island measurement). Alternative: the innermost
-   crossing, shorter by up to two θ steps of 0.005 at those tables, but not what the sources do.
+4. **Limits.** The hull of the accepted set (§3.4), as Agresti & Min: bisection from the score
+   limit and a scan of one unit beyond each crossing at a step of 0.005 unit. Islands narrower
+   than the step can be skipped, so a tail's miss rate is at most α/2 up to such islands (largest
+   measured 2.52% against 2.5%); the docstrings say so. Alternatives: a step of 0.02 unit, three
+   times faster, up to 2.60%; the innermost crossing, no scan, up to 2.60%; an exact island
+   search (§3.4), open-ended research, left as possible future work.
 5. **Test.** Boschloo's test unchanged; the interval may disagree with it (§3.5), documented in the
    docstring and kept as a reference row. Alternative: replace the test with the exact score test
    at θ = 0, which agrees with the interval by construction but is no longer Boschloo's test (a
    separate item).
-6. **Runtime.** About 1 s a challenger at 100 : 400 and 20 s at 1,000 : 1,000, roughly doubling
-   the engine's time at the cap; `max_visitors_per_arm` stays 1,000. Alternatives: lower the cap
-   (a behaviour change for callers between the new and old cap), or decision 3's Berger–Boos
-   restriction.
+6. **Runtime.** About 4 s a challenger at 100 : 400 and 15–20 s at 1,000 : 1,000 for both
+   intervals, roughly doubling the engine's time at the cap and adding seconds at small sizes;
+   `max_visitors_per_arm` stays 1,000. Alternatives: lower the cap (a behaviour change for callers
+   between the new and old cap), or decision 3's Berger–Boos restriction.
 7. **Zero counts.** `ci_relative` reported when an arm has no conversions (§4); the
    `relative_interval_undefined` flag no longer comes from this engine.
 8. **Release.** A `fixed` fragment in the next minor release, as the new value of
