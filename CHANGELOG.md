@@ -5,6 +5,128 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.4.0 (2026-12-16)
+
+A minor release: no field, function or flag code is removed or renamed, and `schema_version` stays
+"1". No engine computes a different number.
+
+- **`analyze()`** (`from foe import analyze`) is a new single entry point for a conversion
+  experiment. It runs the sample ratio mismatch check and then one method (`fixed`, `exact`,
+  `bayesian`, `sequential` or `group_sequential`). It returns one `AnalysisResult` with every
+  challenger's comparison, the risk flags of all parts and the settings used. The engines are
+  unchanged, and calling them directly works as before.
+- **Conclusion texts** in every engine now state what the result shows, quote the numbers and name
+  no action. "Strong Winner" becomes "Likely better (P ≥ 95%)", and "Asymmetric Bet" is gone. If
+  you match on `conclusion` text, switch to the fields (`is_significant`, `prob_beat_control`,
+  `risk_flags`). Displaying the text needs no change.
+- **Fixed:** three monetary conclusion texts contradicted their numbers. The worst was the
+  frequentist one-sided loss, which said "cost at most" where the bound is a minimum. If you
+  reported one of those, read it again.
+
+Every result's `analysis_settings` has a new optional field, `srm_alpha`, which is `null` outside
+`analyze()`.
+
+### Changed: conclusion texts state what the result shows, in every engine
+
+Every `conclusion` was checked against the fields of its result, and reworded where it said more
+than they do. Each text now states the test's result and quotes the numbers. It names no action
+("roll out", "discard", "safe", "do not deploy"), and it never reads a non-significant result as
+"no effect". If you match on the text, switch to the fields (`is_significant`, `prob_beat_control`,
+`risk_flags`), as [stability](docs/stability.md) advises.
+
+What changes:
+
+- **Bayesian** (`run_probability_analysis`, `run_monetary_projection`): "Strong Winner" becomes
+  "Likely better (P ≥ 95%)", "Clear Loser" becomes "Likely worse (P ≤ 10%)", and "Asymmetric Bet"
+  is gone: those results are "Inconclusive". The thresholds are unchanged. Every text says the
+  probability holds "under the priors used", and with several challengers that the probabilities
+  are not corrected for multiplicity. The monetary texts quote the expected gain and the expected
+  loss. A probability prints as "> 99.9%" or "< 0.1%", never "100.0%" or "0.0%".
+- **Fixed-horizon z-test and Boschloo**: "Significant positive / negative difference" (was
+  "Significant Positive / Negative Impact … clear winner … You can confidently roll this out") and
+  "Inconclusive" (was "Inconclusive / Flat"). Both quote the interval for the difference, or its
+  bound for a one-sided test. With a false-positive risk, the text quotes it without a verdict.
+  `generate_conclusion_statement` and `BoschlooEngine.generate_conclusion_statement` take optional
+  `ci_diff` and `alpha`.
+- **Non-inferiority**: "Non-inferiority shown / not shown", quoting the one-sided lower bound and
+  the margin.
+- **mSPRT**: "Significant gain" and "Significant loss" (were "Winner Declared" and "Significant
+  Loss"); the test "can stop here with its error rate kept". The trajectory's status values are
+  unchanged.
+- **Continuous metrics**: "Significant difference in mean …" (was "Significant Variance Detected")
+  and "Inconclusive" (was "No Significant Difference … performs similarly across all groups").
+- **Behavioural (Welch)**: "Significant positive / negative difference" and "Inconclusive"; a
+  non-significant lift is no longer called "likely due to random chance".
+- **Interaction**: the terms are on the log-odds scale of the logistic model, and the texts say so
+  and quote the coefficient and p-value (q-value on the pairwise screen; new `p_label` argument).
+  The labels are "Significant positive / negative effect", "Inconclusive", "No significant
+  interaction", and "Positive / Negative interaction". They were "… Independent Effect", "Flat",
+  "Independent … safe to run them concurrently", and "Synergy Detected" / "Clash/Cannibalization"
+  with deployment advice.
+- **SRM**: a pass reads "No sample ratio mismatch detected" (was "PASS … It is safe to proceed").
+  A mismatch says to wait "until the cause of the mismatch is found" (was "the tracking or routing
+  bug").
+- **Pretest and forecasts**: the power text no longer advises; forecast texts say that their totals
+  are sums of the per-period forecasts, whose intervals are per period.
+- p-values print as "p = 0.0123" or "p < 0.0001".
+
+#### How the reported probabilities hold up
+
+`prob_beat_control` and `prob_being_best` are calibrated under the priors used. When your
+experiments' true effects are much smaller than the lift prior allows, they are overconfident.
+With true lifts of about ±2% and 5,000 visitors an arm, reports of 95% or more are right in only
+about 66% of experiments under the default prior. The risk-flags page has the table.
+
+### Added: `analyze()`: the SRM check and one method in one result
+
+`from foe import analyze` (also `foe.analysis.analyze`) analyses one conversion metric of an
+A/B/n experiment in one call. It runs the sample ratio mismatch check on the visitor counts, then
+the method you choose, and returns one `AnalysisResult`:
+
+- `method`: `fixed` (the score test of `run_synthesis`), `exact` (Boschloo), `bayesian`,
+  `sequential` (the mixture sequential test) or `group_sequential`. Every number comes from the
+  engine you would otherwise call; a comparison equals a direct engine call on the same input.
+- `arms` (label, visitors, conversions, rate), `srm` (the `SrmCheck`), `comparisons` (one result
+  per challenger, in arm order: `FrequentistResult`, `BoschlooResult`, `BayesianResult`,
+  `SequentialTrajectory` or `GroupSequentialTrajectory`).
+- `risk_flags`: every part's flags without duplicates. `srm_detected` is a gating flag: the
+  comparisons are still computed, but explain the mismatch before reading them.
+- `analysis_settings`: the method's settings echo, plus `srm_alpha` (0.01) and
+  `expected_ratio` (`expected_split`, equal weights when not given).
+- `to_arrays()`: one NumPy array per numeric comparison field, one entry per challenger (the
+  final look for the sequential methods). JSON with `to_json` / `from_json("AnalysisResult", ...)`.
+- `guardrails` and `secondary` are always empty and `recommendation` is always `None`; later
+  releases fill them.
+
+Each method takes its own options model: `FixedOptions` (`alternative`, `reduction_factor`),
+`ExactOptions` (`alternative`, `max_visitors_per_arm`, `sampling_points`), `BayesianOptions`
+(`beta_prior`, `lift_prior`, `history`, `n_samples`, `seed`), `SequentialOptions` (`tau`
+required, `type_ii_error`, `max_visitors`) and `GroupSequentialOptions` (`max_visitors`
+required, `spending_function`, `alternative`). Options of another method raise. `alpha`
+(default 0.05) applies to every method except `bayesian`, which has no significance level and
+raises if one is given. The sequential methods take `looks`, the cumulative counts per variant and
+date as `SequentialDataPoint`s, and compare each challenger with the first variant; each
+variant's latest look must equal its counts.
+
+New optional field on every result's `analysis_settings`: `srm_alpha` (`null` outside
+`analyze()`). The engines are unchanged.
+
+### Fixed: three monetary conclusion texts that contradicted their numbers
+
+- `generate_monetary_conclusion` (frequentist), one-sided test of a loss
+  (`AlternativeHypothesis.LESS`): the text said the variant would "cost at most" the interval's
+  bound. The interval is (−∞, bound), so the loss is **at least** that bound; the point estimate is
+  a larger loss. It now says "at least".
+- The same function now applies its zero check to every alternative: a significant result whose
+  own range includes zero is called directional, as in the continuous engine. Before, a
+  significant result was described as a gain or loss even when its own range included zero. And a
+  non-significant result no longer claims its range "includes no impact at all, or a loss"
+  whatever the range was.
+- The continuous engine's monetary text wrote a loss with a minus sign ("a loss of -5,000"); it
+  now writes "a loss of 5,000".
+
+Reread any one-sided loss projection you reported from the frequentist text.
+
 ## 3.3.0 (2026-12-16)
 
 A release of fixes that change results in three engines, each found by the calibration suite.
