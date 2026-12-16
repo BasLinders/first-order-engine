@@ -66,6 +66,16 @@ from foe.core.models.trajectory import (
     SequentialLook,
     SequentialTrajectory,
 )
+from foe.core.models.analysis import (
+    AnalysisMethod,
+    AnalysisResult,
+    ArmSummary,
+    BayesianOptions,
+    ExactOptions,
+    FixedOptions,
+    GroupSequentialOptions,
+    SequentialOptions,
+)
 from foe.core.models.forecasting import (
     ForecastGranularity,
     GrowthMode,
@@ -148,6 +158,14 @@ __all__ = [
     "GroupSequentialTrajectory",
     "SequentialLook",
     "SequentialTrajectory",
+    "AnalysisMethod",
+    "AnalysisResult",
+    "ArmSummary",
+    "BayesianOptions",
+    "ExactOptions",
+    "FixedOptions",
+    "GroupSequentialOptions",
+    "SequentialOptions",
     "ForecastGranularity",
     "GrowthMode",
     "SeasonalityMode",

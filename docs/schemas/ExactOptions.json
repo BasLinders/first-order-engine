@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    }
+  },
+  "description": "Options of ``method=\"exact\"``: Boschloo's exact test (``BoschlooEngine``).",
+  "properties": {
+    "alternative": {
+      "$ref": "#/$defs/AlternativeHypothesis",
+      "default": "two-sided"
+    },
+    "max_visitors_per_arm": {
+      "default": 1000,
+      "description": "Refuse inputs with more visitors in an arm (runtime grows steeply).",
+      "exclusiveMinimum": 0,
+      "title": "Max Visitors Per Arm",
+      "type": "integer"
+    },
+    "sampling_points": {
+      "default": 32,
+      "description": "Nuisance-parameter grid points of the exact test.",
+      "exclusiveMinimum": 0,
+      "title": "Sampling Points",
+      "type": "integer"
+    }
+  },
+  "title": "ExactOptions",
+  "type": "object"
+}

@@ -1,0 +1,187 @@
+{
+  "$defs": {
+    "BetaPriorSettings": {
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Alpha"
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Beta"
+        }
+      },
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "title": "BetaPriorSettings",
+      "type": "object"
+    },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
+    },
+    "LiftPriorSettings": {
+      "description": "A normal prior on log-lift.",
+      "properties": {
+        "mean_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Log Lift"
+        },
+        "std_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Std Log Lift"
+        }
+      },
+      "required": [
+        "mean_log_lift",
+        "std_log_lift"
+      ],
+      "title": "LiftPriorSettings",
+      "type": "object"
+    }
+  },
+  "description": "Options of ``method=\"bayesian\"`` (``BayesianEngine.run_probability_analysis``).\nThe priors take the settings models or the engine's ``BetaPrior``, ``LiftPrior`` and\n``History``.",
+  "properties": {
+    "beta_prior": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BetaPriorSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Beta prior of every arm's rate; None: Beta(1, 1)."
+    },
+    "history": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HistorySettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "History of the metric, split between the arms by visitors; None: none."
+    },
+    "lift_prior": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LiftPriorSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Normal prior on each challenger's log lift; None: N(0, 1)."
+    },
+    "n_samples": {
+      "default": 100000,
+      "description": "Monte Carlo draws.",
+      "exclusiveMinimum": 0,
+      "title": "N Samples",
+      "type": "integer"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Seed of the draws; None: drawn, and echoed in the result.",
+      "title": "Seed"
+    }
+  },
+  "title": "BayesianOptions",
+  "type": "object"
+}

@@ -17,9 +17,29 @@ import pytest
 # Package -> names that must be importable from it. Includes everything
 # the consumer app uses; see docs/dev/module-split.md "The consumer's FOE surface".
 PUBLIC_API = {
+    "foe": ["analyze"],
+    "foe.analysis": [
+        "AnalysisMethod",
+        "AnalysisResult",
+        "ArmSummary",
+        "BayesianOptions",
+        "ExactOptions",
+        "FixedOptions",
+        "GroupSequentialOptions",
+        "SequentialOptions",
+        "analyze",
+    ],
     "foe.core.models": [
         "AlternativeHypothesis",
+        "AnalysisMethod",
+        "AnalysisResult",
         "AnalysisSettings",
+        "ArmSummary",
+        "BayesianOptions",
+        "ExactOptions",
+        "FixedOptions",
+        "GroupSequentialOptions",
+        "SequentialOptions",
         "AnalysisUnit",
         "BaselineExtractionParams",
         "BetaPriorSettings",

@@ -1,0 +1,62 @@
+{
+  "description": "Options of ``method=\"sequential\"``: the mixture sequential test (``SequentialEngine``).",
+  "properties": {
+    "max_visitors": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Challenger visitors at which the test stops; None: no cap.",
+      "title": "Max Visitors"
+    },
+    "tau": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Mixing variance, tau = MDE² (MDE as an absolute difference).",
+      "title": "Tau"
+    },
+    "type_ii_error": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "default": 0.2,
+      "description": "Type II error of the futility boundary.",
+      "title": "Type Ii Error"
+    }
+  },
+  "required": [
+    "tau"
+  ],
+  "title": "SequentialOptions",
+  "type": "object"
+}

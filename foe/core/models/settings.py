@@ -136,6 +136,10 @@ class AnalysisSettings(FoeModel):
     baseline_rate: Optional[float] = Field(
         default=None, description="Fixed baseline rate of a one-sample sequential test."
     )
+    srm_alpha: Optional[float] = Field(
+        default=None,
+        description="Level of the sample ratio mismatch check that analyze() runs first.",
+    )
 
 
 ANALYSIS_SETTINGS_DESCRIPTION = (
