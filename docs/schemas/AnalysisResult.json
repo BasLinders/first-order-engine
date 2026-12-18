@@ -1189,6 +1189,95 @@
       "title": "Correction",
       "type": "string"
     },
+    "Evidence": {
+      "description": "One value of the result that the action rests on, and what it was compared with.",
+      "properties": {
+        "field": {
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' or 'comparisons[1].looks[4].llr'.",
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The look's status, for kind status; None otherwise.",
+          "title": "Status"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the value was compared with: alpha per comparison, probability level or boundary; None when there is no comparison (an interval limit, a status).",
+          "title": "Threshold"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The number, copied from the result; None for kind status.",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "kind",
+        "field"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "description": "The kind of value a piece of evidence copies from the result.",
+      "enum": [
+        "p_value",
+        "probability_beats_control",
+        "relative_ci_low",
+        "diff_ci_low",
+        "diff_ci_high",
+        "llr",
+        "z_score",
+        "status"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
     "FrequentistResult": {
       "description": "Standardized output for a single variant comparison.\nThe Engine returns a List[FrequentistResult] for multi-variant tests.",
       "properties": {
@@ -1795,6 +1884,77 @@
       "title": "LiftPriorSettings",
       "type": "object"
     },
+    "Recommendation": {
+      "description": "The action an ``AnalysisResult`` supports (roadmap item A2). ``by_variant`` holds one\naction per challenger; ``action`` combines them: a gating flag first\n(investigate_data_quality), then ship, stop_and_rollback, continue_collecting_data and\ndo_not_ship.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RecommendedAction"
+        },
+        "blocking_flags": {
+          "description": "Gating flags that forced investigate_data_quality.",
+          "items": {
+            "$ref": "#/$defs/RiskFlag"
+          },
+          "title": "Blocking Flags",
+          "type": "array"
+        },
+        "by_variant": {
+          "description": "One per challenger, in arm order.",
+          "items": {
+            "$ref": "#/$defs/VariantRecommendation"
+          },
+          "minItems": 1,
+          "title": "By Variant",
+          "type": "array"
+        },
+        "caveats": {
+          "description": "The result's diagnostic flags, carried for the reader; they do not change the action.",
+          "items": {
+            "$ref": "#/$defs/RiskFlag"
+          },
+          "title": "Caveats",
+          "type": "array"
+        },
+        "rationale": {
+          "description": "Text for people, generated from the evidence.",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "rule_version": {
+          "default": "1",
+          "description": "Version of the decision rules; bumped when one changes.",
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "variants": {
+          "description": "The challengers the action applies to; for ship ordered by observed rate, highest first (not a ranking: challengers are not compared with each other). Empty for investigate_data_quality.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "rationale",
+        "by_variant"
+      ],
+      "title": "Recommendation",
+      "type": "object"
+    },
+    "RecommendedAction": {
+      "description": "What the analysis supports doing. The value is the code JSON carries.",
+      "enum": [
+        "ship",
+        "continue_collecting_data",
+        "do_not_ship",
+        "stop_and_rollback",
+        "investigate_data_quality"
+      ],
+      "title": "RecommendedAction",
+      "type": "string"
+    },
     "RiskFlag": {
       "description": "Machine-readable risk codes. The value is the code that JSON carries.",
       "enum": [
@@ -2170,9 +2330,41 @@
       ],
       "title": "SrmCheck",
       "type": "object"
+    },
+    "VariantRecommendation": {
+      "description": "The action for one challenger, from its own comparison.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RecommendedAction",
+          "description": "Never investigate_data_quality: that is decided for the whole result."
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "harm_shown": {
+          "description": "The comparison shows the challenger's rate below the control's, whatever the action. What to do about it (for example rolling back) is the caller's decision.",
+          "title": "Harm Shown",
+          "type": "boolean"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "action",
+        "harm_shown"
+      ],
+      "title": "VariantRecommendation",
+      "type": "object"
     }
   },
-  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3,\n``recommendation`` stays None until A2.",
+  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``).",
   "properties": {
     "analysis_settings": {
       "$ref": "#/$defs/AnalysisSettings",
@@ -2222,10 +2414,16 @@
       "$ref": "#/$defs/AnalysisMethod"
     },
     "recommendation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Recommendation"
+        },
+        {
+          "type": "null"
+        }
+      ],
       "default": null,
-      "description": "Always None until A2.",
-      "title": "Recommendation",
-      "type": "null"
+      "description": "The action the result supports; None unless asked for (recommend=True)."
     },
     "risk_flags": {
       "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",

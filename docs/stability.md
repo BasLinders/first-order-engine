@@ -11,6 +11,9 @@ What FOE promises between releases, and how its results are written as JSON.
   `InteractionTerm`, `InteractionScreenTerm`) and the trajectories (`SequentialTrajectory`,
   `GroupSequentialTrajectory`) included.
 - **Risk-flag codes** and their severities ([Risk flags](risk-flags.md)).
+- **Recommendation codes**: the `RecommendedAction` and `EvidenceKind` values of
+  `AnalysisResult.recommendation`, under the same rules as risk-flag codes. A change to a decision
+  rule raises the recommendation's `rule_version` and is listed in the changelog.
 - **`analysis_settings`**: its field names, and the `input_hash` format described below.
 - **JSON schemas**: `foe.schemas.all_schemas()`, with a committed copy of each schema in
   `docs/schemas/<Name>.json` in the repository. The docs site serves them at
@@ -26,8 +29,8 @@ What FOE promises between releases, and how its results are written as JSON.
 
 Not covered by these promises:
 
-- **Text meant for people**: `conclusion`, `warning`, `warnings`, `fit_warnings` and the like can
-  be reworded in a minor release. Programs should read the fields and `risk_flags`, not the text.
+- **Text meant for people**: `conclusion`, `warning`, `warnings`, `fit_warnings`, a
+  recommendation's `rationale` and the like can be reworded in a minor release. Programs should read the fields and `risk_flags`, not the text.
 - **Numbers after a method fix**: when a statistical method is corrected, results change in the
   release that fixes it. The changelog says what changed and why.
 

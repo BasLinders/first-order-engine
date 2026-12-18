@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "EvidenceKind": {
+      "description": "The kind of value a piece of evidence copies from the result.",
+      "enum": [
+        "p_value",
+        "probability_beats_control",
+        "relative_ci_low",
+        "diff_ci_low",
+        "diff_ci_high",
+        "llr",
+        "z_score",
+        "status"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    }
+  },
+  "description": "One value of the result that the action rests on, and what it was compared with.",
+  "properties": {
+    "field": {
+      "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' or 'comparisons[1].looks[4].llr'.",
+      "title": "Field",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/EvidenceKind"
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The look's status, for kind status; None otherwise.",
+      "title": "Status"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "What the value was compared with: alpha per comparison, probability level or boundary; None when there is no comparison (an interval limit, a status).",
+      "title": "Threshold"
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The number, copied from the result; None for kind status.",
+      "title": "Value"
+    }
+  },
+  "required": [
+    "kind",
+    "field"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}
