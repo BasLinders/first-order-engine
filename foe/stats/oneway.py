@@ -76,6 +76,23 @@ def studentized_residuals_internal(values, labels) -> np.ndarray:
     return out
 
 
+def centred_means(arrs: Sequence[np.ndarray]) -> np.ndarray:
+    """
+    Each group's mean minus the pooled mean, computed from the values with the pooled mean
+    subtracted first (roadmap C1.4, docs/dev/design/property-tests.md section 4.1). Tests of
+    means depend only on these differences, but group means taken from values near 1e12 keep
+    that offset's rounding, and their differences lose digits far beyond the inputs' own.
+    Variances and within-group sums need no such step: each subtracts its own group's mean.
+    """
+    arrs = [np.asarray(a, dtype=float) for a in arrs]
+    if not arrs or sum(a.size for a in arrs) == 0:
+        return np.array([a.mean() if a.size else np.nan for a in arrs])
+    shift = float(np.concatenate(arrs).mean())
+    if not np.isfinite(shift):
+        shift = 0.0
+    return np.array([(a - shift).mean() if a.size else np.nan for a in arrs])
+
+
 def anova(groups: Sequence[Sequence[float]]) -> OneWayAnova:
     """
     One-way ANOVA F test across groups (each an array of values, no missing
@@ -85,10 +102,10 @@ def anova(groups: Sequence[Sequence[float]]) -> OneWayAnova:
     if len(arrs) < 2 or any(a.size == 0 for a in arrs):
         raise ValueError("anova needs at least two non-empty groups.")
     n = np.array([a.size for a in arrs], dtype=float)
-    means = np.array([a.mean() for a in arrs])
-    grand = float(np.concatenate(arrs).mean())
+    means = centred_means(arrs)
+    grand = float(np.sum(n * means) / n.sum())
     ss_between = float(np.sum(n * (means - grand) ** 2))
-    ss_within = float(sum(np.sum((a - m) ** 2) for a, m in zip(arrs, means)))
+    ss_within = float(sum(np.sum((a - a.mean()) ** 2) for a in arrs))
     df_between = len(arrs) - 1
     df_within = int(n.sum()) - len(arrs)
     if df_within <= 0:

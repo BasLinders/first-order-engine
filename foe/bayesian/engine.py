@@ -35,6 +35,33 @@ STRONG_THRESHOLD = 0.95
 LOSER_THRESHOLD = 0.10
 
 
+# Streams of one arm: its posterior draws and its AOV draws (run_monetary_projection).
+POSTERIOR_STREAM = 0
+AOV_STREAM = 1
+
+
+def arm_streams(
+    seed: int, visitors: List[int], conversions: List[int], stream: int
+) -> List[np.random.Generator]:
+    """
+    One generator per arm, seeded from the call's seed and the arm's own data (roadmap C1.4,
+    docs/dev/design/property-tests.md section 5): SeedSequence([seed, visitors, conversions, k,
+    stream]), with k the number of earlier arms with the same visitors and conversions. An arm
+    draws the same values wherever it stands among the arms and whatever its label; arms with
+    the same data still draw independently (k), as two posteriors must.
+    """
+    seen: dict = {}
+    out = []
+    for n, x in zip(visitors, conversions):
+        key = (int(n), int(x))
+        k = seen.get(key, 0)
+        seen[key] = k + 1
+        out.append(np.random.default_rng(
+            np.random.SeedSequence([int(seed), key[0], key[1], k, int(stream)])
+        ))
+    return out
+
+
 class BayesianEngine:
     """
     The FOE Bayesian Engine handles Beta-Binomial posterior updates,
@@ -66,27 +93,32 @@ class BayesianEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def _call_seed(self, seed: Optional[int]) -> int:
+        """The seed of one call: ``seed``, or one drawn from the engine's generator."""
+        return int(self.rng.integers(0, 2**63 - 1)) if seed is None else int(seed)
+
     def _sample_posteriors(
         self,
         visitors: List[int],
         conversions: List[int],
         priors: Tuple[np.ndarray, np.ndarray],
         n_samples: int,
-        rng: Optional[np.random.Generator] = None,
+        seed: int,
     ) -> np.ndarray:
         """
         Returns a (num_variants, n_samples) array of Beta posterior samples
-        from each arm's (alpha, beta) prior (arm_priors).
+        from each arm's (alpha, beta) prior (arm_priors), each arm from its
+        own stream (arm_streams), so an arm's draws do not depend on where it
+        stands among the arms or on its label.
         """
         visitors_arr = np.array(visitors, dtype=float)
         conversions_arr = np.array(conversions, dtype=float)
         a_post = priors[0] + conversions_arr
         b_post = priors[1] + (visitors_arr - conversions_arr)
-        return (rng or self.rng).beta(
-            a_post[:, np.newaxis],
-            b_post[:, np.newaxis],
-            size=(len(visitors), n_samples),
-        )
+        streams = arm_streams(seed, visitors, conversions, POSTERIOR_STREAM)
+        return np.stack([
+            rng.beta(a, b, size=n_samples) for rng, a, b in zip(streams, a_post, b_post)
+        ])
 
     @staticmethod
     def _compute_joint_lift_weights(
@@ -127,7 +159,9 @@ class BayesianEngine:
         """
         return float(1.0 / np.sum(weights ** 2))
 
-    def _sample_aov(self, mean_aov: float, cv: float, n_samples: int) -> np.ndarray:
+    def _sample_aov(
+        self, mean_aov: float, cv: float, n_samples: int, rng: np.random.Generator
+    ) -> np.ndarray:
         """
         Draws AOV samples from a log-normal distribution with mean mean_aov
         and coefficient of variation cv (sd = cv * mean_aov), parameterised so
@@ -138,7 +172,7 @@ class BayesianEngine:
             return np.zeros(n_samples)
         sigma2 = np.log1p(cv ** 2)
         mu = np.log(mean_aov) - sigma2 / 2
-        return self.rng.lognormal(mean=mu, sigma=np.sqrt(sigma2), size=n_samples)
+        return rng.lognormal(mean=mu, sigma=np.sqrt(sigma2), size=n_samples)
 
     # ------------------------------------------------------------------
     # Public API
@@ -229,9 +263,11 @@ class BayesianEngine:
         prob_being_best_mc_se are the Monte Carlo standard errors of the
         weighted shares; mc_margin(se=...) turns one into a margin.
 
-        Every call draws from its own generator, seeded with ``seed``; without
-        one, the seed is first drawn from the engine's generator (so an engine
-        created with a seed stays deterministic over a sequence of calls).
+        Every call draws from its own generators, one per arm, seeded with
+        ``seed`` and the arm's visitors and conversions (``arm_streams``), so
+        reordering or renaming arms changes no arm's draws; without a seed,
+        one is first drawn from the engine's generator (so an engine created
+        with a seed stays deterministic over a sequence of calls).
         analysis_settings.seed holds the seed used: passing it back as
         ``seed=`` reproduces the result exactly, on any engine. It also echoes
         the priors, history, n_samples, input_hash and data.look_id (no flag:
@@ -239,9 +275,7 @@ class BayesianEngine:
         """
         beta_prior = beta_prior or get_beta_prior()
         lift_prior = lift_prior or DEFAULT_LIFT_PRIOR
-        if seed is None:
-            seed = int(self.rng.integers(0, 2**63 - 1))
-        rng = np.random.default_rng(seed)
+        seed = self._call_seed(seed)
         settings = experiment_settings(
             data,
             **self._prior_settings(beta_prior, lift_prior, history),
@@ -258,16 +292,18 @@ class BayesianEngine:
 
         priors = arm_priors(beta_prior, history, visitors)
         # (num_variants, n_samples)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_samples, rng)
+        samples = self._sample_posteriors(visitors, conversions, priors, n_samples, seed)
         control_samples = samples[0]
 
         weights = self._compute_joint_lift_weights(samples, lift_prior)
         ess = self._effective_sample_size(weights)
 
         winner_indices = np.argmax(samples, axis=0)
-        prob_best_overall = np.bincount(
+        # Clipped: weights summing to 1 can round to 1 + 1e-15 when one arm wins every draw
+        # (C1.4).
+        prob_best_overall = np.clip(np.bincount(
             winner_indices, weights=weights, minlength=num_variants
-        )
+        ), 0.0, 1.0)
 
         results = []
         for i in range(1, num_variants):
@@ -355,7 +391,9 @@ class BayesianEngine:
         """
         beta_prior = beta_prior or get_beta_prior()
         priors = arm_priors(beta_prior, history, data.visitors)
-        samples = self._sample_posteriors(data.visitors, data.conversions, priors, n_samples)
+        samples = self._sample_posteriors(
+            data.visitors, data.conversions, priors, n_samples, self._call_seed(None)
+        )
         weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
         idx = self.rng.choice(n_samples, size=n_samples, p=weights)
 
@@ -460,11 +498,14 @@ class BayesianEngine:
 
         # (num_variants, n_simulations)
         priors = arm_priors(beta_prior, history, visitors)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_simulations)
+        seed = self._call_seed(None)
+        samples = self._sample_posteriors(visitors, conversions, priors, n_simulations, seed)
         weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
         ess = self._effective_sample_size(weights)
         winners = np.argmax(samples, axis=0)
-        prob_best = np.bincount(winners, weights=weights, minlength=num_variants)
+        prob_best = np.clip(
+            np.bincount(winners, weights=weights, minlength=num_variants), 0.0, 1.0
+        )
 
         daily_visitors_per_arm = float(np.mean(visitors)) / biz_case.runtime_days
 
@@ -474,11 +515,13 @@ class BayesianEngine:
         # ContinuousMetricEngine.estimate_monetary_impact_per_variant
         # (se = std / sqrt(n_orders)) with std = aov_cv * AOV. Draws are made
         # once per arm, so every challenger is compared to the same control.
+        aov_streams = arm_streams(seed, visitors, conversions, AOV_STREAM)
         aov_draws = [
             self._sample_aov(
                 biz_case.aovs[label],
                 aov_cv / np.sqrt(max(conversions[k], 1)),
                 n_simulations,
+                aov_streams[k],
             )
             for k, label in enumerate(variant_labels)
         ]

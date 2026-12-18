@@ -139,6 +139,10 @@ class BehavioralEngine:
         """
         Performs Welch's t-test for unequal variances.
         Returns p-value, lift, and descriptive stats as JSON-safe dict.
+
+        Returns {"error": ...} when the data do not hold exactly two variants
+        including control_label, or when a variant has fewer than two values.
+        Both groups constant at the same value give p = 1.
         """
         variants = df["experience_variant_label"].dropna().unique()
         if len(variants) != 2:
@@ -164,10 +168,24 @@ class BehavioralEngine:
             kpi
         ].dropna()
 
-        # equal_var=False triggers the Welch's Satterthwaite effective degrees of freedom
-        t_stat, p_val = stats.ttest_ind(
-            group_challenger, group_control, equal_var=False
-        )
+        short = [label for label, g in ((control_label, group_control),
+                                        (challenger_label, group_challenger)) if len(g) < 2]
+        if short:
+            return {
+                "error": f"Welch's t-test needs at least two values per variant; "
+                         f"{', '.join(map(str, short))} has fewer."
+            }
+
+        if group_control.var() == 0 and group_challenger.var() == 0 \
+                and group_control.iloc[0] == group_challenger.iloc[0]:
+            # Every value the same in both groups: no difference, and t is 0/0
+            # (C1.4: p = 1 rather than nan, which is not JSON-safe).
+            p_val = 1.0
+        else:
+            # equal_var=False triggers the Welch's Satterthwaite effective degrees of freedom
+            _t_stat, p_val = stats.ttest_ind(
+                group_challenger, group_control, equal_var=False
+            )
 
         mean_control = float(group_control.mean())
         mean_challenger = float(group_challenger.mean())

@@ -1,6 +1,82 @@
 # Property-based tests (roadmap item C1.4)
 
-Status: **accepted 2026-12-18**; decisions in §9. Nothing is implemented yet.
+Status: **implemented 2026-12-18**; decisions in §9. Settled during implementation:
+
+- **Where the tests live.** `tests/properties/test_property_<family>.py`, thirteen modules (the
+  families of §8), with the shared strategies and checks in `tests/properties/_strategies.py`.
+  The prefix keeps their names apart from `tests/test_<engine>.py`, which the default import
+  mode needs. 206 tests and one strict expected failure, about 32 s in the default suite,
+  forecasting included (8 s), so it needs no CI job of its own. `HYPOTHESIS_PROFILE=explore`
+  runs 300 examples where a test sets no count of its own (about 80 s).
+- **Centring (decision 4).** Means are taken after the pooled mean is subtracted
+  (`oneway.centred_means`), in the ANOVA and every post-hoc test; variances stay on the raw
+  values. Centring the values themselves gave a constant arm a variance of rounding size and
+  sent the count route the wrong way. Lin's adjustment fits a continuous outcome around its
+  mean. Measured: ANOVA 1.1e-8 at an offset of 10⁹ and 1.9e-5 at 10¹² (the floor); Lin with the
+  outcome shifted 2.6e-8 and 3.8e-5. A covariate shifted by 10¹² moves Lin's p-value by up to
+  1.6e-4 against an input-rounding floor of 5.5e-5 in the worst draw, so the tests allow 1e-3 at
+  10¹² for both shifts.
+- **Overflow (decision 5)** is `check_float_range` in `foe/core/validators.py`, run in
+  `validate_continuous_data` and on Lin's outcome and covariate.
+- **Per-arm streams (§5).** Bayesian: `SeedSequence([seed, visitors, conversions, k, stream])`,
+  stream 0 for the posteriors and 1 for the monetary projection's AOV draws, so the two never
+  share draws. `prob_being_best` and the projection's `prob_best_overall` are clipped to [0, 1]:
+  the weighted shares summed to 1.0000000000000013 at 10¹² visitors. Lognormal route as in §5.
+  Scaling the values changes the lognormal key, so on that route the scale property holds within
+  Monte Carlo error (five standard errors); renaming and shuffling stay exact.
+- **What is not a property.** Counting non-conversions is no symmetry of the Bayesian engine:
+  its lift prior is on the log ratio of the rates. Adding a constant is no symmetry of the
+  lognormal family: normal data that fail the normality check by chance go to the lognormal
+  check, where log(100 + x) and log(10⁹ + x) differ in shape, so the shift test skips draws routed
+  there. The SRM statistic is a sum over arms, so permuting arms holds to 1e-12, not exactly.
+- **Score intervals with very unequal arms** (found by the swap property; a small fix).
+  `score_interval_difference` was not mirrored when swapping arms or counting non-conversions:
+  limits differed by up to 0.1 at arm sizes 1 : 1,000 (387 of 2,400 draws over 1e-8). Three
+  causes: the cubic for the restricted MLE was solved for arm 2 and arm 1's rate followed by
+  adding θ, which loses its digits when arm 1 is the small arm (0 of 1 against 361 of 187,329:
+  lower limit off by 1e-3 relative); the root search evaluated Z at θ = ±(1 − 10⁻¹²), where a
+  restricted rate sits within 10⁻¹² of 0 or 1 and Z is noise (11 of 861 against 13 of 13: lower
+  limit −1 for −0.99324); and rates near 1 lose digits in p(1 − p). Now Z is computed with the
+  cubic solved for the smaller arm (Z(x₁, n₁, x₂, n₂, θ) = −Z(x₂, n₂, x₁, n₁, −θ)), the closed
+  form is polished by Newton steps, the search starts from the observed difference and steps
+  out towards the end (a limit is −1 or 1 only where S vanishes there: 0/n₁ against n₂/n₂, or
+  the reverse), and data with more conversions than non-conversions are evaluated on their
+  complement. Limits match a 60-digit reference to 1e-10 and mirror to 6e-12 at every arm ratio
+  up to 1 : 10,000.
+- **Lin with an arm fit exactly** (two rows or fewer) keeps its documented NaN standard error,
+  p-value and interval; the degenerate test checks that contract instead of `assert_sane`.
+- **Small fixes found by the other modules** (each a few lines, none a roadmap item):
+  `run_welch_inference` gave a NaN p-value for two groups constant at the same value (now 1)
+  and for an arm with one value (now its `error` result); `calculate_fixed_sample_size` failed or
+  returned 1 visitor for a target rate above 1 and overflowed at power 0 or 1 (now the
+  invalid-input result, also for alpha outside (0, 1) and in the continuous planners);
+  `calculate_power_binomial` gave NaN at a baseline of 1; `ForecastingEngine.fit` raised a
+  `KeyError` when the cross-validation met a day with value 0 (MAPE undefined; now no CV
+  metrics); `VizEngine`'s forest plot failed on `uplift` None, and its z curve and power curve
+  drew NaN for an undefined standard error and a control rate of 0.
+- **SQL values.** Caller values travel as escaped string literals or validated identifiers, not
+  as query parameters; the test checks the same safety: every caller value sits inside a literal
+  that closes where it should and decodes back to the value, and none reaches the query as code.
+  It found that the `REGEX` filter's raw literal could be closed early by a backslash before a
+  quote, putting the rest of the value into the query; regex patterns now travel in a regular
+  literal (`regex_literal`), and line breaks in any literal are escaped. The builders are pure
+  string functions, so these tests need no `bigquery` extra.
+- **Behavioral and planner wording of §3.** `run_welch_inference`'s lift is relative, so a KPI
+  times c keeps the lift and scales the arms' means. The continuous planners take a relative
+  MDE: mean and standard deviation times c at the same relative MDE give the same n.
+- **Forecasting.** The point forecast is deterministic and does not depend on row order. The
+  fitter stops at its own tolerance, so a scale factor that is not a power of two moves the point
+  forecast by up to about 1% on a short, flat history; the scale tests use powers of two, which
+  leave every value it fits on unchanged. The intervals come from unseeded random state and
+  differ from call to call by up to 14% of a bound: more than a small fix, so new roadmap item
+  C1.18, with a strict expected failure in the tests.
+- **Regression tests** at the offsets of §4.1 and for the score limits:
+  `tests/test_stats_proportions_oneway.py`, `tests/test_lin_score.py`,
+  `tests/test_score_intervals.py`, `tests/test_bayesian.py`.
+- **Calibration rerun** after the score and stream changes: fixed horizon, Lin and continuous
+  (1,640 passed, the expected-failure cells unchanged in kind, about 4 minutes); Bayesian rules,
+  Bayesian reliability, recommendation, methods disagree and Boschloo (1,429 passed, about 9
+  minutes). R notebook 13 (score intervals against base R) still passes 732 of 732.
 
 ## 1. Goal
 

@@ -804,3 +804,25 @@ def test_monetary_projection_rejects_label_without_aov(engine, uninformative_pri
             beta_prior=beta_prior,
             lift_prior=lift_prior,
         )
+
+
+def test_probabilities_stay_within_one_at_huge_counts():
+    # Weighted shares summed to 1.0000000000000013 at 1e12 visitors before the clip (C1.4).
+    engine = BayesianEngine(seed=3)
+    data = ExperimentInput(visitors=[10**12, 10**12], conversions=[10**10, 10**10 + 10**7])
+    for r in engine.run_probability_analysis(data, n_samples=10_000, seed=3):
+        assert 0.0 <= r.prob_being_best <= 1.0 and 0.0 <= r.prob_beat_control <= 1.0
+    case = BusinessCaseInput(aovs={"a": 50.0, "b": 50.0}, runtime_days=14, projection_period=30)
+    for row in engine.run_monetary_projection([10**12, 10**12], [10**10, 10**10 + 10**7], case,
+                                              variant_labels=["a", "b"], n_simulations=10_000):
+        assert 0.0 <= row["prob_best_overall"] <= 1.0
+
+
+def test_an_arm_keeps_its_draws_wherever_it_stands():
+    # Per-arm streams (C1.4): reordering the challengers or renaming arms changes no draw.
+    a = ExperimentInput(visitors=[1000, 1200, 900], conversions=[100, 130, 80])
+    b = ExperimentInput(visitors=[1000, 900, 1200], conversions=[100, 80, 130])
+    ra = BayesianEngine().run_probability_analysis(a, n_samples=10_000, seed=5)
+    rb = BayesianEngine().run_probability_analysis(b, n_samples=10_000, seed=5)
+    assert ra[0].prob_beat_control == rb[1].prob_beat_control
+    assert ra[1].prob_beat_control == rb[0].prob_beat_control

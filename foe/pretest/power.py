@@ -26,8 +26,9 @@ def calculate_power_binomial(
     ``FrequentistEngine.run_synthesis``'s score test (roadmap C1.10):
     the rejection threshold is \(z_\alpha \sqrt{(p_1 q_1 + p_2 q_2) / n}\),
     so the critical value uses the H1 summed variance, not \(2 p_1 q_1\).
+    A baseline of 1 or more leaves no room for a lift: invalid, power 0.
     """
-    if baseline_cr <= 0 or expected_lift <= 0 or n_per_variant <= 0:
+    if baseline_cr <= 0 or baseline_cr >= 1 or expected_lift <= 0 or n_per_variant <= 0:
         return {"power": 0.0, "conclusion": "Invalid inputs."}
 
     p1 = baseline_cr

@@ -6,11 +6,35 @@ Local fixture definitions in individual test files shadow conftest fixtures
 of the same name, so adding this file does not break existing tests.
 """
 
+import os
+
 import pytest
+from hypothesis import HealthCheck, settings
 
 from foe.bayesian import BayesianEngine, get_beta_prior, get_lift_prior
 from foe.frequentist import FrequentistEngine
 from foe.core.models import ExperimentInput
+
+# Property tests (roadmap C1.4, docs/dev/design/property-tests.md). "ci", the default, is
+# derandomized: the same examples on every run and machine, nothing stored between runs.
+# HYPOTHESIS_PROFILE=explore draws new examples each run, more of them, for local searching.
+settings.register_profile(
+    "ci",
+    derandomize=True,
+    database=None,
+    deadline=None,
+    max_examples=25,
+    print_blob=True,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
+)
+settings.register_profile(
+    "explore",
+    deadline=None,
+    max_examples=300,
+    print_blob=True,
+    suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 
 def pytest_addoption(parser):

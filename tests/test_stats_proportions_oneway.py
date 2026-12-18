@@ -11,8 +11,9 @@ import pandas as pd
 import pytest
 
 from foe.behavioral import BehavioralEngine
-from foe.continuous import ContinuousMetricEngine
+from foe.continuous import ContinuousMetricEngine, posthoc
 from foe.core.models import AlternativeHypothesis
+from foe.core.models.continuous import ContinuousMetricConfig
 from foe.frequentist import BoschlooEngine
 from foe.frequentist import compute_newcombe_interval
 from foe.stats import oneway
@@ -131,6 +132,52 @@ def test_oneway_degenerate_cases_are_nan_not_round_off():
     assert np.all(np.isnan(oneway.studentized_residuals_internal([np.nan, np.nan], ["A", "B"])))
     with pytest.raises(ValueError):
         oneway.residuals([1.0, 2.0], ["A"])
+
+
+# Offsets of the C1.4 note, section 4.1: means are taken after the pooled mean is subtracted,
+# so a constant added to every value moves F only by the rounding of the inputs (the floor is
+# about 2e-5 at 1e12 with a spread of 10; before, 1.5e-3).
+@pytest.mark.parametrize("offset,rel", [(1e6, 1e-9), (1e9, 1e-6), (1e12, 2e-4)])
+def test_anova_and_posthoc_keep_their_statistics_under_an_offset(offset, rel):
+    rng = np.random.default_rng(4)
+    groups = [rng.normal(100.0 + i, 10.0, 2000) for i in range(3)]
+    moved = [g + offset for g in groups]
+    labels = ["a", "b", "c"]
+    assert oneway.anova(moved).f_stat == pytest.approx(oneway.anova(groups).f_stat, rel=rel)
+    base, shifted = posthoc.welch_anova(groups), posthoc.welch_anova(moved)
+    assert shifted[0] == pytest.approx(base[0], rel=rel)         # F
+    t0, t1 = posthoc.tukey_hsd(labels, groups), posthoc.tukey_hsd(labels, moved)
+    for a, b in zip(t0, t1):
+        assert b.p_value == pytest.approx(a.p_value, rel=rel, abs=1e-12)
+
+
+def test_centred_means_keep_the_differences_at_large_offsets():
+    groups = [np.array([1e12 + 1.0, 1e12 + 3.0]), np.array([1e12 + 5.0, 1e12 + 7.0])]
+    means = oneway.centred_means(groups)
+    assert means[1] - means[0] == pytest.approx(4.0, abs=1e-3)
+    assert means.sum() == pytest.approx(0.0, abs=1e-3)
+
+
+def test_continuous_values_that_overflow_raise_a_value_error():
+    df = pd.DataFrame({"experience_variant_label": ["A"] * 4 + ["B"] * 4,
+                       "value": [1e200, 2e200, 3e200, 1.5e200] * 2})
+    with pytest.raises(ValueError, match="larger unit"):
+        ContinuousMetricEngine().run_comparison_suite(df, ContinuousMetricConfig(kpi="value"))
+
+
+@pytest.mark.parametrize("control,challenger,p", [
+    ([5.0] * 10, [5.0] * 10, 1.0),      # constant and equal: no difference (was nan)
+])
+def test_welch_inference_of_constant_equal_groups_is_p_one(control, challenger, p):
+    df = pd.DataFrame({"experience_variant_label": ["c"] * 10 + ["t"] * 10,
+                       "k": control + challenger})
+    assert BehavioralEngine().run_welch_inference(df, "k", "c")["p_value"] == p
+
+
+def test_welch_inference_needs_two_values_per_variant():
+    df = pd.DataFrame({"experience_variant_label": ["c", "t", "t"], "k": [1.0, 2.0, 3.0]})
+    result = BehavioralEngine().run_welch_inference(df, "k", "c")
+    assert "two values" in result["error"] and "p_value" not in result
 
 
 # --- engine fixes: row-aligned outlier masks with missing values -------------

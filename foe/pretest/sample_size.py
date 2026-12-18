@@ -12,6 +12,12 @@ from foe.pretest.core import (
 )
 
 
+def _invalid_levels() -> Dict[str, Any]:
+    """Result for alpha or power outside (0, 1): no finite sample size reaches them."""
+    return {"n_per_variant": 0, "total_n": 0,
+            "conclusion": "Invalid inputs: alpha and power must lie strictly between 0 and 1."}
+
+
 def calculate_fixed_sample_size(
     baseline_cr: float,
     mde_relative: float,
@@ -27,9 +33,19 @@ def calculate_fixed_sample_size(
     whose critical value sits on the unpooled SE, so both the alpha and
     the power term use the H1 summed variance ``p1*q1 + p2*q2``. Exact
     inverse of ``calculate_power_binomial`` for the same inputs.
+
+    Invalid inputs (the result has n_per_variant 0 and says so): a baseline
+    or MDE not above 0, a target rate baseline_cr * (1 + mde_relative)
+    above 1, or alpha or power outside (0, 1).
     """
     if baseline_cr <= 0 or mde_relative <= 0:
         return {"n_per_variant": 0, "total_n": 0, "conclusion": "Invalid inputs."}
+    if baseline_cr * (1 + mde_relative) > 1:
+        return {"n_per_variant": 0, "total_n": 0, "conclusion": (
+            "Invalid inputs: the target rate baseline_cr * (1 + mde_relative) is above 1."
+        )}
+    if not (0 < alpha < 1 and 0 < power < 1):
+        return _invalid_levels()
 
     p1 = baseline_cr
     p2 = baseline_cr * (1 + mde_relative)
@@ -84,6 +100,8 @@ def calculate_fixed_sample_size_continuous(
     """
     if mean <= 0 or variance <= 0 or mde_relative <= 0:
         return {"n_per_variant": 0, "total_n": 0, "conclusion": "Invalid inputs."}
+    if not (0 < alpha < 1 and 0 < power < 1):
+        return _invalid_levels()
 
     mde_absolute = mean * mde_relative
     if variance_scaling == VarianceScaling.CV_CONSTANT:

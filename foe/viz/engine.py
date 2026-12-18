@@ -59,12 +59,14 @@ class VizEngine:
     def get_z_distribution_coords(
         mean: float, std_error: float, n_points: int = 100
     ) -> Dict[str, Any]:
-        """Generates X and Y coordinates for a Normal Distribution curve."""
-        if std_error == 0:
+        """Generates X and Y coordinates for a Normal Distribution curve.
+        A standard error that is not a positive finite number, or a mean that
+        is not finite, gives empty coordinates."""
+        if not (np.isfinite(std_error) and std_error > 0 and np.isfinite(mean)):
             return {
                 "x": [],
                 "y": [],
-                "chart_caption": "Invalid data: Standard error is 0."
+                "chart_caption": "Invalid data: the standard error must be positive and finite."
             }
 
         x = np.linspace(mean - 4 * std_error, mean + 4 * std_error, n_points)
@@ -85,7 +87,13 @@ class VizEngine:
         mde_range: Tuple[float, float] = (0.01, 0.2),
         n_points: int = 20
     ) -> Dict[str, Any]:
-        """Calculates Power (Y) for various Minimum Detectable Effects (X)."""
+        """Calculates Power (Y) for various Minimum Detectable Effects (X).
+        A control rate outside (0, 1) or a sample size below 1 gives empty
+        coordinates."""
+        if not (0 < control_cr < 1 and sample_size >= 1):
+            return {"mde": [], "power": [], "chart_caption": (
+                "Invalid data: the control rate must lie strictly between 0 and 1."
+            )}
         mde_steps = np.linspace(mde_range[0], mde_range[1], n_points)
         powers = []
 
@@ -126,17 +134,19 @@ class VizEngine:
         and undercovers for positive lifts.
 
         An interval of None (no relative interval available) gives None
-        error bars and is_significant False. alpha is the level the
-        intervals were computed at; it sets the caption's confidence level.
+        error bars and is_significant False; an uplift of None (a control
+        without conversions) gives None for the point and the error bars.
+        alpha is the level the intervals were computed at; it sets the
+        caption's confidence level.
         """
         forest_data = []
         sig_count = 0
         for label, uplift, interval in zip(variant_labels, uplifts, conf_intervals):
-            if interval is None:
+            if interval is None or uplift is None:
                 forest_data.append(
                     {
                         "label": label,
-                        "mean": float(uplift),
+                        "mean": None if uplift is None else float(uplift),
                         "error_minus": None,
                         "error_plus": None,
                         "is_significant": False,

@@ -11,13 +11,13 @@ from foe.core.models import (
 )
 from ..ga4 import (
     escape_literal,
-    escape_raw_string_literal,
+    regex_literal,
     is_all_filter,
     segment_conditions,
 )
 
 _esc = escape_literal
-_esc_re = escape_raw_string_literal
+_re_lit = regex_literal
 
 
 def _user_filter_cte(
@@ -41,7 +41,7 @@ def _user_filter_cte(
     if filter_type == UserFilterType.REGEX:
         page_condition = (
             "AND REGEXP_CONTAINS(params.value.string_value, "
-            f"r'{_esc_re(filter_value)}')"
+            f"{_re_lit(filter_value)})"
         )
     else:
         page_condition = f"AND params.value.string_value LIKE '%{_esc(filter_value)}%'"

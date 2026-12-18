@@ -31,7 +31,7 @@ from ..ga4 import (
     table_ref,
     validate_identifier,
 )
-from ._helpers import _esc, _esc_re, _exposure_segment, _variant_case_block
+from ._helpers import _esc, _re_lit, _exposure_segment, _variant_case_block
 
 
 def experiment_shared_scan_flags(
@@ -178,7 +178,7 @@ def _shared_scan_user_filter(filter_type: Optional[UserFilterType], filter_value
     if filter_type == UserFilterType.EVENT:
         condition = f"event_name = '{_esc(filter_value)}'"
     elif filter_type == UserFilterType.REGEX:
-        condition = f"event_name = 'page_view' AND REGEXP_CONTAINS(ep_page_location, r'{_esc_re(filter_value)}')"
+        condition = f"event_name = 'page_view' AND REGEXP_CONTAINS(ep_page_location, {_re_lit(filter_value)})"
     else:
         condition = f"event_name = 'page_view' AND ep_page_location LIKE '%{_esc(filter_value)}%'"
     return f"""
