@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "Evidence": {
+      "description": "One value of the result that the action rests on, and what it was compared with.",
+      "properties": {
+        "field": {
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' or 'comparisons[1].looks[4].llr'.",
+          "title": "Field",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The look's status, for kind status; None otherwise.",
+          "title": "Status"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the value was compared with: alpha per comparison, probability level or boundary; None when there is no comparison (an interval limit, a status).",
+          "title": "Threshold"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The number, copied from the result; None for kind status.",
+          "title": "Value"
+        }
+      },
+      "required": [
+        "kind",
+        "field"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "description": "The kind of value a piece of evidence copies from the result.",
+      "enum": [
+        "p_value",
+        "probability_beats_control",
+        "relative_ci_low",
+        "diff_ci_low",
+        "diff_ci_high",
+        "llr",
+        "z_score",
+        "status"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
+    "VerdictKind": {
+      "description": "What a comparison shows at the primary's one-tail level.",
+      "enum": [
+        "benefit",
+        "harm",
+        "none",
+        "untestable"
+      ],
+      "title": "VerdictKind",
+      "type": "string"
+    }
+  },
+  "description": "One challenger's verdict from a sensitivity check, next to the primary's.",
+  "properties": {
+    "agrees": {
+      "description": "verdict equals primary_verdict; True when either is untestable (insufficient_variance), which is not compared.",
+      "title": "Agrees",
+      "type": "boolean"
+    },
+    "evidence": {
+      "$ref": "#/$defs/Evidence",
+      "description": "The sensitivity method's value the verdict rests on, with its path."
+    },
+    "primary_verdict": {
+      "$ref": "#/$defs/VerdictKind",
+      "description": "The primary's verdict, same level."
+    },
+    "tail_level": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "The primary's one-sided error per comparison (tau).",
+      "title": "Tail Level"
+    },
+    "variant": {
+      "title": "Variant",
+      "type": "string"
+    },
+    "verdict": {
+      "$ref": "#/$defs/VerdictKind",
+      "description": "The sensitivity method's verdict."
+    }
+  },
+  "required": [
+    "variant",
+    "verdict",
+    "primary_verdict",
+    "agrees",
+    "tail_level",
+    "evidence"
+  ],
+  "title": "Verdict",
+  "type": "object"
+}

@@ -53,6 +53,9 @@ class RiskFlag(str, Enum):
     TERM_NOT_ESTIMABLE = "term_not_estimable"
     CONTINUITY_CORRECTION_APPLIED = "continuity_correction_applied"
 
+    # Diagnostic: sensitivity checks of analyze().
+    METHODS_DISAGREE = "methods_disagree"
+
     @property
     def is_gating(self) -> bool:
         """True for gating codes: resolve them before reading the result."""

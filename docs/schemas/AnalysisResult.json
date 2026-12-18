@@ -343,6 +343,22 @@
           "description": "Seed that reproduces this call when passed back as seed=.",
           "title": "Seed"
         },
+        "sensitivity_methods": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AnalysisMethod"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Methods analyze() ran as sensitivity checks next to the primary, in order; None outside analyze() or when none were asked for.",
+          "title": "Sensitivity Methods"
+        },
         "spending_function": {
           "anyOf": [
             {
@@ -1975,10 +1991,71 @@
         "separation",
         "not_converged",
         "term_not_estimable",
-        "continuity_correction_applied"
+        "continuity_correction_applied",
+        "methods_disagree"
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "SensitivityCheck": {
+      "description": "One method run next to the primary on the same data (roadmap item C1.1). Its comparisons\nare as its engine returns them; its verdicts are judged at the primary's one-tail level.\nIt never changes the primary's comparisons or recommendation.",
+      "properties": {
+        "agrees": {
+          "description": "Every verdict agrees with the primary's.",
+          "title": "Agrees",
+          "type": "boolean"
+        },
+        "analysis_settings": {
+          "$ref": "#/$defs/AnalysisSettings",
+          "description": "The sensitivity method's own settings echo."
+        },
+        "comparisons": {
+          "description": "One per challenger, in arm order.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FrequentistResult"
+              },
+              {
+                "$ref": "#/$defs/BoschlooResult"
+              },
+              {
+                "$ref": "#/$defs/BayesianResult"
+              },
+              {
+                "$ref": "#/$defs/SequentialTrajectory"
+              },
+              {
+                "$ref": "#/$defs/GroupSequentialTrajectory"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Comparisons",
+          "type": "array"
+        },
+        "method": {
+          "$ref": "#/$defs/AnalysisMethod"
+        },
+        "verdicts": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/Verdict"
+          },
+          "minItems": 1,
+          "title": "Verdicts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "comparisons",
+        "verdicts",
+        "agrees",
+        "analysis_settings"
+      ],
+      "title": "SensitivityCheck",
+      "type": "object"
     },
     "SequentialLook": {
       "description": "One look (date) of a mixture sequential test (mSPRT).",
@@ -2362,9 +2439,75 @@
       ],
       "title": "VariantRecommendation",
       "type": "object"
+    },
+    "Verdict": {
+      "description": "One challenger's verdict from a sensitivity check, next to the primary's.",
+      "properties": {
+        "agrees": {
+          "description": "verdict equals primary_verdict; True when either is untestable (insufficient_variance), which is not compared.",
+          "title": "Agrees",
+          "type": "boolean"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence",
+          "description": "The sensitivity method's value the verdict rests on, with its path."
+        },
+        "primary_verdict": {
+          "$ref": "#/$defs/VerdictKind",
+          "description": "The primary's verdict, same level."
+        },
+        "tail_level": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "The primary's one-sided error per comparison (tau).",
+          "title": "Tail Level"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/VerdictKind",
+          "description": "The sensitivity method's verdict."
+        }
+      },
+      "required": [
+        "variant",
+        "verdict",
+        "primary_verdict",
+        "agrees",
+        "tail_level",
+        "evidence"
+      ],
+      "title": "Verdict",
+      "type": "object"
+    },
+    "VerdictKind": {
+      "description": "What a comparison shows at the primary's one-tail level.",
+      "enum": [
+        "benefit",
+        "harm",
+        "none",
+        "untestable"
+      ],
+      "title": "VerdictKind",
+      "type": "string"
     }
   },
-  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``).",
+  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``sensitivity`` holds the other methods run on request (C1.1); they never\nchange the primary, and ``methods_disagree`` is added when a verdict differs.\n``guardrails`` and ``secondary`` stay empty until roadmap item B3.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``).",
   "properties": {
     "analysis_settings": {
       "$ref": "#/$defs/AnalysisSettings",
@@ -2444,6 +2587,14 @@
       "description": "Always empty until B3.",
       "items": {},
       "title": "Secondary",
+      "type": "array"
+    },
+    "sensitivity": {
+      "description": "Other methods run on the same data on request (analyze(sensitivity=[...])); they never change the primary. methods_disagree when a verdict differs.",
+      "items": {
+        "$ref": "#/$defs/SensitivityCheck"
+      },
+      "title": "Sensitivity",
       "type": "array"
     },
     "srm": {
