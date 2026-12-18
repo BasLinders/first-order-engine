@@ -24,7 +24,7 @@ data came from. `foe.data.DataEngine` is how a caller can *get* data from BigQue
 shape those engines accept; no engine depends on it.
 
 ```bash
-pip install git+https://github.com/BasLinders/first-order-engine.git@v3.4.0
+pip install git+https://github.com/BasLinders/first-order-engine.git@v3.5.0
 ```
 
 ```mermaid
@@ -276,7 +276,7 @@ print(result.recommendation.action.value)      # e.g. "ship", with variants and 
 
 **Installation**, pinned to a release:
 ```bash
-pip install git+https://github.com/BasLinders/first-order-engine.git@v3.4.0
+pip install git+https://github.com/BasLinders/first-order-engine.git@v3.5.0
 ```
 
 ---
@@ -312,7 +312,7 @@ isolated in its own subpackage, gated behind an extra, and never imported by
 any stats engine — installing plain `foe` never pulls in `google-cloud-bigquery`.
 
 ```bash
-pip install "foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@v3.4.0"
+pip install "foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@v3.5.0"
 ```
 
 ```python

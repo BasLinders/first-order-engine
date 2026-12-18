@@ -5,6 +5,94 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.5.0 (2026-12-18)
+
+A minor release: no field, function or flag code is removed or renamed, and `schema_version` stays
+"1". No engine computes a different number, and a call to `analyze()` without the new arguments
+returns the same result as in 3.4.0.
+
+- **Recommendations:** `analyze(..., recommend=True)` and `foe.analysis.recommend(result)` turn a
+  result into an action (`ship`, `continue_collecting_data`, `do_not_ship`, `stop_and_rollback`
+  or `investigate_data_quality`) per challenger and overall. Each one names the evidence it rests
+  on and the field it comes from. `AnalysisResult.recommendation`, always `null` before, holds it.
+- **Sensitivity checks:** `analyze(..., sensitivity=["bayesian"])` runs other methods on the same
+  data next to the method you chose, which stays the primary. When a check reaches a different
+  conclusion, the new diagnostic flag `methods_disagree` says so.
+
+`AnalysisResult` has a new field, `sensitivity`, which is empty without checks, and
+`analysis_settings` a new optional field, `sensitivity_methods`.
+
+### Added: a machine-readable recommendation from `analyze()`
+
+`analyze(..., recommend=True)` fills `AnalysisResult.recommendation`, and
+`foe.analysis.recommend(result)` computes the same from any `AnalysisResult`, also one read back
+from JSON. Without either, `recommendation` stays `None`, as before.
+
+A `Recommendation` holds:
+
+- `action`, one of `ship`, `continue_collecting_data`, `do_not_ship`, `stop_and_rollback` and
+  `investigate_data_quality` (`RecommendedAction`), and `variants`, the challengers it applies to.
+  With several winners, `ship` lists all of them, highest observed rate first. This order is not a
+  ranking, because the challengers are not compared with each other.
+- `by_variant`: one `VariantRecommendation` per challenger, with its own `action`, `harm_shown`
+  (the comparison shows a lower rate than the control's) and `evidence`. Each `Evidence` copies a
+  value from the result (`p_value`, `probability_beats_control`, an interval limit, the LLR, the
+  z-score or a look's status), says what it was compared with (`threshold`) and names its source
+  `field`, for example `comparisons[0].looks[4].llr`.
+- `blocking_flags`, `caveats` (the diagnostic flags, which do not change the action),
+  `rationale` (text for people) and `rule_version` ("1").
+
+The rules:
+
+- **Any gating flag** (`srm_detected`) gives `investigate_data_quality`.
+- **`fixed` and `exact`:** a significant higher rate gives `ship`; anything else gives
+  `do_not_ship`. With a `look_id` (repeated looks), every challenger gets
+  `continue_collecting_data`, because a fixed-horizon test is valid only once, at the planned
+  sample.
+- **`bayesian`:** `ship` when P(beat control) is at least 0.95^(1/k) for k challengers, and
+  `do_not_ship` at 0.10 or below. With three challengers, a 0.95 cut-off would ship in 13% of
+  experiments without a difference; the split level keeps this near 5%.
+- **The two sequential methods:** `ship` or `stop_and_rollback` at the first boundary crossing,
+  with the direction from the data, and `do_not_ship` at futility or the cap. Only these methods
+  say `stop_and_rollback`. Elsewhere harm is `do_not_ship` with `harm_shown`, and whether to roll
+  back is your decision.
+
+The overall action is the first of `ship`, `stop_and_rollback`, `continue_collecting_data` and
+`do_not_ship` that any challenger has.
+
+The action codes and evidence kinds follow the same stability rules as risk-flag codes;
+`rationale` is text and may be reworded in a minor release. The new public names are
+`Recommendation`, `RecommendedAction`, `VariantRecommendation`, `Evidence`, `EvidenceKind` (in
+`foe.analysis` and `foe.core.models`) and `foe.analysis.recommend`.
+
+### Added: sensitivity checks next to one primary analysis
+
+`analyze(..., sensitivity=["bayesian"])` runs other methods on the same data next to the method
+you chose, which stays the primary: its comparisons, `risk_flags` and `recommendation` are the
+same with or without checks. Each check is a `SensitivityCheck` in `AnalysisResult.sensitivity`:
+its `method`, its `comparisons` as its engine returns them, its own `analysis_settings`, and one
+`Verdict` per challenger.
+
+- **Which methods:** `fixed`, `exact` and `bayesian`, each once and not the primary, given as
+  names or as options models (`BayesianOptions(seed=1)`). The sequential methods take no checks
+  and cannot be one. The exact method keeps its visitor cap (`max_visitors_per_arm`, default
+  1,000) and raises above it.
+- **Verdicts at one level:** a verdict is `benefit`, `harm`, `none` or `untestable`
+  (`insufficient_variance`), judged at the primary's one-sided error per comparison: alpha per
+  comparison / 2 for a two-sided fixed or exact primary, 1 − 0.95^(1/k) for the Bayesian one.
+  At their own levels the methods differ often by design (a two-sided 5% test against a 95%
+  probability rule); at one level they differ in about 0.1–5% of experiments. Each verdict shows
+  the primary's verdict next to it and its evidence, with the path of the field it comes from.
+- **`methods_disagree`**, a new diagnostic flag, is added to `risk_flags` when a verdict differs
+  from the primary's. The conclusion then depends on the method. Report the primary and say so;
+  do not switch to the method that agrees with you. It does not change the recommendation, which
+  lists it under `caveats`.
+- A check's own flags stay on its comparisons. The SRM check still runs once on every call and
+  gates the checks as well.
+
+New optional field `analysis_settings.sensitivity_methods`. New public names: `SensitivityCheck`,
+`Verdict`, `VerdictKind` (in `foe.analysis` and `foe.core.models`).
+
 ## 3.4.0 (2026-12-16)
 
 A minor release: no field, function or flag code is removed or renamed, and `schema_version` stays
