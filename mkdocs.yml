@@ -49,6 +49,7 @@ nav:
       - Settings echo (A5): dev/design/settings-echo.md
       - Analyze facade (A4): dev/design/analyze-facade.md
       - Recommendation (A2): dev/design/recommendation.md
+      - Primary analysis (C1.1): dev/design/primary-analysis.md
       - Calibration gate (C1.3): dev/design/calibration-gate.md
       - Calibrated statements (C1.7): dev/design/calibrated-statements.md
       - Derivations:
