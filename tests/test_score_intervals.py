@@ -141,3 +141,36 @@ def test_run_synthesis_sidak_alpha_reaches_the_intervals():
         low, high = score_interval_difference(x, 4000, 200, 4000, norm.ppf(1 - alpha / 2))
         assert r.ci_diff == pytest.approx((low, high), rel=1e-12)
         assert r.is_significant == (low > 0 or high < 0)
+
+
+# Limits computed with 60-digit arithmetic (the restricted MLE from the cubic's root, Z from
+# eq. (3), the root of Z = +-z searched with mpmath), roadmap C1.4. Very unequal arms: the
+# cubic is solved for the smaller arm, and the search starts from the observed difference
+# instead of evaluating Z within 1e-12 of -1 or 1, where it loses its digits (the first case
+# returned -1 for its lower limit, the second was off by 1e-3 relative).
+REFERENCE_LIMITS = [
+    ((11, 861, 13, 13), 0, -0.993241810169985),
+    ((0, 1, 361, 187329), 0, -0.00213351818605738),
+    ((0, 1, 361, 187329), 1, 0.921121861580579),
+    ((3, 3, 6, 5790), 1, 0.999575851175441),
+    ((2, 2, 161, 1324), 1, 0.895186929483301),
+]
+
+
+@pytest.mark.parametrize("counts,side,limit", REFERENCE_LIMITS)
+def test_limits_with_very_unequal_arms_match_a_60_digit_reference(counts, side, limit):
+    x1, n1, x2, n2 = counts
+    z = 1.959963984540054
+    assert score_interval_difference(x1, n1, x2, n2, z)[side] == pytest.approx(limit, abs=1e-10)
+    swapped = score_interval_difference(x2, n2, x1, n1, z)
+    complement = score_interval_difference(n1 - x1, n1, n2 - x2, n2, z)
+    for mirror in (swapped, complement):
+        assert -mirror[1 - side] == pytest.approx(limit, abs=1e-10)
+
+
+def test_a_limit_is_an_end_only_where_the_score_vanishes_there():
+    # Lower limit -1 only for 0/n1 against n2/n2; upper limit 1 only for n1/n1 against 0/n2.
+    assert score_interval_difference(0, 10, 10, 10, Z95)[0] == -1.0
+    assert score_interval_difference(10, 10, 0, 10, Z95)[1] == 1.0
+    assert score_interval_difference(1, 10, 10, 10, Z95)[0] > -1.0
+    assert score_interval_difference(0, 10, 9, 10, Z95)[0] > -1.0

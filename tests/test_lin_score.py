@@ -158,3 +158,27 @@ def test_engine_exactly_fit_binary_variant_is_undefined():
     z = res["Z"]
     assert math.isnan(z.std_err) and math.isnan(z.p_value) and z.ci_relative is None
     assert math.isfinite(res["B"].p_value)
+
+
+# Offsets of the C1.4 note, section 4.1: a continuous outcome is fit around its mean, so a
+# constant added to it moves the lift and p only by the rounding of the inputs (at 1e12 the
+# p-value moved from 0.0002 to 0.0005 before).
+@pytest.mark.parametrize("offset,rel", [(1e6, 1e-8), (1e9, 1e-6), (1e12, 1e-3)])
+def test_continuous_outcome_offset_keeps_lift_and_p(offset, rel):
+    rng = np.random.default_rng(7)
+    n = 2000
+    pre = rng.normal(50.0, 10.0, 2 * n)
+    y = 100.0 + 0.5 * pre + np.r_[np.zeros(n), np.full(n, 1.2)] + rng.normal(0.0, 10.0, 2 * n)
+    df = pd.DataFrame({"variant": ["control"] * n + ["b"] * n, "pre": pre, "y": y})
+    base = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")[0]
+    moved = FrequentistEngine.run_lin_adjustment(
+        df.assign(y=y + offset), "y", "pre", control_label="control")[0]
+    assert moved.absolute_lift == pytest.approx(base.absolute_lift, rel=rel)
+    assert moved.p_value == pytest.approx(base.p_value, rel=rel)
+
+
+def test_lin_values_that_overflow_raise_a_value_error():
+    df = pd.DataFrame({"variant": ["control"] * 4 + ["b"] * 4, "pre": np.arange(8.0),
+                       "y": [1e200, 2e200, 3e200, 1.5e200] * 2})
+    with pytest.raises(ValueError, match="larger unit"):
+        FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")

@@ -24,9 +24,12 @@ of log p): the draws' own covariance estimates it for large groups, but with few
 s^2 / (2 U) term has heavy tails (no fourth moment below 10 values), and a metric estimated from
 the draws then changes from one seed to another. The p-value does not depend on which group is
 the reference. The draws use a fixed seed, so the same data give the same
-answer; with DRAWS draws the Monte Carlo error of a p-value near 0.05 is about 0.0007.
+answer; with DRAWS draws the Monte Carlo error of a p-value near 0.05 is about 0.0007. Each group
+draws from its own stream, keyed to its values (``group_streams``), so renaming or reordering the
+groups, or shuffling rows, changes no draw (roadmap C1.4).
 """
 
+import hashlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -66,6 +69,25 @@ class LognormalMeansTest:
     draws: np.ndarray  # (groups, DRAWS) generalized variables of the log-means
 
 
+def group_streams(arrs) -> list:
+    """
+    One generator per group, seeded from SEED and the group's own values (roadmap C1.4,
+    docs/dev/design/property-tests.md section 5): the SHA-256 of the values as float64, sorted,
+    as four 32-bit integers, then k, the number of earlier groups with the same values. A group
+    draws the same values wherever it stands and whatever its label; groups with the same values
+    still draw independently.
+    """
+    seen: dict = {}
+    out = []
+    for a in arrs:
+        digest = hashlib.sha256(np.sort(np.asarray(a, dtype="<f8")).tobytes()).digest()
+        words = [int.from_bytes(digest[i:i + 4], "little") for i in range(0, 16, 4)]
+        k = seen.get(digest, 0)
+        seen[digest] = k + 1
+        out.append(np.random.default_rng(np.random.SeedSequence([SEED, *words, k])))
+    return out
+
+
 def _draws(rng, x, unit: AnalysisUnit) -> tuple[float, float, np.ndarray]:
     pos = x[x > 0]
     k = pos.size
@@ -99,8 +121,9 @@ def lognormal_means_test(labels, groups, unit: AnalysisUnit) -> LognormalMeansTe
             raise ValueError(
                 f"Variant '{lbl}' needs at least two positive values and no negative values."
             )
-    rng = np.random.default_rng(SEED)
-    est, variances, draws = zip(*(_draws(rng, a, unit) for a in arrs))
+    est, variances, draws = zip(*(
+        _draws(rng, a, unit) for rng, a in zip(group_streams(arrs), arrs)
+    ))
     draws = np.vstack(draws)
     log_means = np.array(est)
     variances = np.array(variances)

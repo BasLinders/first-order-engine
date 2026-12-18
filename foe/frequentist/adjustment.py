@@ -10,6 +10,7 @@ from foe.core.input_hash import coded, input_hash, numeric
 from foe.core.models import AlternativeHypothesis, RiskFlag
 from foe.core.models.rows import LinAdjustmentRow
 from foe.core.models.settings import echo
+from foe.core.validators import check_float_range
 from foe.core.settings_echo import correction_for, peeking_flags
 from foe.stats.regression import ols_hc3
 from foe.stats.regression_score import binary_arm, lin_score_z
@@ -158,6 +159,8 @@ def run_lin_adjustment(
     False. The earlier version reported a finite standard error there
     that was round-off noise. Other variants' results are unaffected.
     """
+    check_float_range(pd.to_numeric(df[target_kpi], errors="coerce"), target_kpi)
+    check_float_range(pd.to_numeric(df[pre_period_kpi], errors="coerce"), pre_period_kpi)
     df = df.copy()
     df["cov_centered"] = df[pre_period_kpi] - df[pre_period_kpi].mean()
 
@@ -200,14 +203,18 @@ def run_lin_adjustment(
     ) if challengers else np.empty((len(d), 0))
     X = np.column_stack([np.ones(len(d)), dummies, x, dummies * x[:, None]])
     y = d[target_kpi].to_numpy(dtype=float)
-    model = ols_hc3(X, y)
-    control_mean = float(model.params[0])
+    binary = bool(len(d)) and bool(np.isin(y, (0.0, 1.0)).all())
+    # A continuous outcome is fit around its mean, so that an offset (values near 1e12) keeps
+    # the effect at the inputs' precision (C1.4, property-tests.md section 4.1); only the
+    # intercept moves, and it is shifted back.
+    shift = float(y.mean()) if len(d) and not binary else 0.0
+    model = ols_hc3(X, y - shift)
+    control_mean = float(model.params[0]) + shift
     k = len(challengers)
     # Variance of the covariate mean: Var(m_a) gains b_a**2 * spread
     # (Ye, Shao, Yi & Zhao 2023, section 3.4).
     spread = float(((x - x.mean()) ** 2).sum() / len(d) ** 2) if len(d) else 0.0
     slope_ctrl = float(model.params[1 + k]) if len(d) else 0.0
-    binary = bool(len(d)) and bool(np.isin(y, (0.0, 1.0)).all())
     arm_ids = d[variant_col].to_numpy()
     arm_ctrl = None
 

@@ -126,8 +126,29 @@ def _difference_restricted(x1, n1, x2, n2, theta):
     else:
         w = (math.pi + math.acos(min(max(v / u**3, -1.0), 1.0))) / 3.0
         p2 = 2.0 * u * math.cos(w) - b / (3.0 * a)
+    p2 = _polish_cubic(a, b, c, d, p2, max(0.0, -theta), min(1.0, 1.0 - theta))
     p2 = min(max(p2, 0.0), 1.0)
     return min(max(p2 + theta, 0.0), 1.0), p2
+
+
+def _polish_cubic(a, b, c, d, p, lo, hi, steps: int = 3):
+    """
+    Newton steps on a p**3 + b p**2 + c p + d = 0 from the closed-form root ``p``: the same
+    root, to the precision of the cubic's own terms. The closed form takes p as a difference
+    of numbers near b / (3a), so with very unequal arms its absolute error (about 1e-13 at
+    1 : 1e6 visitors) can exceed a rate near 0, where the skewness term of a one-visitor arm
+    magnifies it (roadmap C1.4, property-tests.md). A step that leaves [lo, hi] is not taken.
+    """
+    for _ in range(steps):
+        f = ((a * p + b) * p + c) * p + d
+        slope = (3.0 * a * p + 2.0 * b) * p + c
+        if f == 0.0 or slope == 0.0 or not math.isfinite(slope):
+            break
+        q = p - f / slope
+        if not lo <= q <= hi:
+            break
+        p = q
+    return p
 
 
 def _ratio_restricted(x1, n1, x2, n2, theta):
@@ -154,7 +175,13 @@ def score_z_difference(x1, n1, x2, n2, theta: float, phi: float = 1.0) -> float:
     S = x1/n1 - x2/n2 - theta, V = [p1(1-p1)/n1 + p2(1-p2)/n2] N/(N-1),
     mu3 = p1(1-p1)(1-2p1)/n1**2 - p2(1-p2)(1-2p2)/n2**2 at the restricted MLEs.
     Decreasing in theta; at theta = 0 it equals two_sample_score_z.
+
+    The cubic is solved for the smaller arm's rate, through Z(x1, n1, x2, n2, theta) =
+    -Z(x2, n2, x1, n1, -theta): the other rate follows by adding theta, which keeps its digits
+    in the larger arm, whose term in V is the smaller.
     """
+    if n1 < n2:
+        return -score_z_difference(x2, n2, x1, n1, -theta, phi)
     x1, n1, x2, n2 = float(x1), float(n1), float(x2), float(n2)
     p1, p2 = _difference_restricted(x1, n1, x2, n2, theta)
     big_n = n1 + n2
@@ -195,12 +222,46 @@ def score_interval_difference(x1, n1, x2, n2, z: float, phi: float = 1.0) -> tup
     interval, 1 - alpha for one bound. The interval excludes 0 exactly when |Z(0)| > z.
     Limits stay within [-1, 1]. Needs n1, n2 > 0.
     """
+    if x1 + x2 > (n1 - x1) + (n2 - x2):    # rates near 1: p(1 - p) keeps more digits as q p
+        low, high = score_interval_difference(n1 - x1, n1, n2 - x2, n2, z, phi)
+        return -high, -low
+
     def f(t):
         return score_z_difference(x1, n1, x2, n2, t, phi)
 
-    lo, hi = -1.0 + _EDGE, 1.0 - _EDGE
-    low, high = _solve(f, z, lo, hi), _solve(f, -z, lo, hi)
-    return (-1.0 if low == lo else low), (1.0 if high == hi else high)
+    d = x1 / n1 - x2 / n2
+    return _solve_outward(f, z, d, -1.0), _solve_outward(f, -z, d, 1.0)
+
+
+def _solve_outward(f, target: float, start: float, end: float) -> float:
+    """
+    The t between start and end with f(t) = target for decreasing f, searched outward from
+    start (the observed difference, where S = 0) at end + (start - end) 10**-k, k = 1, 2, ...
+    Near theta = -1 or 1 a restricted MLE sits within 1e-12 of 0 or 1 and Z loses its digits,
+    so the search reaches the end only when no closer point crosses the target. As theta goes
+    to an end, V goes to 0 while S keeps its sign, so Z is unbounded and a limit equals the end
+    only when S is 0 there: x1 = 0, x2 = n2 at -1, or x1 = n1, x2 = 0 at 1.
+    """
+    g_in = f(start) - target
+    if g_in == 0.0:
+        return start
+    if (g_in > 0.0) == (end < start):    # the root lies on the far side of start
+        lo, hi = -1.0 + _EDGE, 1.0 - _EDGE
+        t = _solve(f, target, lo, hi)
+        return -1.0 if t == lo else (1.0 if t == hi else t)
+    inner = start
+    for k in range(1, 13):
+        t = end + (start - end) * 10.0**-k
+        if t == end:
+            break
+        g = f(t) - target
+        if g == 0.0:
+            return t
+        if (g > 0.0) != (g_in > 0.0):
+            a, b = min(t, inner), max(t, inner)
+            return brentq(lambda u: f(u) - target, a, b, xtol=1e-14, rtol=4 * np.finfo(float).eps)
+        inner = t
+    return end
 
 
 def score_interval_ratio(x1, n1, x2, n2, z: float, phi: float = 1.0) -> tuple:

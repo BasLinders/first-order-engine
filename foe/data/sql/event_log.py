@@ -53,7 +53,7 @@ from typing import Dict, Tuple
 from foe.core.models import DateRange, EventLogExtractionParams, UserFilterType
 from .ga4 import (
     escape_literal,
-    escape_raw_string_literal,
+    regex_literal,
     segment_conditions,
     suffix_filter,
     table_ref,
@@ -61,7 +61,7 @@ from .ga4 import (
 )
 
 _esc = escape_literal
-_esc_re = escape_raw_string_literal
+_re_lit = regex_literal
 
 
 def _case_filter_cte(p: EventLogExtractionParams, table: str, suffix: str, case_id_expr: str) -> Tuple[str, str]:
@@ -83,7 +83,7 @@ filtered_cases AS (
 ),"""
     else:
         if p.filter_type == UserFilterType.REGEX:
-            condition = f"AND REGEXP_CONTAINS(params.value.string_value, r'{_esc_re(p.filter_value)}')"
+            condition = f"AND REGEXP_CONTAINS(params.value.string_value, {_re_lit(p.filter_value)})"
         else:
             condition = f"AND params.value.string_value LIKE '%{_esc(p.filter_value)}%'"
         cte = f"""

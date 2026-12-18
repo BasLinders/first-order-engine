@@ -26,7 +26,7 @@ def welch_anova(groups: list) -> tuple[float, float, float, float]:
     n = np.array([a.size for a in arrs], dtype=float)
     if k < 2 or np.any(n < 2):
         raise ValueError("Welch's ANOVA needs 2+ groups with 2+ rows each.")
-    means = np.array([a.mean() for a in arrs])
+    means = oneway.centred_means(arrs)
     variances = np.array([a.var(ddof=1) for a in arrs])
     if np.count_nonzero(variances <= 0) > 1:
         raise ValueError(
@@ -40,9 +40,11 @@ def eta_squared(groups: list) -> float:
     """Between-group sum of squares / total sum of squares (one-way)."""
     arrs = [np.asarray(g, dtype=float) for g in groups]
     pooled = np.concatenate(arrs)
-    grand = pooled.mean()
-    ss_total = ((pooled - grand) ** 2).sum()
-    ss_between = sum(a.size * (a.mean() - grand) ** 2 for a in arrs)
+    ss_total = ((pooled - pooled.mean()) ** 2).sum()
+    n = np.array([a.size for a in arrs], dtype=float)
+    means = oneway.centred_means(arrs)
+    grand = float(np.sum(n * means) / n.sum())
+    ss_between = float(np.sum(n * (means - grand) ** 2))
     return float(ss_between / ss_total) if ss_total > 0 else float("nan")
 
 
@@ -61,7 +63,7 @@ def tukey_hsd(
     arrs = [np.asarray(g, dtype=float) for g in groups]
     k = len(arrs)
     n = np.array([a.size for a in arrs], dtype=float)
-    means = np.array([a.mean() for a in arrs])
+    means = oneway.centred_means(arrs)
     df_resid = n.sum() - k
     mse = sum(((a - a.mean()) ** 2).sum() for a in arrs) / df_resid
     q_crit = float(studentized_range.ppf(1.0 - alpha, k, df_resid))
@@ -96,7 +98,7 @@ def games_howell(
     arrs = [np.asarray(g, dtype=float) for g in groups]
     k = len(arrs)
     n = np.array([a.size for a in arrs], dtype=float)
-    means = np.array([a.mean() for a in arrs])
+    means = oneway.centred_means(arrs)
     v_over_n = np.array([a.var(ddof=1) for a in arrs]) / n
 
     results = []
@@ -190,15 +192,16 @@ def welch_vs_control(
     arrs = [np.asarray(g, dtype=float) for g in groups]
     c = labels.index(control_label)
     others = [i for i in range(len(labels)) if i != c]
+    means = oneway.centred_means(arrs)
     results = []
     for i in others:
         a, b = arrs[c], arrs[i]
         res = oneway.welch_from_summaries(
-            [a.mean(), b.mean()],
+            [means[c], means[i]],
             [a.var(ddof=1) / a.size, b.var(ddof=1) / b.size],
             [a.size - 1.0, b.size - 1.0],
         )
-        t = math.copysign(math.sqrt(res.f_stat), b.mean() - a.mean())
+        t = math.copysign(math.sqrt(res.f_stat), means[i] - means[c])
         p_adj = float(min(res.p_value * len(others), 1.0))
         results.append(PairwiseComparisonResult(
             comparison=f"{labels[i]} vs {control_label}",
@@ -206,6 +209,6 @@ def welch_vs_control(
             statistic=float(t), statistic_name="t",
             p_value=float(res.p_value), p_adj=p_adj, adjustment="bonferroni",
             is_significant=bool(p_adj < alpha),
-            mean_diff=float(b.mean() - a.mean()),
+            mean_diff=float(means[i] - means[c]),
         ))
     return results

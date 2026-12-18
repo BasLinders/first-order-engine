@@ -1,6 +1,28 @@
 from typing import List
 
+import numpy as np
 import pandas as pd
+
+
+def check_float_range(values, name: str) -> None:
+    """
+    Raises ValueError when ``values`` hold an infinite value or are too large for their sum of
+    squares to be a finite float (values beyond about 1e150; roadmap C1.4). The tests of means
+    and variances need that sum, and without this check an overflow surfaces later as a
+    meaningless number. This is the machine's range, not a limit on the data's distribution.
+    """
+    arr = np.asarray(values, dtype=float)
+    arr = arr[~np.isnan(arr)]
+    if not np.isfinite(arr).all():
+        raise ValueError(f"'{name}' contains infinite values.")
+    with np.errstate(over="ignore"):
+        total = float(np.sum(np.square(arr)))
+    if not np.isfinite(total):
+        raise ValueError(
+            f"'{name}' has values too large for their sum of squares to be computed (largest "
+            f"magnitude {np.abs(arr).max():.3g}); express it in a larger unit (for example "
+            "thousands) and scale the results back."
+        )
 
 
 def validate_experiment_data(visitors: List[int], conversions: List[int]) -> None:
@@ -77,6 +99,8 @@ def validate_continuous_data(
         3. At least two variants have such a value (control + one challenger).
         4. For the Gamma family, the KPI has no negative values (the Gamma /
            two-part model is defined on x >= 0).
+        4b. The KPI's values are finite and their sum of squares fits a float
+           (``check_float_range``).
         5. Each variant retains enough usable rows for the requested unit:
            - per_transaction: at least 2 strictly positive rows per variant.
            - per_visitor:     at least 2 rows per variant (zeros allowed) and,
@@ -113,6 +137,8 @@ def validate_continuous_data(
             f"An experiment requires at least 2 variants to compare; "
             f"got {n_variants} in column '{group_col}'."
         )
+
+    check_float_range(valid["_kpi"], kpi)
 
     if is_gamma and (valid["_kpi"] < 0).any():
         n_neg = int((valid["_kpi"] < 0).sum())

@@ -24,7 +24,7 @@ from foe.core.models import TimeSeriesExtractionParams, TimeSeriesMetric, UserFi
 from .kpis import kpi_row_condition
 from .ga4 import (
     escape_literal,
-    escape_raw_string_literal,
+    regex_literal,
     revenue_exprs,
     segment_conditions,
     suffix_filter,
@@ -33,7 +33,7 @@ from .ga4 import (
 )
 
 _esc = escape_literal
-_esc_re = escape_raw_string_literal
+_re_lit = regex_literal
 
 
 def _segment_user_filter(p: TimeSeriesExtractionParams, table: str, suffix: str) -> Tuple[str, str]:
@@ -51,7 +51,7 @@ filtered_users AS (
 ),"""
     else:
         if p.filter_type == UserFilterType.REGEX:
-            condition = f"AND REGEXP_CONTAINS(params.value.string_value, r'{_esc_re(p.filter_value)}')"
+            condition = f"AND REGEXP_CONTAINS(params.value.string_value, {_re_lit(p.filter_value)})"
         else:
             condition = f"AND params.value.string_value LIKE '%{_esc(p.filter_value)}%'"
         cte = f"""

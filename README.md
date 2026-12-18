@@ -217,6 +217,8 @@ first-order-engine/
 └── tests/                       # pytest suite: one test_<area>.py per engine or module,
     │                            # plus the public-API pin, the dependency boundary,
     │                            # interval-coverage checks and the schema snapshot
+    ├── properties/              # Property tests: invariance, symmetry, monotonicity and
+    │                            # degenerate inputs for every engine (in the default suite)
     └── calibration/             # Calibration gate: false-positive rates and coverage per
                                  # engine (pytest -m calibration; its own CI job)
 ```

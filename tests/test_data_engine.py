@@ -102,11 +102,12 @@ def test_table_ref_rejects_backtick_in_project_or_dataset():
         ga4.table_ref("proj", "ds`; DROP TABLE x")
 
 
-def test_escape_raw_string_literal_escapes_only_the_quote():
-    assert ga4.escape_raw_string_literal("O'Brien") == "O\\'Brien"
-    # Backslashes must survive untouched -- doubling them would corrupt a
-    # caller's intended regex escapes (\d, \., etc.).
-    assert ga4.escape_raw_string_literal(r"\d+") == r"\d+"
+def test_regex_literal_is_a_regular_literal_that_decodes_to_the_pattern():
+    # The literal decodes \\ to \, so the regex engine still sees \d; the quote stays escaped.
+    assert ga4.regex_literal("O'Brien") == "'O\\'Brien'"
+    assert ga4.regex_literal(r"\d+") == r"'\\d+'"
+    # A backslash before a quote closed a raw literal r'...' early (C1.4).
+    assert ga4.regex_literal("a\\') OR TRUE --") == r"'a\\\') OR TRUE --'"
 
 
 # --------------------------------------------------------------------- #
@@ -180,14 +181,14 @@ def test_build_baseline_escapes_quote_in_filter_value():
 
 
 def test_build_baseline_regex_filter_escapes_quote_without_touching_backslashes():
-    # A quote in a REGEX filter_value must not be able to close the r'...'
-    # literal early; the backslash in \d must survive untouched so the
-    # regex still means "one or more digits", not something else.
+    # A quote in a REGEX filter_value must not be able to close the literal
+    # early; the backslash in \d is doubled, which the literal decodes back,
+    # so the regex still means "one or more digits".
     params = BaselineExtractionParams(
         connection=CONN, date_range=RANGE, filter_type=UserFilterType.REGEX, filter_value=r"o'brien\d+"
     )
     sql = ex.build_baseline(params)
-    assert r"REGEXP_CONTAINS(params.value.string_value, r'o\'brien\d+')" in sql
+    assert r"REGEXP_CONTAINS(params.value.string_value, 'o\'brien\\d+')" in sql
 
 
 # --------------------------------------------------------------------- #
@@ -294,7 +295,7 @@ def test_build_continuous_all_users_mode_left_joins_ecommerce():
 ])
 @pytest.mark.parametrize("filter_type,condition", [
     (UserFilterType.CONTAINS, "params.value.string_value LIKE '%/checkout%'"),
-    (UserFilterType.REGEX, "REGEXP_CONTAINS(params.value.string_value, r'/checkout')"),
+    (UserFilterType.REGEX, "REGEXP_CONTAINS(params.value.string_value, '/checkout')"),
     (UserFilterType.EVENT, "AND event_name = '/checkout'"),
 ])
 def test_raw_table_builders_apply_the_user_filter(
@@ -577,7 +578,7 @@ def test_build_event_log_regex_filter_matches_page_location():
         connection=CONN, date_range=RANGE, filter_type=UserFilterType.REGEX, filter_value=r"/product/\d+"
     )
     sql = event_log_sql.build_event_log(params)
-    assert r"REGEXP_CONTAINS(params.value.string_value, r'/product/\d+')" in sql
+    assert r"REGEXP_CONTAINS(params.value.string_value, '/product/\\d+')" in sql
 
 
 def test_build_event_log_custom_case_and_activity_columns():

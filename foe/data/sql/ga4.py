@@ -63,21 +63,29 @@ def suffix_filter(start: str, end: str, alias: str = "") -> str:
 
 
 def escape_literal(value: str) -> str:
-    """Escapes backslashes and single quotes so `value` is safe inside a '...' SQL string literal."""
-    return value.replace("\\", "\\\\").replace("'", "\\'")
+    """
+    Escapes backslashes, single quotes and line breaks so `value` is safe
+    inside a '...' SQL string literal (a quoted literal cannot hold a raw
+    line break: the query would not parse).
+    """
+    return (
+        value.replace("\\", "\\\\").replace("'", "\\'")
+        .replace("\n", "\\n").replace("\r", "\\r")
+    )
 
 
-def escape_raw_string_literal(value: str) -> str:
+def regex_literal(value: str) -> str:
     """
-    Escapes only the single-quote delimiter, for use inside a raw string
-    literal (r'...') -- e.g. the pattern argument to REGEXP_CONTAINS.
-    Deliberately does NOT touch backslashes: a raw string literal doesn't
-    treat them as SQL escapes, so a caller's regex is free to use `\\d`,
-    `\\.`, etc. -- doubling those backslashes (escape_literal's behavior)
-    would silently change the pattern's meaning. Only the quote needs
-    neutralizing so a caller-supplied value can't close the literal early.
+    A quoted SQL string literal holding the regular expression `value`, for
+    REGEXP_CONTAINS. A regular literal with escape_literal, not a raw one:
+    the literal decodes each doubled backslash to one, so the pattern the
+    regex engine sees is `value` unchanged (r'\\d' and '\\\\d' are the same
+    pattern), and every quote stays escaped. A raw literal cannot hold every
+    value: in r'...' a backslash still pairs with the next character, so a
+    value with a backslash before a quote closed the literal early and put
+    the rest of the value into the query (C1.4).
     """
-    return value.replace("'", "\\'")
+    return f"'{escape_literal(value)}'"
 
 
 def is_all_filter(value: str) -> bool:

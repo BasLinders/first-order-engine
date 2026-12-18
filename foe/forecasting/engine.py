@@ -225,6 +225,10 @@ class ForecastingEngine:
             # clean cutoff (e.g. sparse history). Diagnostics are a nicety,
             # not something that should crash a forecast either way.
             return None
+        if "mape" not in df_perf.columns:
+            # MAPE divides by the actual values; the metrics leave it out when one of them is 0
+            # (a day without conversions), and the metrics need it (C1.4).
+            return None
 
         return ForecastCVMetrics(
             mape=float(df_perf["mape"].mean()),
