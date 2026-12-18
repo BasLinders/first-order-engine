@@ -1,6 +1,29 @@
 # Machine-readable recommendation (roadmap item A2)
 
-Status: **accepted 2026-12-18**; decisions in §10. Nothing is implemented yet.
+Status: **implemented 2026-12-18**; decisions in §10. Settled during implementation:
+
+- **`Evidence` has `value: float | None` and a separate `status: str | None`**, not one
+  `float | str` field: JSON writes non-finite floats as the strings "Infinity" and "NaN"
+  ([stability](../../stability.md#json-encoding)), which a `float | str` union would read back as
+  text. A boundary of `inf` (a GSD look before alpha is spent) round-trips as a number.
+- **`variants` lists the challengers with the overall action for every action** except
+  `investigate_data_quality`, where it is empty.
+- **Direction for the fixed and exact tests** comes from the arms' observed rates
+  (`arms[i].rate - arms[0].rate`), so it is defined when `uplift` is not (control rate 0).
+- **The overall `ship` orders `variants` by observed rate**, highest first; the rationale says
+  that this is not a ranking.
+- **Calibration claims for the Bayesian rules** are 5% for all three gated rows (§8): its ship
+  and harm rules are each one-sided at the family level 0.95, so P(`harm_shown`) under no
+  difference is about 5% by construction, not alpha / 2.
+- **The exact method has no calibration cells.** It shares the fixed method's rule code, C1.3
+  gates its test's rates, and one analysis takes about 7 seconds (n = 400).
+- **Calibration** (`tests/calibration/test_recommendation.py`, 128 cells, about 2¾ minutes on 8
+  workers and 3¾ on 4): every gated cell passes; results in §8. With three challengers the
+  worse and the better challenger share one run (§8), which cut the work by about a fifth
+  without changing any claim's replicates.
+- **Unit tests are in `tests/test_recommend.py`**: pytest cannot collect two test modules with
+  the same name, and the calibration module is `test_recommendation.py`.
+- **Unit tests** `tests/test_recommend.py`: 39 tests in about 9 s.
 
 ## 1. Goal
 
@@ -58,9 +81,9 @@ Recommendation
   action: RecommendedAction           ship | continue_collecting_data | do_not_ship
                                       | stop_and_rollback | investigate_data_quality
                                       (stop_and_rollback from the sequential methods only)
-  variants: list[str]                 the challengers the action applies to (empty for
-                                      investigate_data_quality and continue_collecting_data
-                                      over all arms)
+  variants: list[str]                 the challengers with this action (empty for
+                                      investigate_data_quality); for ship by observed rate,
+                                      highest first
   rationale: str                      one or two sentences, generated from the fields below
   by_variant: list[VariantRecommendation]   one per challenger, in arm order
   blocking_flags: RiskFlags           gating flags that forced investigate_data_quality
@@ -78,7 +101,9 @@ VariantRecommendation
 Evidence
   kind: EvidenceKind                  p_value | probability_beats_control | relative_ci_low
                                       | diff_ci_low | diff_ci_high | llr | z_score | status
-  value: float | str                  copied from the comparison, never recomputed
+  value: float | None                 copied from the comparison, never recomputed;
+                                      None for kind status
+  status: str | None                  the look's status, for kind status
   threshold: float | None             what it was compared with (alpha per comparison,
                                       probability level, boundary)
   field: str                          path of the source field, e.g. "comparisons[1].p_value"
@@ -194,30 +219,56 @@ The rationale is generated from the evidence and checked like the conclusion tex
 
 ## 8. Calibration gate
 
-New module `tests/calibration/test_recommendation.py` (marker `calibration`, own CI runner), on
-cells of the existing C1.3 grids for each method:
+Module `tests/calibration/test_recommendation.py` (marker `calibration`, own CI runner). Every
+replicate runs `analyze(..., recommend=True)` end to end on binomial counts, so the SRM gate, the
+correction across challengers and the sign rules are all in the loop. Claims, at the usual 4
+Monte Carlo SE:
 
-- **No difference:** P(top-level `ship`) at most the family alpha (frequentist methods) or 5%
-  (Bayesian, at the level of decision 6), within the usual 4 Monte Carlo SE.
-- **Challenger worse:** P(`ship` for that challenger) at most alpha / 2.
-- **No difference:** P(`harm_shown`) at most alpha / 2 in every method (this is
-  P(`stop_and_rollback`) in the sequential methods).
-- **Reference rows:** P(`ship`) when the challenger is better (power), and the mSPRT's rates when
-  read at the first crossing versus at the last look, to show why §2 reads the first crossing.
+- **No difference:** P(overall `ship`) at most alpha = 0.05 (Bayesian: 5%).
+- **No difference:** P(some challenger has `harm_shown`) at most alpha / 2 for the frequentist and
+  sequential methods (in the sequential methods this is P(`stop_and_rollback`)); at most 5% for
+  the Bayesian method.
+- **A challenger worse:** P(`ship` includes it) at most alpha / 2 (Bayesian: 5%).
+- **Reference rows:** P(`ship` includes a better challenger), and for the mSPRT the same rate
+  read at the last look instead of the first crossing.
 
-The frequentist rows mostly re-check C1.3 through the new mapping (the sign rules of §4, the first
-crossing, the GSD sign). The Bayesian rows are new. Expected runtime: a few minutes. The cells and
-design are timed before the full sweep.
+With one challenger it is moved down in one run and up in another. With three, one run moves the
+first down and the second up and leaves the third equal: a challenger's own action depends only
+on its comparison with the control and on k, so each gets the distribution of a separate run,
+with the same replicates.
+
+Designs: fixed, base rates 1% and 5%, 1,000 and 20,000 control visitors, equal arms and 4:1, one
+and three challengers, effect ±10% relative, 4,000 replicates; Bayesian, the same rates and
+splits at 5,000 visitors, 20,000 draws, 2,000 replicates; mSPRT and GSD, 5%, 200 and 2,000
+visitors an arm a day, 14 daily looks, one and three challengers, effect ±MDE (30% relative),
+2,000 replicates.
+
+Results (range over the designs):
+
+| Claim | fixed | Bayesian | mSPRT | GSD |
+|---|---|---|---|---|
+| ship, no difference (≤ 5%) | 2.0–3.1% | 2.9–6.3% | 0.2–0.6% | 1.6–2.5% |
+| harm shown, no difference (≤ 2.5%; Bayesian ≤ 5%) | 0.4–2.6% | 2.4–5.2% | 0.2–0.6% | 1.8–2.7% |
+| ship when worse (≤ 2.5%; Bayesian ≤ 5%) | 0–1.4% | 0–1.9% | 0% | 0% |
+| ship when better (reference) | 1.1–61.2% | 3.8–29.4% | 19.1–100% | 48.3–100% |
+
+The Bayesian 6.3% is the 1% base rate with a 4:1 split and one challenger, the shared Beta
+prior's known effect (C1.15, exactly 5.25%), within the band (up to 6.95% at 2,000 replicates). The frequentist ship rates sit near
+alpha / 2: a two-sided test ships only in one tail. Read at the last look instead of the first
+crossing, the mSPRT ships a better challenger less often (at 200 visitors a day: 24.9% against
+31.1% with one challenger, 14.9% against 19.1% with three): a crossing can fall back.
 
 ## 9. Code, tests, versions
 
 - `foe/core/models/recommendation.py`: the three models and two enums, exported from
   `foe.core.models`, with schemas in the snapshot.
-- `foe/analysis/recommend.py`: the rules of §4–§6, about 200 lines.
-- Tests `tests/test_recommendation.py`: each row of the §4 table on a hand-built result, the
-  precedence of §5, the gating flag, several winners, the mSPRT first crossing, JSON round trip,
-  and `recommend()` on a result read back from JSON. Public API, schema snapshot and
-  `docs/stability.md` updated; a user-facing section in the `analyze()` reference.
+- `foe/analysis/recommend.py`: the rules of §4–§6, `recommend()` and `bayes_level()`.
+- Tests `tests/test_recommend.py`: each row of the §4 table on a real or hand-edited result,
+  the precedence of §5, the gating flag, several winners, the mSPRT first crossing, JSON round
+  trip, and `recommend()` on a result read back from JSON; every evidence value is checked
+  against the field it names. Public API, schema snapshot and `docs/stability.md` updated (the
+  action codes and evidence kinds are public like risk-flag codes; `rationale` is text). The
+  `foe.analysis` reference page documents the new names from their docstrings.
 - Release: additive, 3.5.0. `schema_version` stays "1": the field existed and was always `null`;
   it now holds an object when asked for.
 - Fragment `recommendation.added.md`.

@@ -177,7 +177,8 @@ jobs:
   # ── 5. Calibration gate ──────────────────────────────────────────────────
   # The calibration cells (roadmap C1.3, docs/dev/design/calibration-gate.md) are left out of the
   # test jobs above by the marker in pyproject.toml's addopts. They run here once, on one Python
-  # version, one module per runner, so the slowest module sets the wall time (about 2 minutes).
+  # version, one module per runner, so the slowest module sets the wall time (about 2 minutes;
+  # test_recommendation about 4 minutes on a four-core runner).
   # Each runner keeps its JSON report as an artifact (input of the validation page, A10).
   # tests/test_ci_calibration.py checks that this list names every module in tests/calibration.
   calibration:
@@ -203,6 +204,7 @@ jobs:
           - test_gsd
           - test_lin_adjustment
           - test_msprt
+          - test_recommendation
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

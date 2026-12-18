@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 
 import pandas as pd
 
+from foe.analysis.recommend import recommend as recommend_action
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
@@ -48,6 +49,7 @@ def analyze(
     look_id: Optional[str] = None,
     looks: Optional[Sequence[SequentialDataPoint]] = None,
     options: Union[MethodOptions, Dict[str, Any], None] = None,
+    recommend: bool = False,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -71,12 +73,15 @@ def analyze(
         options: The method's options model (or a dict of its fields): ``FixedOptions``,
             ``ExactOptions``, ``BayesianOptions``, ``SequentialOptions`` (``tau`` required)
             or ``GroupSequentialOptions`` (``max_visitors`` required). None: the defaults.
+        recommend: Also fill ``recommendation`` with ``foe.analysis.recommend(result)``: the
+            action the result supports, per challenger and overall, with its evidence.
+            False (default): ``recommendation`` is None.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
-        ``srm_alpha`` and ``expected_ratio``.
+        ``srm_alpha`` and ``expected_ratio``; ``recommendation`` when ``recommend`` is true.
 
     Raises:
         ValueError: On invalid counts or labels, options of another method, an ``alpha``
@@ -112,7 +117,7 @@ def analyze(
     flags = list(srm.risk_flags)
     for comparison in comparisons:
         flags += comparison.risk_flags
-    return AnalysisResult(
+    result = AnalysisResult(
         method=method,
         arms=[
             ArmSummary(label=label, visitors=n, conversions=x, rate=x / n)
@@ -123,6 +128,9 @@ def analyze(
         risk_flags=ordered_flags(flags),
         analysis_settings=settings,
     )
+    if recommend:
+        result = result.model_copy(update={"recommendation": recommend_action(result)})
+    return result
 
 
 # --------------------------------------------------------------------- #

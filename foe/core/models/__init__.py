@@ -76,6 +76,13 @@ from foe.core.models.analysis import (
     GroupSequentialOptions,
     SequentialOptions,
 )
+from foe.core.models.recommendation import (
+    Evidence,
+    EvidenceKind,
+    Recommendation,
+    RecommendedAction,
+    VariantRecommendation,
+)
 from foe.core.models.forecasting import (
     ForecastGranularity,
     GrowthMode,
@@ -166,6 +173,11 @@ __all__ = [
     "FixedOptions",
     "GroupSequentialOptions",
     "SequentialOptions",
+    "Evidence",
+    "EvidenceKind",
+    "Recommendation",
+    "RecommendedAction",
+    "VariantRecommendation",
     "ForecastGranularity",
     "GrowthMode",
     "SeasonalityMode",

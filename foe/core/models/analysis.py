@@ -19,6 +19,7 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
+from foe.core.models.recommendation import Recommendation
 from foe.core.models.rows import SrmCheck
 from foe.core.models.sequential_options import GSDSpendingMethod
 from foe.core.models.settings import (
@@ -177,8 +178,9 @@ class AnalysisResult(FoeModel):
 
     ``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag
     (``srm_detected``) means the comparisons should not be read until the mismatch is
-    explained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3,
-    ``recommendation`` stays None until A2.
+    explained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3.
+    ``recommendation`` is None unless asked for (``analyze(recommend=True)`` or
+    ``foe.analysis.recommend``).
     """
 
     method: AnalysisMethod
@@ -195,7 +197,10 @@ class AnalysisResult(FoeModel):
     )
     guardrails: List[Any] = Field(default_factory=list, description="Always empty until B3.")
     secondary: List[Any] = Field(default_factory=list, description="Always empty until B3.")
-    recommendation: None = Field(default=None, description="Always None until A2.")
+    recommendation: Optional[Recommendation] = Field(
+        default=None,
+        description="The action the result supports; None unless asked for (recommend=True).",
+    )
     risk_flags: RiskFlags
     analysis_settings: AnalysisSettings = Field(
         ...,

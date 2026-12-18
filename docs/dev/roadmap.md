@@ -118,9 +118,11 @@ results are out of scope (not inference results), and the negative binomial rout
 - FOE's own strengths become flags too: a high false-positive risk at the observed p; the negative
   binomial dispersion gate.
 
-### A2. Machine-readable recommendation, opt-in ◐
+### A2. Machine-readable recommendation, opt-in ☑
 
-[Design note](design/recommendation.md), accepted 2026-12-18 (decisions in §10). Always-valid and repeated p-values as evidence wait for C1.17.
+Done: [design note](design/recommendation.md) (decisions in §10). `analyze(recommend=True)` and
+`foe.analysis.recommend(result)`; calibration module `test_recommendation`. Always-valid and
+repeated p-values as evidence wait for C1.17.
 
 - `recommendation: None | Recommendation`, default `None`.
 - `action` ∈ {`ship_<variant>`, `continue_collecting_data`, `do_not_ship`, `stop_and_rollback`,
@@ -381,7 +383,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | Stage | Items | Status |
 |---|---|---|
 | 1. Setup | This roadmap, then C1.5 | ☑ |
-| 2. Contract | A1 ☑ → A3 ☑ → A5 ☑ → C1.8 ☑ → A4 ☑ → A2 (C1.8 is a fix to a shipped method, pulled forward) | ☐ |
+| 2. Contract | A1 ☑ → A3 ☑ → A5 ☑ → C1.8 ☑ → A4 ☑ → A2 ☑ (C1.8 is a fix to a shipped method, pulled forward) | ☑ |
 | 3. Trust | C1.3 ☑ → C1.9 ☑ → C1.10 ☑ → C1.11 ☑ → C1.13 ☑ → C1.15 ☑ → C1.7 ☑ → C1.1 → C1.2 → C1.4 → C1.6 → C1.12 → C1.14 → C1.16 → C1.17 (C1.16 follows C1.7 and does not block A4b; C1.14 is a fix to a shipped engine that A4b does not use, so it does not block A4b; C1.3 for the existing engines, C1.9, C1.10, C1.11, C1.13, C1.15 and C1.7 come before A4b; C1.9, C1.10, C1.11, C1.13 and C1.15 are fixes to shipped methods, done once their notes are signed off; C1.13 after the Bayesian slice and Boschloo's intervals (C1.10); C1.11 and C1.10 right after the continuous calibration slice, before the Lin and Bayesian slices, per-visitor test first) | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
@@ -625,6 +627,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-18 | `contract/recommend` | A2 | Implemented: [design note](design/recommendation.md) §3–§9. `foe.analysis.recommend(result)` and `analyze(recommend=True)` fill `AnalysisResult.recommendation` (`Recommendation`, `VariantRecommendation`, `Evidence`, enums `RecommendedAction` and `EvidenceKind`, in `foe.analysis` and `foe.core.models`, with schemas). Rules per method as decided; evidence values checked against the fields they name. Calibration module `tests/calibration/test_recommendation.py` (128 cells, about 2¾ minutes on 8 workers, 3¾ on 4; every gated cell passes: ship without a difference at most 3.1% fixed, 6.3% Bayesian (the C1.15 cell, exact rate 5.25%), 0.6% mSPRT, 2.5% GSD); the exact method has no cells (same rule code as fixed; C1.3 gates its test). Unit tests `tests/test_recommend.py` (39). `docs/stability.md`: action codes and evidence kinds are public like flag codes. Fragment `recommendation.added.md`, for 3.5.0. Stage 2 done; next C1.1. |
 | 2026-12-18 | `contract/recommendation` | A2 (note) | Design note for the recommendation: a closed `RecommendedAction` enum with `variants` in place of `ship_<variant>`, `stop_and_rollback` only from the sequential methods (harm elsewhere is `do_not_ship` with `harm_shown`; rolling back is the caller's decision), every winner listed when several win, one action per challenger plus a top-level action by precedence, evidence that points at the source fields, `recommend(result)` and `analyze(recommend=True)`. Rules per method; the mSPRT is read at its first crossing (its status is not sticky) and the GSD direction from `z_score`. Prototype: with three challengers and no difference, today's Bayesian 0.95 band ships in 13.0% of experiments, a Šidák-type level 0.95^(1/k) in 4.9%. Always-valid and repeated p-values left to a later item. Calibration module planned. Bayesian `ship` at P(beat control) ≥ 0.95^(1/k); diagnostic flags carried as caveats; always-valid and repeated p-values moved to new item C1.17 (own derivation note and oracle). |
 | 2026-12-16 | `release/3.4.0` | Release | Version 3.4.0: the `analyze()` facade (A4b) and the calibrated conclusion texts (C1.7), with the monetary loss-bound fix. A minor release: field names and `schema_version` unchanged, new optional field `srm_alpha`, no numbers change. Changelog built from three fragments with a summary; version 3.4.0 in pyproject and `foe/core/version.py`; README pins v3.4.0. Next: A2. |
 | 2026-12-16 | `contract/analyze` | A4b | Implemented: [design note](design/analyze-facade.md) §4–5, decisions 8–13 added for the engines as they are after C1.7. `foe.analysis.analyze` (also `from foe import analyze`; new `foe/__init__.py` loads it lazily) runs the SRM check at 0.01 and then `fixed`, `exact`, `bayesian`, `sequential` or `group_sequential`, and returns `AnalysisResult` (`arms`, `srm`, `comparisons` in arm order, the deduplicated union of `risk_flags`, the method's `analysis_settings` with the new optional `srm_alpha` and `expected_ratio`, `to_arrays()`; `guardrails` / `secondary` empty, `recommendation` None). Options models `FixedOptions`, `ExactOptions` (new), `BayesianOptions` (the C1.15 priors and `history`), `SequentialOptions` (`tau` required), `GroupSequentialOptions` (`max_visitors` required) in `foe.core.models`, with schemas. `alpha` maps to `confidence_level`; the Bayesian method refuses one. `looks` (`SequentialDataPoint`) checked against the counts. Tests `tests/test_analyze_facade.py` (each method equals a direct engine call); public API and schema snapshot updated; reference page `foe.analysis`. Fragment `analyze-facade.added.md`, for 3.4.0 with the C1.7 fragments. Next: A2. |
