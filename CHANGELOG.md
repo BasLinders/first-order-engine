@@ -5,6 +5,153 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.6.0 (2026-12-18)
+
+A minor release: no public field, function or flag code is removed or renamed, and
+`schema_version` stays "1". Three things to act on:
+
+- **Upgrade soon if regular-expression filters in `foe.data` can come from people you do not
+  trust.** A `REGEX` user filter could close its SQL literal early and add to the query.
+- **Seeded Bayesian and lognormal results move once**, within their Monte Carlo error: each arm
+  now draws from its own random stream, so reordering or renaming arms no longer changes a seeded
+  result. Rerun stored seeded analyses if you compare them with new ones.
+- **Some numbers change where they were wrong:** fixed-horizon intervals for the difference with
+  very unequal arms, ANOVA and post-hoc tests and Lin's adjustment on values far from zero, and
+  degenerate inputs that gave NaN or failed (planners, Welch's test, forecasting, charts).
+
+New: `AnalysisPlan`, an analysis plan written before the data, which `analyze(plan=...)` checks
+itself against (`AnalysisResult.plan_check`, six new diagnostic flags, recommendation rule version
+"2"). `analyze()`'s `method` now defaults to None, which means `fixed` without a plan.
+
+### Changed: seeded Monte Carlo results no longer depend on the order or names of the arms
+
+The Bayesian engine (`run_probability_analysis`, `simulate_uplift_distributions`,
+`run_monetary_projection`, and `analyze(method="bayesian")`) and the lognormal test of means of
+the continuous engine drew from one seeded generator, arm after arm. Reordering the challengers,
+or renaming arms so that their sorted order changed, handed the draws to other arms, and seeded
+results moved within their Monte Carlo error (up to 0.0004 in `prob_beat_control`, 0.0005 in a
+lognormal p-value).
+
+Each arm now draws from its own stream, keyed by the seed and the arm's own data (visitors and
+conversions; for the lognormal test, its values). An arm draws the same values wherever it
+stands and whatever it is called, so equivalent calls give identical results. Two arms with
+identical data still draw independently; reordering those two swaps their draws.
+
+**What to expect:** the same seed and the same data still give the same result, call after call.
+A seed now gives other draws than in earlier versions, so seeded results move within their Monte
+Carlo error once. Stored results reproduced with an old seed will differ by that much.
+
+### Added: an analysis plan, written before the data, that `analyze()` checks itself against
+
+`AnalysisPlan` records the choices of an experiment's analysis before the data arrive: the
+primary metric (`primary_metric`), the variants with the control first and their
+`expected_split`, the `method` with its `alpha` and `options`, the `sensitivity` methods and,
+for `fixed`, `exact` and `bayesian`, the `planned_visitors` of all arms together. `mde`,
+`power`, `experiment_id` and `notes` are recorded. An invalid plan raises when it is built.
+
+- **The hash.** `plan.plan_hash()` (or `foe.analysis.plan_hash(plan)`) is the SHA-256 of the
+  plan's canonical JSON, with defaults filled in, unset fields and the Bayesian `seed` left out.
+  Record it where its date is on record (a ticket, a commit) before the data arrive. FOE cannot
+  prove when a plan was written; your record can.
+- **`analyze(..., plan=plan)`** takes the method, alpha, options, split and sensitivity methods
+  from the plan unless you give them. `plan_hash=` raises if the plan is not the one you
+  recorded, and `metric=` names the metric analysed (default: the plan's).
+- **`AnalysisResult.plan_check`** lists every difference from the plan (`deviations`, each with
+  `field`, `planned`, `used` and its flag) and says whether the call `follows_plan`. The hash is
+  also in `analysis_settings.plan_hash`.
+- **New diagnostic flags:** `metric_added_post_hoc`, `method_changed`, `alpha_changed`,
+  `options_changed`, `arms_changed` and `stopped_before_plan` (fewer visitors than planned, for
+  the fixed-horizon methods). More visitors than planned, and changed sensitivity methods, are
+  listed without a flag.
+- **Recommendation rule version "2".** With `stopped_before_plan`, a fixed or exact primary is
+  `continue_collecting_data`: the test is valid only at the planned sample, as with a `look_id`.
+  A Bayesian primary keeps its action and lists the flag in `caveats`. Without a plan every
+  action is as before.
+
+`analyze()`'s `method` now defaults to None, which means `fixed` without a plan. New public
+names: `AnalysisPlan`, `PlanCheck`, `PlanDeviation`, `PlannedCheck` (in `foe.analysis` and
+`foe.core.models`) and `foe.analysis.plan_hash`. The options models now live in
+`foe.core.models.options`; import them from `foe.analysis` or `foe.core.models` as before.
+
+### Fixed: defined results for degenerate inputs in planners, Welch's test, forecasting and charts
+
+Inputs at the edges gave NaN, a crash or a wrong number where a defined result belongs:
+
+- **`calculate_fixed_sample_size`**: a target rate `baseline_cr * (1 + mde_relative)` above 1
+  failed with "cannot convert float NaN to integer", or returned 1 visitor; a power of 0 or 1
+  raised an `OverflowError`. Both now return the planners' invalid-input result
+  (`n_per_variant` 0, with a conclusion that names the problem), as does alpha outside (0, 1).
+  The same check on alpha and power applies to `calculate_fixed_sample_size_continuous` and
+  `calculate_fixed_sample_size_rpv`.
+- **`calculate_power_binomial`**: a baseline rate of 1 gave a power of NaN ("a nan% chance");
+  it is now an invalid input with power 0.
+- **`BehavioralEngine.run_welch_inference`**: two groups constant at the same value gave a
+  p-value of NaN, which is not JSON-safe; it is now 1. A variant with fewer than two values
+  returns `{"error": ...}` instead of a NaN p-value.
+- **`ForecastingEngine.fit`**: a history with a day of 0 failed with a `KeyError` whenever the
+  cross-validation ran (the percentage error divides by the actual values). The forecast is now
+  returned without cross-validation metrics, as for other histories where they cannot be computed.
+- **`VizEngine`**: `get_frequentist_forest_plot` failed on a result whose `uplift` is None (a
+  control without conversions); that row now has None for the point and the error bars.
+  `get_z_distribution_coords` returned NaN coordinates for a standard error that is NaN, infinite
+  or negative, and `get_power_curve_coords` NaN powers at a control rate of 0; both now return
+  empty coordinates with a caption that says why.
+
+### Fixed: precision at large values, an error for values that overflow, and probabilities above 1
+
+Continuous metrics whose values sit far from zero (timestamps, cumulative totals, amounts in
+small units) lost digits in some results, and values near 10²⁰⁰ failed inside the result instead
+of with a clear error.
+
+- **ANOVA and post-hoc tests** (`ContinuousMetricEngine`): group means are now taken after the
+  pooled mean is subtracted. Adding a constant to every value moved F and its p-value by 1.5e-6
+  at an offset of 10⁹ and 1.5e-3 at 10¹² (spread 10); now 1.1e-8 and 1.9e-5, the rounding of
+  the inputs themselves. Welch's ANOVA, Tukey's HSD, Games-Howell, Welch against control and
+  eta squared use the same means.
+- **Lin's adjustment** (`run_lin_adjustment`): a continuous outcome is fit around its mean. At an
+  outcome offset of 10¹² the p-value moved from 0.0002 to 0.0005; it now moves by about 4e-5.
+  Lifts and intervals are unchanged where they were already precise.
+- **Overflow:** continuous values whose sum of squares overflows (around 10¹⁵⁴ and above), or
+  infinite values, now raise a `ValueError` that asks for a larger unit, in the continuous
+  engine and in Lin's adjustment.
+- **Bayesian probabilities:** `prob_being_best` (and the monetary projection's
+  `prob_best_overall`) could exceed 1 by rounding at very large counts (1.0000000000000013 at
+  10¹² visitors); they are now kept within [0, 1].
+
+Results change only where they were wrong in the sixth digit or worse.
+
+### Fixed: confidence intervals of the fixed-horizon test with very unequal arms
+
+The interval for the difference in rates (`ci_diff` of the fixed method, and the
+skewness-corrected score interval it comes from) could be wrong when one arm is hundreds of times
+larger than the other and a limit lies near −1 or 1, or when one arm has only a few visitors:
+
+- 11 of 861 against 13 of 13 gave a lower limit of −1.0; the limit is −0.99324.
+- 0 of 1 against 361 of 187,329 gave a lower limit of −0.0021357; the limit is −0.0021335.
+- Swapping the arms, or counting non-conversions instead of conversions, could change a limit
+  by up to 0.1 instead of mirroring it.
+
+The limits now match a 60-digit reference to 1e-10 in these cases, and swapping the arms or
+counting non-conversions mirrors them to rounding. The p-value and the significance decision
+were not affected. Intervals with arms of similar size change by less than 1e-9.
+
+### Fixed: regular-expression filters could end their SQL literal early
+
+The SQL builders of `foe.data` put a `REGEX` user filter (`filter_type=UserFilterType.REGEX`,
+`filter_value`) into a raw string literal with only its quotes escaped. In such a literal a
+backslash still pairs with the next character, so a value with a backslash before a quote closed
+the literal early and the rest of the value became part of the query: `a\') OR TRUE --` turned
+the filter into a condition that is always true. Affected: the baseline, binomial, continuous,
+event-log and time-series builders, and the shared-scan builders of binomial and continuous
+extractions.
+
+The pattern now travels in a regular string literal with every backslash and quote escaped
+(`foe.data.sql.ga4.regex_literal`); the literal decodes back to the pattern, so a filter means
+what it meant before. Line breaks in any filter value or label are now escaped too: a quoted
+literal cannot hold one, and the query failed to parse. `escape_raw_string_literal` is removed.
+
+If filter values in your application can come from people you do not trust, upgrade.
+
 ## 3.5.0 (2026-12-18)
 
 A minor release: no field, function or flag code is removed or renamed, and `schema_version` stays
