@@ -69,15 +69,18 @@ first-order-engine/
 │   ├── schemas.py               # JSON schemas of every input and output; to_json / from_json
 │   ├── analysis/                # Import from foe.analysis (or `from foe import analyze`)
 │   │   ├── facade.py            # analyze(): SRM check plus one method, one AnalysisResult
+│   │   ├── plan.py              # An analyze() call checked against its analysis plan
 │   │   ├── recommend.py         # recommend(): the action an AnalysisResult supports
 │   │   └── sensitivity.py       # Verdicts of sensitivity checks at the primary's level
 │   ├── core/
 │   │   ├── models/              # Pydantic input/output models; import from foe.core.models
 │   │   │   ├── base.py          # FoeModel base (JSON encoding), SCHEMA_VERSION
-│   │   │   ├── analysis.py      # analyze() options and AnalysisResult
+│   │   │   ├── analysis.py      # AnalysisResult
+│   │   │   ├── options.py       # analyze() options, one model per method
+│   │   │   ├── plan.py          # AnalysisPlan, its hash, PlanCheck
 │   │   │   ├── recommendation.py  # Recommendation, its action codes and evidence
 │   │   │   ├── sensitivity.py   # Verdicts of sensitivity checks
-│   │   │   ├── methods.py       # AnalysisMethod
+│   │   │   ├── methods.py       # AnalysisMethod, FIXED_HORIZON, DEFAULT_ALPHA
 │   │   │   ├── settings.py      # AnalysisSettings (the settings echo) and prior settings
 │   │   │   ├── flags.py         # RiskFlag codes and severities
 │   │   │   ├── rows.py          # Row results: Lin, SRM and interaction rows
@@ -289,6 +292,7 @@ Every result is built to be read by a program as well as by a person.
 - **JSON that round-trips.** Models serialize with `model_dump_json()` and validate back with `model_validate_json()`. Infinite and NaN values are written as `"Infinity"`, `"-Infinity"` and `"NaN"`, so the output is valid JSON. For a list of results, use `foe.schemas.to_json` and `foe.schemas.from_json`.
 - **Recommendation, on request.** `analyze(..., recommend=True)` (or `foe.analysis.recommend(result)`) adds one action from a fixed set (`ship`, `continue_collecting_data`, `do_not_ship`, `stop_and_rollback`, `investigate_data_quality`), the challengers it applies to, and per challenger the evidence it rests on, each value naming the result field it was copied from. Its error rates are measured in the calibration suite.
 - **One primary analysis.** The method you pass to `analyze()` is the result. `sensitivity=[...]` runs other methods on the same data next to it, never in its place, and adds `methods_disagree` when one of them reaches a different conclusion at the same level.
+- **An analysis plan, written before the data.** `AnalysisPlan` records the primary metric, the variants and split, the method with its alpha and options, the sensitivity methods and the planned visitors. Record `plan.plan_hash()` somewhere dated before the data arrive. `analyze(..., plan=plan, plan_hash=recorded)` takes its choices from the plan, raises if the plan has changed since, and lists every difference in `result.plan_check` with a flag (`alpha_changed`, `options_changed`, `stopped_before_plan`, ...). A fixed or exact test analysed before the planned visitors is recommended `continue_collecting_data`. FOE cannot prove when the plan was written; your dated record of the hash can.
 - **Published schemas.** `foe.schemas.all_schemas()` gives the JSON schema of every input and output; a copy of each is committed in `docs/schemas/` and served with the docs. Every result carries `schema_version`.
 - **Stability.** Field names and flag codes change only in a major release. See [stability and JSON](https://baslinders.github.io/first-order-engine/stability/).
 

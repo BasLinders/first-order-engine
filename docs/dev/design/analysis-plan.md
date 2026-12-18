@@ -1,6 +1,28 @@
 # Pre-registered analysis plan (roadmap item C1.2)
 
-Status: **accepted 2026-12-18**; decisions in §10. Nothing is implemented yet.
+Status: **implemented 2026-12-18**; decisions in §10. Settled during implementation:
+
+- **Sensitivity methods in the plan are `PlannedCheck`s** (`method` and `options`, defaults
+  filled in). The plan accepts names and options models as `analyze()` does, but an options
+  dict alone does not name its method, so the stored form names it and the plan round-trips
+  through JSON.
+- **Where the code lives.** The options models moved from `analysis.py` to
+  `foe/core/models/options.py`, so that `plan.py` can use them and `AnalysisResult` can hold a
+  `PlanCheck`; they are still exported from the same packages. `FIXED_HORIZON` and
+  `DEFAULT_ALPHA` moved to `methods.py`.
+- **A call with another method than the plan's** gets that method's default options and, when
+  either method is Bayesian, no alpha from the plan; only `method_changed` is raised for it, not
+  `options_changed` or `alpha_changed`. The plan's sensitivity methods are kept when the new
+  primary allows them.
+- **Other variants than the plan's**, when the plan has an `expected_split`, need their own
+  split: the call raises without one. Splits are compared as proportions, and equal weights
+  given explicitly equal None.
+- **Empty lists are left out of the canonical form** as well as None, so a list field added
+  later keeps old hashes.
+- **`metric=` and `plan_hash=` without a plan raise**: there is nothing to check them against.
+- **`stopped_before_plan` stays in `caveats`**; the rationale's sentence on diagnostic flags
+  that do not change the action leaves it out when it set the action (fixed, exact).
+- **Tests**: `tests/test_analysis_plan.py`, 59 tests in about 25 s.
 
 ## 1. Goal
 
@@ -77,7 +99,7 @@ AnalysisPlan
   method: AnalysisMethod             the primary
   alpha: float | None                None: 0.05 (refused for bayesian, as in analyze())
   options: MethodOptions | None      the method's options model; None: its defaults
-  sensitivity: list[AnalysisMethod | MethodOptions]   default empty
+  sensitivity: list[PlannedCheck]    default empty; names or options models accepted
   planned_visitors: int | None       all arms together; required for fixed, exact, bayesian,
                                      refused for the sequential methods (their horizon is in
                                      options: max_visitors)
@@ -93,8 +115,9 @@ sequential test a given `mde` must satisfy τ = mde². An invalid plan raises wh
 ## 4. The hash
 
 `plan.plan_hash()` (also `foe.analysis.plan_hash(plan)`): SHA-256, 64 lowercase hex digits, of
-the plan's canonical JSON: `model_dump(mode="json", exclude_none=True)` with `alpha` and the options
-filled in with their defaults, keys sorted, no whitespace, UTF-8 (decision 3).
+the plan's canonical JSON: `model_dump(mode="json")` with None and empty lists left out and
+`alpha` and the options filled in with their defaults, keys sorted, no whitespace, UTF-8
+(decision 3).
 
 - **Defaults filled in.** `options=None` and `options=FixedOptions()` are the same plan and get
   the same hash, as are `alpha=None` and `alpha=0.05`. A later FOE release that changes a

@@ -148,6 +148,11 @@ class AnalysisSettings(FoeModel):
             "None outside analyze() or when none were asked for."
         ),
     )
+    plan_hash: Optional[str] = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{64}$",
+        description="SHA-256 of the analysis plan analyze() was given; None without a plan.",
+    )
 
 
 ANALYSIS_SETTINGS_DESCRIPTION = (

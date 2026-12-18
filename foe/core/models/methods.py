@@ -14,4 +14,12 @@ class AnalysisMethod(str, Enum):
     GROUP_SEQUENTIAL = "group_sequential"
 
 
-__all__ = ["AnalysisMethod"]
+# Methods with a fixed horizon: they analyse once, at a planned sample, and are the ones that
+# can be sensitivity checks (C1.1) and that have planned visitors in an analysis plan (C1.2).
+FIXED_HORIZON = (AnalysisMethod.FIXED, AnalysisMethod.EXACT, AnalysisMethod.BAYESIAN)
+
+# Significance level before the correction across challengers when none is given.
+DEFAULT_ALPHA = 0.05
+
+
+__all__ = ["AnalysisMethod", "DEFAULT_ALPHA", "FIXED_HORIZON"]

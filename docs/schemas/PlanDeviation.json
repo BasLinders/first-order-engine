@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "fixed_horizon_peeking",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied",
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "One difference between an analysis and its plan.",
+  "properties": {
+    "field": {
+      "description": "The plan field: \"alpha\", \"options.alternative\", \"planned_visitors\", ...",
+      "title": "Field",
+      "type": "string"
+    },
+    "flag": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RiskFlag"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The flag it raises; None for a difference only recorded."
+    },
+    "planned": {
+      "default": null,
+      "description": "The plan's value, as JSON.",
+      "title": "Planned"
+    },
+    "used": {
+      "default": null,
+      "description": "The analysis's value, as JSON.",
+      "title": "Used"
+    }
+  },
+  "required": [
+    "field"
+  ],
+  "title": "PlanDeviation",
+  "type": "object"
+}

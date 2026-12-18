@@ -95,9 +95,10 @@ field. It records how the result was computed:
   (`alpha`, `alpha_per_comparison`, `correction`), along with the alternative, φ, the priors,
   `n_samples`, the continuous engine's routing thresholds, the SRM `expected_ratio` (and
   `srm_alpha`, the level of the SRM check `analyze()` runs first), and the sequential settings (`tau`, `type_ii_error`, `max_visitors`, `spending_function`,
-  `baseline_rate`). A field is `null` when the method does not use that setting. Fields for later
-  methods (folds, ROPE, margin, estimand, plan hash) are added, as optional fields, when those
-  methods arrive.
+  `baseline_rate`). A field is `null` when the method does not use that setting. `plan_hash` is
+  the SHA-256 of the analysis plan given to `analyze(plan=...)`, `null` without one. Fields for
+  later methods (folds, ROPE, margin, estimand) are added, as optional fields, when those methods
+  arrive.
 - **`seed`** (Bayesian): pass it back as `run_probability_analysis(..., seed=...)` to reproduce the
   result exactly, on any engine.
 - **`look_id`:** your identifier for this look at the data, echoed unchanged. Set it on

@@ -267,6 +267,20 @@
           "description": "Monte Carlo draws.",
           "title": "N Samples"
         },
+        "plan_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SHA-256 of the analysis plan analyze() was given; None without a plan.",
+          "title": "Plan Hash"
+        },
         "power": {
           "anyOf": [
             {
@@ -735,7 +749,13 @@
         "not_converged",
         "term_not_estimable",
         "continuity_correction_applied",
-        "methods_disagree"
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan"
       ],
       "title": "RiskFlag",
       "type": "string"

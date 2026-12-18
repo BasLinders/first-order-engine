@@ -6,131 +6,31 @@ One options model per method, and ``AnalysisResult``: the SRM check, one compari
 challenger from the chosen method, the union of every part's risk flags and the settings echo.
 """
 
-import dataclasses
 import math
 from typing import Any, Dict, List, Optional, Union, get_args, get_origin
 
 import numpy as np
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, model_validator
 
 from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 from foe.core.models.bayesian import BayesianResult
-from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
+from foe.core.models.options import (
+    BayesianOptions,
+    ExactOptions,
+    FixedOptions,
+    GroupSequentialOptions,
+    MethodOptions,
+    SequentialOptions,
+)
+from foe.core.models.plan import PlanCheck
 from foe.core.models.recommendation import Recommendation
 from foe.core.models.sensitivity import Verdict
 from foe.core.models.rows import SrmCheck
-from foe.core.models.sequential_options import GSDSpendingMethod
-from foe.core.models.settings import (
-    AnalysisSettings,
-    BetaPriorSettings,
-    HistorySettings,
-    LiftPriorSettings,
-)
+from foe.core.models.settings import AnalysisSettings
 from foe.core.models.trajectory import GroupSequentialTrajectory, SequentialTrajectory
-
-
-# --------------------------------------------------------------------- #
-#  Options, one model per method
-# --------------------------------------------------------------------- #
-
-class FixedOptions(FoeModel):
-    """Options of ``method="fixed"``: the score test of ``FrequentistEngine.run_synthesis``."""
-
-    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED
-    reduction_factor: float = Field(
-        default=1.0,
-        gt=0.0,
-        description="Variance factor φ (see ExperimentInput.reduction_factor).",
-    )
-
-
-class ExactOptions(FoeModel):
-    """Options of ``method="exact"``: Boschloo's exact test (``BoschlooEngine``)."""
-
-    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED
-    max_visitors_per_arm: int = Field(
-        default=1000,
-        gt=0,
-        description="Refuse inputs with more visitors in an arm (runtime grows steeply).",
-    )
-    sampling_points: int = Field(
-        default=32, gt=0, description="Nuisance-parameter grid points of the exact test."
-    )
-
-
-def _as_dict(value: Any) -> Any:
-    """Accepts the engine's prior dataclasses (BetaPrior, LiftPrior, History) as well."""
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return dataclasses.asdict(value)
-    return value
-
-
-class BayesianOptions(FoeModel):
-    """
-    Options of ``method="bayesian"`` (``BayesianEngine.run_probability_analysis``).
-    The priors take the settings models or the engine's ``BetaPrior``, ``LiftPrior`` and
-    ``History``.
-    """
-
-    beta_prior: Optional[BetaPriorSettings] = Field(
-        default=None, description="Beta prior of every arm's rate; None: Beta(1, 1)."
-    )
-    lift_prior: Optional[LiftPriorSettings] = Field(
-        default=None, description="Normal prior on each challenger's log lift; None: N(0, 1)."
-    )
-    history: Optional[HistorySettings] = Field(
-        default=None,
-        description="History of the metric, split between the arms by visitors; None: none.",
-    )
-    n_samples: int = Field(default=100_000, gt=0, description="Monte Carlo draws.")
-    seed: Optional[int] = Field(
-        default=None, description="Seed of the draws; None: drawn, and echoed in the result."
-    )
-
-    @field_validator("beta_prior", "lift_prior", "history", mode="before")
-    @classmethod
-    def _accept_dataclasses(cls, value: Any) -> Any:
-        return _as_dict(value)
-
-
-class SequentialOptions(FoeModel):
-    """Options of ``method="sequential"``: the mixture sequential test (``SequentialEngine``)."""
-
-    tau: float = Field(
-        ..., gt=0.0, description="Mixing variance, tau = MDE² (MDE as an absolute difference)."
-    )
-    type_ii_error: float = Field(
-        default=0.2, gt=0.0, lt=1.0, description="Type II error of the futility boundary."
-    )
-    max_visitors: Optional[int] = Field(
-        default=None, gt=0, description="Challenger visitors at which the test stops; None: no cap."
-    )
-
-
-class GroupSequentialOptions(FoeModel):
-    """Options of ``method="group_sequential"`` (``GSDEngine``)."""
-
-    max_visitors: int = Field(
-        ..., gt=0, description="Planned visitors of challenger and control together (t = 1)."
-    )
-    spending_function: GSDSpendingMethod = GSDSpendingMethod.OBRIEN_FLEMING
-    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED
-
-
-MethodOptions = Union[
-    FixedOptions, ExactOptions, BayesianOptions, SequentialOptions, GroupSequentialOptions
-]
-
-OPTIONS_FOR = {
-    AnalysisMethod.FIXED: FixedOptions,
-    AnalysisMethod.EXACT: ExactOptions,
-    AnalysisMethod.BAYESIAN: BayesianOptions,
-    AnalysisMethod.SEQUENTIAL: SequentialOptions,
-    AnalysisMethod.GROUP_SEQUENTIAL: GroupSequentialOptions,
-}
 
 
 # --------------------------------------------------------------------- #
@@ -201,7 +101,8 @@ class AnalysisResult(FoeModel):
     change the primary, and ``methods_disagree`` is added when a verdict differs.
     ``guardrails`` and ``secondary`` stay empty until roadmap item B3.
     ``recommendation`` is None unless asked for (``analyze(recommend=True)`` or
-    ``foe.analysis.recommend``).
+    ``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan
+    (C1.2) and is None without one.
     """
 
     method: AnalysisMethod
@@ -228,6 +129,12 @@ class AnalysisResult(FoeModel):
     recommendation: Optional[Recommendation] = Field(
         default=None,
         description="The action the result supports; None unless asked for (recommend=True).",
+    )
+    plan_check: Optional[PlanCheck] = Field(
+        default=None,
+        description=(
+            "The analysis checked against its plan (analyze(plan=...)); None without a plan."
+        ),
     )
     risk_flags: RiskFlags
     analysis_settings: AnalysisSettings = Field(

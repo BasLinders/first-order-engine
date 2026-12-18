@@ -33,9 +33,9 @@ from foe.core.models import (
     Verdict,
     VerdictKind,
 )
+from foe.core.models.methods import FIXED_HORIZON
 
 _V = VerdictKind
-FIXED_HORIZON = (AnalysisMethod.FIXED, AnalysisMethod.EXACT, AnalysisMethod.BAYESIAN)
 
 
 def tail_level(result: AnalysisResult) -> float:
