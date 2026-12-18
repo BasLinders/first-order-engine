@@ -8,7 +8,6 @@ challenger from the chosen method, the union of every part's risk flags and the 
 
 import dataclasses
 import math
-from enum import Enum
 from typing import Any, Dict, List, Optional, Union, get_args, get_origin
 
 import numpy as np
@@ -19,7 +18,9 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
+from foe.core.models.methods import AnalysisMethod
 from foe.core.models.recommendation import Recommendation
+from foe.core.models.sensitivity import Verdict
 from foe.core.models.rows import SrmCheck
 from foe.core.models.sequential_options import GSDSpendingMethod
 from foe.core.models.settings import (
@@ -29,16 +30,6 @@ from foe.core.models.settings import (
     LiftPriorSettings,
 )
 from foe.core.models.trajectory import GroupSequentialTrajectory, SequentialTrajectory
-
-
-class AnalysisMethod(str, Enum):
-    """The method ``analyze()`` runs after the SRM check."""
-
-    FIXED = "fixed"
-    EXACT = "exact"
-    BAYESIAN = "bayesian"
-    SEQUENTIAL = "sequential"
-    GROUP_SEQUENTIAL = "group_sequential"
 
 
 # --------------------------------------------------------------------- #
@@ -172,13 +163,43 @@ RESULT_FOR = {
 }
 
 
+class SensitivityCheck(FoeModel):
+    """
+    One method run next to the primary on the same data (roadmap item C1.1). Its comparisons
+    are as its engine returns them; its verdicts are judged at the primary's one-tail level.
+    It never changes the primary's comparisons or recommendation.
+    """
+
+    method: AnalysisMethod
+    comparisons: List[Comparison] = Field(
+        ..., min_length=1, description="One per challenger, in arm order."
+    )
+    verdicts: List[Verdict] = Field(..., min_length=1, description="One per challenger.")
+    agrees: bool = Field(..., description="Every verdict agrees with the primary's.")
+    analysis_settings: AnalysisSettings = Field(
+        ..., description="The sensitivity method's own settings echo."
+    )
+
+    @model_validator(mode="after")
+    def _check_comparisons(self) -> "SensitivityCheck":
+        target = RESULT_FOR[self.method]
+        wrong = [type(c).__name__ for c in self.comparisons if not isinstance(c, target)]
+        if wrong:
+            raise ValueError(f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
+        if len(self.verdicts) != len(self.comparisons):
+            raise ValueError("verdicts must have one entry per comparison.")
+        return self
+
+
 class AnalysisResult(FoeModel):
     """
     Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.
 
     ``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag
     (``srm_detected``) means the comparisons should not be read until the mismatch is
-    explained. ``guardrails`` and ``secondary`` stay empty until roadmap item B3.
+    explained. ``sensitivity`` holds the other methods run on request (C1.1); they never
+    change the primary, and ``methods_disagree`` is added when a verdict differs.
+    ``guardrails`` and ``secondary`` stay empty until roadmap item B3.
     ``recommendation`` is None unless asked for (``analyze(recommend=True)`` or
     ``foe.analysis.recommend``).
     """
@@ -193,6 +214,13 @@ class AnalysisResult(FoeModel):
             "One per challenger, in arm order: FrequentistResult (fixed), BoschlooResult "
             "(exact), BayesianResult (bayesian), SequentialTrajectory (sequential) or "
             "GroupSequentialTrajectory (group_sequential)."
+        ),
+    )
+    sensitivity: List[SensitivityCheck] = Field(
+        default_factory=list,
+        description=(
+            "Other methods run on the same data on request (analyze(sensitivity=[...])); "
+            "they never change the primary. methods_disagree when a verdict differs."
         ),
     )
     guardrails: List[Any] = Field(default_factory=list, description="Always empty until B3.")

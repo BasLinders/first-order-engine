@@ -7,11 +7,12 @@ It runs the sample ratio mismatch check and then one method, and returns one
 the engine's input, calls it and collects the results. It keeps no state and writes no files.
 """
 
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
 from foe.analysis.recommend import recommend as recommend_action
+from foe.analysis.sensitivity import FIXED_HORIZON, verdicts
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
@@ -23,6 +24,8 @@ from foe.core.models import (
     ExactOptions,
     ExperimentInput,
     GroupSequentialOptions,
+    RiskFlag,
+    SensitivityCheck,
     SequentialDataPoint,
     SequentialOptions,
 )
@@ -50,6 +53,7 @@ def analyze(
     looks: Optional[Sequence[SequentialDataPoint]] = None,
     options: Union[MethodOptions, Dict[str, Any], None] = None,
     recommend: bool = False,
+    sensitivity: Optional[Sequence[Union[AnalysisMethod, str, MethodOptions]]] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -73,6 +77,11 @@ def analyze(
         options: The method's options model (or a dict of its fields): ``FixedOptions``,
             ``ExactOptions``, ``BayesianOptions``, ``SequentialOptions`` (``tau`` required)
             or ``GroupSequentialOptions`` (``max_visitors`` required). None: the defaults.
+        sensitivity: Other methods to run on the same data as sensitivity checks: names
+            (``"exact"``) or options models (``BayesianOptions(seed=1)``), each once and not
+            the primary. Only ``fixed``, ``exact`` and ``bayesian``, and only when the primary
+            is one of them. They never change the primary's comparisons or recommendation;
+            ``methods_disagree`` is added when a check's verdict differs from the primary's.
         recommend: Also fill ``recommendation`` with ``foe.analysis.recommend(result)``: the
             action the result supports, per challenger and overall, with its evidence.
             False (default): ``recommendation`` is None.
@@ -81,18 +90,23 @@ def analyze(
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
-        ``srm_alpha`` and ``expected_ratio``; ``recommendation`` when ``recommend`` is true.
+        ``srm_alpha``, ``expected_ratio`` and ``sensitivity_methods``; ``sensitivity``, one
+        ``SensitivityCheck`` per sensitivity method; ``recommendation`` when ``recommend`` is
+        true (from the primary only).
 
     Raises:
         ValueError: On invalid counts or labels, options of another method, an ``alpha``
-            with the Bayesian method, or ``looks`` missing, given to a method that does not
-            take them, or disagreeing with the counts.
+            with the Bayesian method, ``looks`` missing, given to a method that does not
+            take them, or disagreeing with the counts, or a sensitivity method that is not
+            allowed (sequential, the primary, twice, or a sequential primary). The exact
+            method raises above ``max_visitors_per_arm``, as a check too.
     """
     method = AnalysisMethod(method)
     variants = _labels(variants, len(visitors))
     opts = _options(method, options)
     alpha = _alpha(method, alpha)
     expected = _expected_split(expected_split, len(variants))
+    checks = _sensitivity(method, sensitivity)
 
     data = ExperimentInput(
         visitors=list(visitors),
@@ -110,9 +124,10 @@ def analyze(
 
     settings = comparisons[0].analysis_settings
     settings = AnalysisSettings(
-        **settings.model_dump(exclude={"srm_alpha", "expected_ratio"}),
+        **settings.model_dump(exclude={"srm_alpha", "expected_ratio", "sensitivity_methods"}),
         srm_alpha=SRM_ALPHA,
         expected_ratio=expected,
+        sensitivity_methods=[m for m, _ in checks] or None,
     )
     flags = list(srm.risk_flags)
     for comparison in comparisons:
@@ -128,6 +143,26 @@ def analyze(
         risk_flags=ordered_flags(flags),
         analysis_settings=settings,
     )
+    if checks:
+        done = []
+        for index, (check_method, check_opts) in enumerate(checks):
+            check_data = data.model_copy(update={
+                "alternative": getattr(check_opts, "alternative",
+                                       AlternativeHypothesis.TWO_SIDED),
+                "reduction_factor": getattr(check_opts, "reduction_factor", 1.0),
+            })
+            found = _run(check_method, check_opts, check_data, alpha, None)
+            rows = verdicts(result, found, index)
+            done.append(SensitivityCheck(
+                method=check_method, comparisons=found, verdicts=rows,
+                agrees=all(v.agrees for v in rows),
+                analysis_settings=found[0].analysis_settings,
+            ))
+        if not all(c.agrees for c in done):
+            flags.append(RiskFlag.METHODS_DISAGREE)
+        result = result.model_copy(
+            update={"sensitivity": done, "risk_flags": ordered_flags(flags)}
+        )
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result
@@ -168,6 +203,39 @@ def _options(
             f"method {method.value!r} takes {cls.__name__}, got {type(options).__name__}."
         )
     return options
+
+
+def _sensitivity(
+    method: AnalysisMethod,
+    items: Optional[Sequence[Union[AnalysisMethod, str, MethodOptions]]],
+) -> List[Tuple[AnalysisMethod, MethodOptions]]:
+    """The sensitivity methods with their options, in order, after checking them."""
+    if not items:
+        return []
+    if isinstance(items, (str, AnalysisMethod)) or not isinstance(items, Sequence):
+        raise ValueError("sensitivity takes a list of method names or options models.")
+    if method not in FIXED_HORIZON:
+        raise ValueError(f"method {method.value!r} takes no sensitivity checks.")
+    by_options = {cls: m for m, cls in OPTIONS_FOR.items()}
+    out: List[Tuple[AnalysisMethod, MethodOptions]] = []
+    for item in items:
+        if isinstance(item, (str, AnalysisMethod)):
+            check = AnalysisMethod(item)
+            opts = None
+        elif type(item) in by_options:
+            check, opts = by_options[type(item)], item
+        else:
+            raise ValueError(
+                f"sensitivity takes method names or options models, got {type(item).__name__}."
+            )
+        if check not in FIXED_HORIZON:
+            raise ValueError(f"{check.value!r} cannot be a sensitivity check.")
+        if check == method:
+            raise ValueError(f"{check.value!r} is the primary method.")
+        if any(check == m for m, _ in out):
+            raise ValueError(f"{check.value!r} appears twice in sensitivity.")
+        out.append((check, _options(check, opts)))
+    return out
 
 
 def _alpha(method: AnalysisMethod, alpha: Optional[float]) -> Optional[float]:

@@ -10,6 +10,18 @@
       "title": "AlternativeHypothesis",
       "type": "string"
     },
+    "AnalysisMethod": {
+      "description": "The method ``analyze()`` runs after the SRM check.",
+      "enum": [
+        "fixed",
+        "exact",
+        "bayesian",
+        "sequential",
+        "group_sequential"
+      ],
+      "title": "AnalysisMethod",
+      "type": "string"
+    },
     "AnalysisSettings": {
       "description": "How a result was computed: the settings as used, a fingerprint of the\ndata, the caller's look identifier and the FOE version. ``None`` marks a\nsetting the method does not use. See docs/stability.md.",
       "properties": {
@@ -330,6 +342,22 @@
           "default": null,
           "description": "Seed that reproduces this call when passed back as seed=.",
           "title": "Seed"
+        },
+        "sensitivity_methods": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AnalysisMethod"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Methods analyze() ran as sensitivity checks next to the primary, in order; None outside analyze() or when none were asked for.",
+          "title": "Sensitivity Methods"
         },
         "spending_function": {
           "anyOf": [
@@ -706,7 +734,8 @@
         "separation",
         "not_converged",
         "term_not_estimable",
-        "continuity_correction_applied"
+        "continuity_correction_applied",
+        "methods_disagree"
       ],
       "title": "RiskFlag",
       "type": "string"

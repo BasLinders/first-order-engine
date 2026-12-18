@@ -1,6 +1,24 @@
 # One primary analysis (roadmap item C1.1)
 
-Status: **accepted 2026-12-18**; decisions in §9. Nothing is implemented yet.
+Status: **implemented 2026-12-18**; decisions in §9. Settled during implementation:
+
+- **Each `Verdict` carries the primary's verdict** (`primary_verdict`) and its own `agrees`, so
+  a reader sees both sides without reading the A2 rows. The primary's verdict is computed from
+  its fields by the same rule as the check's. It equals A2's `ship` / `harm_shown`, except with
+  a `look_id`, where A2 says `continue_collecting_data` whatever the data show.
+- **A fourth verdict, `untestable`**, for a comparison with `insufficient_variance`. Such a
+  challenger is not compared (`agrees` is true), as §6 says.
+- **The frequentist verdict is strict** (p < 2τ), as `is_significant` is (p < alpha).
+- **Where the models live.** `SensitivityCheck` is in `foe/core/models/analysis.py`, next to the
+  `Comparison` union it uses; `Verdict` and `VerdictKind` are in `foe/core/models/sensitivity.py`.
+  `AnalysisMethod` moved to `foe/core/models/methods.py` so that `AnalysisSettings` can type
+  `sensitivity_methods` with it; it is still exported from the same packages.
+- **A check runs with its own options and alternative**, on the call's counts, alpha (0.05 when
+  the primary is Bayesian) and `look_id`.
+- **The exact method has no calibration rows** (§7): one analysis takes about 2 seconds at 100
+  visitors an arm, too slow for Monte Carlo rows.
+- **Tests**: `tests/test_sensitivity.py`, 37 tests in about 8 s; calibration module
+  `tests/calibration/test_methods_disagree.py`, 40 rows, about 1½ minutes on 8 workers.
 
 ## 1. Goal
 
@@ -89,7 +107,9 @@ SensitivityCheck
 
 Verdict
   variant: str
-  verdict: benefit | harm | none        (VerdictKind)
+  verdict: benefit | harm | none | untestable   (VerdictKind)
+  primary_verdict: VerdictKind          the primary's verdict at the same level
+  agrees: bool                          verdict == primary_verdict, or either is untestable
   tail_level: float                     τ
   evidence: Evidence                    p_value or probability_beats_control, with its field
                                         path ("sensitivity[0].comparisons[1].p_value")
@@ -97,8 +117,8 @@ Verdict
 
 `sensitivity` takes method names or options models (the options model names its method, as
 `options=` does for the primary). A method may appear once and not as the primary. The primary's
-own verdicts are on its A2 `by_variant` rows (`ship`, `harm_shown`), so `AnalysisResult` gains
-no field for them. `analysis_settings` gains `sensitivity_methods` (the list, in order); the
+own verdicts are on each `Verdict` (`primary_verdict`), so `AnalysisResult` gains no field
+for them. `analysis_settings` gains `sensitivity_methods` (the list, in order); the
 primary is `method`.
 
 `recommend()` reads only the primary. `methods_disagree` is a diagnostic flag, so under A2's
@@ -136,23 +156,43 @@ The primary's numbers cannot change: a unit test checks that every comparison, f
 recommendation are identical with and without `sensitivity` (apart from `methods_disagree` and
 `analysis_settings.sensitivity_methods`).
 
-Reference rows in a new calibration module, `tests/calibration/test_methods_disagree.py`: the rate of
-`methods_disagree` for each primary / sensitivity pair on the A2 recommendation grid, under no
-difference and under ±10% and ±20% lifts, with one and three challengers and unequal arms. They
-are reference rows, not claims: there is no nominal rate for disagreement. The exact method
-appears only at small sizes (100 and 400 visitors an arm), with fewer replicates.
+Reference rows in the calibration module `tests/calibration/test_methods_disagree.py`: the rate
+of `methods_disagree` for the fixed primary with a Bayesian check and the Bayesian primary with a
+fixed check, each replicate through `analyze` end to end. Designs: base rates 1% and 5%, 5,000
+control visitors, equal arms and 4:1, one and three challengers; the first challenger moved by
+−20%, −10%, 0, +10% and +20%; 1,000 replicates. They are reference rows, not claims: there is no
+nominal rate for disagreement. The exact method has none: at about 2 seconds an analysis even at
+100 visitors an arm, a Monte Carlo row is out of reach.
+
+Results (share of experiments with `methods_disagree`, range over the five lifts):
+
+| Design | Fixed primary, Bayesian check | Bayesian primary, fixed check |
+|---|---|---|
+| 1%, equal arms, 1 challenger | 0.3–0.8% | 0.6–1.2% |
+| 1%, equal arms, 3 challengers | 0.4–1.6% | 1.1–1.8% |
+| 1%, 4:1, 1 challenger | 0.5–4.3% | 1.1–5.0% |
+| 1%, 4:1, 3 challengers | 1.1–3.1% | 2.0–5.3% |
+| 5%, equal arms, 1 challenger | 0.3–0.5% | 0.1–1.2% |
+| 5%, equal arms, 3 challengers | 0.6–0.9% | 0.5–1.7% |
+| 5%, 4:1, 1 challenger | 0.5–2.5% | 0.9–2.1% |
+| 5%, 4:1, 3 challengers | 0.5–2.1% | 1.1–2.5% |
+
+With equal arms the methods disagree in at most 1.8% of experiments. With unequal arms, more at
+the 1% base rate and most when the challenger is worse (−20%), up to 5.3%: there the normal
+approximation of the fixed test and the Beta prior shared by arms of different size (C1.15)
+weigh the data differently. The flag fires where the conclusion really depends on the method.
 
 ## 8. Code, tests, versions
 
-- `foe/core/models/sensitivity.py`: `SensitivityCheck`, `Verdict`, `VerdictKind`; exported, with
-  schemas.
+- `foe/core/models/sensitivity.py`: `Verdict`, `VerdictKind`; `SensitivityCheck` in
+  `analysis.py`; exported, with schemas.
 - `foe/analysis/sensitivity.py`: τ, the verdicts, the comparison; `facade.py` runs the
   sensitivity methods after the primary.
 - `RiskFlag.METHODS_DISAGREE` (diagnostic), `docs/risk-flags.md`.
 - Tests `tests/test_sensitivity.py`: τ for each primary, verdicts on hand-edited results, the
-  primary unchanged, refused combinations, JSON round trip.
-- Release: additive, 3.5.0 with A2 (or 3.6.0 if 3.5.0 ships first). Fragment
-  `sensitivity-checks.added.md`.
+  primary unchanged, a real disagreement, refused combinations, JSON round trip and evidence
+  paths.
+- Release: additive, 3.5.0 with A2. Fragment `sensitivity-checks.added.md`.
 
 ## 9. Decisions
 

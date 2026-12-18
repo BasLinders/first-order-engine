@@ -19,6 +19,7 @@ from pydantic import Field
 from foe.core.models.base import FoeModel
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
+from foe.core.models.methods import AnalysisMethod
 from foe.core.models.sequential_options import GSDSpendingMethod
 from foe.core.version import __version__
 
@@ -139,6 +140,13 @@ class AnalysisSettings(FoeModel):
     srm_alpha: Optional[float] = Field(
         default=None,
         description="Level of the sample ratio mismatch check that analyze() runs first.",
+    )
+    sensitivity_methods: Optional[List[AnalysisMethod]] = Field(
+        default=None,
+        description=(
+            "Methods analyze() ran as sensitivity checks next to the primary, in order; "
+            "None outside analyze() or when none were asked for."
+        ),
     )
 
 

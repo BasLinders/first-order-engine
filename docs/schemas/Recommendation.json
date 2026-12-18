@@ -121,7 +121,8 @@
         "separation",
         "not_converged",
         "term_not_estimable",
-        "continuity_correction_applied"
+        "continuity_correction_applied",
+        "methods_disagree"
       ],
       "title": "RiskFlag",
       "type": "string"

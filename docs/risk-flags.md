@@ -39,6 +39,7 @@ Each code has one fixed severity:
 | `not_converged` | diagnostic | each term of `run_interaction_analysis` | the fit stopped at the iteration cap without separation | Treat the estimates as unreliable. |
 | `term_not_estimable` | diagnostic | that term of `run_interaction_analysis` | the term's variant combinations have no data, so it was left out of the model | The term has no estimate; the others are unaffected. |
 | `continuity_correction_applied` | diagnostic | terms of `InteractionEngine.screen_pairwise_interactions` | a variant combination of the pair is at 0% or 100%, so 0.5 was added to every combination | Treat that pair's estimates with caution. |
+| `methods_disagree` | diagnostic | `AnalysisResult` (with `analyze(sensitivity=[...])`) | a sensitivity check's verdict (benefit, harm or none) differs from the primary's for some challenger, both judged at the primary's one-tail level. The primary's comparisons and recommendation are unchanged | The conclusion depends on the method: the data are near a threshold, or the methods' assumptions matter here (small counts, unequal arms). Report the primary and say that the check disagrees; do not switch to the method that agrees with you. |
 
 ## What no flag can catch: heavy tails in tests of means
 
