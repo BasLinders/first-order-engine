@@ -11,12 +11,14 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
+from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
-from foe.analysis.sensitivity import FIXED_HORIZON, verdicts
+from foe.analysis.sensitivity import verdicts
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
     AnalysisMethod,
+    AnalysisPlan,
     AnalysisResult,
     AnalysisSettings,
     ArmSummary,
@@ -29,13 +31,13 @@ from foe.core.models import (
     SequentialDataPoint,
     SequentialOptions,
 )
-from foe.core.models.analysis import OPTIONS_FOR, MethodOptions
+from foe.core.models.options import OPTIONS_FOR, MethodOptions
 from foe.core.models.flags import ordered_flags
+from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON
 from foe.frequentist import BoschlooEngine, FrequentistEngine
 from foe.sequential import GSDEngine, SequentialEngine, TestType
 from foe.srm import SRMEngine
 
-DEFAULT_ALPHA = 0.05
 # Level of the SRM check: FOE's SRM alpha, as SRMEngine.calculate_chi_squared's default.
 SRM_ALPHA = 0.01
 
@@ -46,7 +48,7 @@ def analyze(
     variants: Sequence[str],
     visitors: Sequence[int],
     conversions: Sequence[int],
-    method: Union[AnalysisMethod, str] = AnalysisMethod.FIXED,
+    method: Union[AnalysisMethod, str, None] = None,
     expected_split: Optional[Sequence[float]] = None,
     alpha: Optional[float] = None,
     look_id: Optional[str] = None,
@@ -54,6 +56,9 @@ def analyze(
     options: Union[MethodOptions, Dict[str, Any], None] = None,
     recommend: bool = False,
     sensitivity: Optional[Sequence[Union[AnalysisMethod, str, MethodOptions]]] = None,
+    plan: Union[AnalysisPlan, Dict[str, Any], None] = None,
+    plan_hash: Optional[str] = None,
+    metric: Optional[str] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -65,7 +70,7 @@ def analyze(
         method: ``fixed`` (score test, ``FrequentistEngine.run_synthesis``), ``exact``
             (Boschloo, ``BoschlooEngine``), ``bayesian`` (``BayesianEngine``), ``sequential``
             (mixture sequential test, ``SequentialEngine``) or ``group_sequential``
-            (``GSDEngine``).
+            (``GSDEngine``). None: the plan's method, or ``fixed`` without a plan.
         expected_split: Planned traffic weights per variant for the SRM check; None: equal.
         alpha: Significance level before the correction across challengers; None: 0.05. The
             Bayesian method has no level and raises if one is given.
@@ -85,6 +90,16 @@ def analyze(
         recommend: Also fill ``recommendation`` with ``foe.analysis.recommend(result)``: the
             action the result supports, per challenger and overall, with its evidence.
             False (default): ``recommendation`` is None.
+        plan: The ``AnalysisPlan`` written before the data (or a dict of its fields). It
+            supplies ``method``, ``alpha``, ``options``, ``expected_split`` and
+            ``sensitivity`` when they are not given; a given one that differs, and every
+            other difference from the plan, is listed in ``plan_check`` and flagged
+            (``metric_added_post_hoc``, ``method_changed``, ``alpha_changed``,
+            ``options_changed``, ``arms_changed``, ``stopped_before_plan``).
+        plan_hash: The plan's hash as recorded before the data; raises if the plan's hash
+            differs. Needs ``plan``.
+        metric: The metric analysed, checked against the plan's ``primary_metric``; None:
+            the plan's. Needs ``plan``.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -92,16 +107,36 @@ def analyze(
         mismatch before reading them); ``analysis_settings``, the method's echo with
         ``srm_alpha``, ``expected_ratio`` and ``sensitivity_methods``; ``sensitivity``, one
         ``SensitivityCheck`` per sensitivity method; ``recommendation`` when ``recommend`` is
-        true (from the primary only).
+        true (from the primary only); ``plan_check`` with a plan, its hash also in
+        ``analysis_settings.plan_hash``.
 
     Raises:
         ValueError: On invalid counts or labels, options of another method, an ``alpha``
             with the Bayesian method, ``looks`` missing, given to a method that does not
             take them, or disagreeing with the counts, or a sensitivity method that is not
             allowed (sequential, the primary, twice, or a sequential primary). The exact
-            method raises above ``max_visitors_per_arm``, as a check too.
+            method raises above ``max_visitors_per_arm``, as a check too. Also on an invalid
+            plan, a ``plan_hash`` that is not the plan's, ``plan_hash`` or ``metric`` without
+            a plan, and other variants than the plan's with no ``expected_split`` when the
+            plan has one.
     """
-    method = AnalysisMethod(method)
+    if plan is None:
+        if plan_hash is not None or metric is not None:
+            raise ValueError("plan_hash and metric are checked against a plan; give plan.")
+        method = AnalysisMethod(method) if method is not None else AnalysisMethod.FIXED
+    else:
+        plan = as_plan(plan)
+        if plan_hash is not None and plan_hash != plan.plan_hash():
+            raise ValueError(
+                f"The plan's hash {plan.plan_hash()} differs from the recorded {plan_hash}: "
+                "the plan has changed since it was recorded."
+            )
+        chosen = resolve(plan, variants, method, alpha, options, expected_split,
+                         sensitivity, metric)
+        method, alpha, options = chosen.method, chosen.alpha, chosen.options
+        expected_split, sensitivity, metric = (
+            chosen.expected_split, chosen.sensitivity, chosen.metric
+        )
     variants = _labels(variants, len(visitors))
     opts = _options(method, options)
     alpha = _alpha(method, alpha)
@@ -123,15 +158,33 @@ def analyze(
     comparisons = _run(method, opts, data, alpha, frame)
 
     settings = comparisons[0].analysis_settings
+    plan_check = None
+    if plan is not None:
+        plan_check = check_plan(
+            plan,
+            metric=metric,
+            method=method,
+            alpha=alpha,
+            options=opts,
+            variants=variants,
+            expected_split=expected_split,
+            sensitivity=[o for _, o in checks],
+            visitors=sum(data.visitors),
+        )
     settings = AnalysisSettings(
-        **settings.model_dump(exclude={"srm_alpha", "expected_ratio", "sensitivity_methods"}),
+        **settings.model_dump(
+            exclude={"srm_alpha", "expected_ratio", "sensitivity_methods", "plan_hash"}
+        ),
         srm_alpha=SRM_ALPHA,
         expected_ratio=expected,
         sensitivity_methods=[m for m, _ in checks] or None,
+        plan_hash=plan_check.plan_hash if plan_check else None,
     )
     flags = list(srm.risk_flags)
     for comparison in comparisons:
         flags += comparison.risk_flags
+    if plan_check is not None:
+        flags += [d.flag for d in plan_check.deviations if d.flag is not None]
     result = AnalysisResult(
         method=method,
         arms=[
@@ -142,6 +195,7 @@ def analyze(
         comparisons=comparisons,
         risk_flags=ordered_flags(flags),
         analysis_settings=settings,
+        plan_check=plan_check,
     )
     if checks:
         done = []

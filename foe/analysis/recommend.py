@@ -9,8 +9,8 @@ read back from JSON.
 Rules per challenger (note section 4):
 
 - fixed, exact: significant with a higher rate: ship; otherwise do_not_ship (a significant
-  lower rate sets harm_shown). With a look_id (repeated looks) every challenger is
-  continue_collecting_data.
+  lower rate sets harm_shown). With a look_id (repeated looks), or stopped_before_plan (fewer
+  visitors than the analysis plan's, C1.2), every challenger is continue_collecting_data.
 - bayesian: P(beat control) >= 0.95 ** (1 / k) for k challengers: ship; <= 0.10:
   do_not_ship; otherwise continue_collecting_data. harm_shown at <= 1 - 0.95 ** (1 / k).
 - sequential (mSPRT): the first look whose status is winner (ship) or significant_loss
@@ -102,10 +102,16 @@ def recommend(result: AnalysisResult) -> Recommendation:
             variants.sort(key=lambda v: -rate[v])
         lead = _lead(action, variants)
     sentences = [lead] + [text for _, text in rows]
-    if caveats:
+    # stopped_before_plan sets the action of a fixed or exact primary (rule_version "2").
+    acted_on = (
+        {RiskFlag.STOPPED_BEFORE_PLAN}
+        if result.method in (AnalysisMethod.FIXED, AnalysisMethod.EXACT) else set()
+    )
+    others = [f for f in caveats if f not in acted_on]
+    if others:
         sentences.append(
             "Diagnostic flags, which do not change the action: "
-            + ", ".join(f.value for f in ordered_flags(caveats))
+            + ", ".join(f.value for f in ordered_flags(others))
             + "."
         )
     return Recommendation(
@@ -200,6 +206,16 @@ def _fixed(
             f"({p}); keep collecting data and analyse once at the planned sample without a "
             "look_id, or use a sequential method."
         )
+    if RiskFlag.STOPPED_BEFORE_PLAN in result.risk_flags:
+        row = VariantRecommendation(
+            variant=name, action=_A.CONTINUE_COLLECTING_DATA, harm_shown=False,
+            evidence=evidence,
+        )
+        return row, (
+            f"{name}: the analysis is before the planned sample{_planned(result)}, where a "
+            f"fixed-horizon test is not valid ({p}); keep collecting data and analyse at the "
+            "planned sample."
+        )
     alternative = settings.alternative or AlternativeHypothesis.TWO_SIDED
     better = c.is_significant and diff > 0 and alternative != AlternativeHypothesis.LESS
     worse = c.is_significant and diff < 0 and alternative != AlternativeHypothesis.GREATER
@@ -216,6 +232,17 @@ def _fixed(
         )
     return VariantRecommendation(variant=name, action=action, harm_shown=worse,
                                  evidence=evidence), text
+
+
+def _planned(result: AnalysisResult) -> str:
+    """The visitors analysed and planned, from the plan check; empty without one."""
+    check = result.plan_check
+    if check is None:
+        return ""
+    row = next((d for d in check.deviations if d.field == "planned_visitors"), None)
+    if row is None:
+        return ""
+    return f" ({row.used:,} of the planned {row.planned:,} visitors)"
 
 
 def _bayesian(name: str, path: str, c, k: int) -> Tuple[VariantRecommendation, str]:

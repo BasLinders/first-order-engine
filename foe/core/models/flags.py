@@ -56,6 +56,14 @@ class RiskFlag(str, Enum):
     # Diagnostic: sensitivity checks of analyze().
     METHODS_DISAGREE = "methods_disagree"
 
+    # Diagnostic: analyze() checked against an analysis plan.
+    METRIC_ADDED_POST_HOC = "metric_added_post_hoc"
+    METHOD_CHANGED = "method_changed"
+    ALPHA_CHANGED = "alpha_changed"
+    OPTIONS_CHANGED = "options_changed"
+    ARMS_CHANGED = "arms_changed"
+    STOPPED_BEFORE_PLAN = "stopped_before_plan"
+
     @property
     def is_gating(self) -> bool:
         """True for gating codes: resolve them before reading the result."""

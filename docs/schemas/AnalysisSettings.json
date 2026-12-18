@@ -427,6 +427,20 @@
       "description": "Monte Carlo draws.",
       "title": "N Samples"
     },
+    "plan_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "SHA-256 of the analysis plan analyze() was given; None without a plan.",
+      "title": "Plan Hash"
+    },
     "power": {
       "anyOf": [
         {

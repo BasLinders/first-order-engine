@@ -122,7 +122,13 @@
         "not_converged",
         "term_not_estimable",
         "continuity_correction_applied",
-        "methods_disagree"
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan"
       ],
       "title": "RiskFlag",
       "type": "string"
@@ -183,7 +189,7 @@
       "type": "array"
     },
     "caveats": {
-      "description": "The result's diagnostic flags, carried for the reader; they do not change the action.",
+      "description": "The result's diagnostic flags, carried for the reader; they do not change the action, except stopped_before_plan on a fixed or exact primary.",
       "items": {
         "$ref": "#/$defs/RiskFlag"
       },
@@ -196,7 +202,7 @@
       "type": "string"
     },
     "rule_version": {
-      "default": "1",
+      "default": "2",
       "description": "Version of the decision rules; bumped when one changes.",
       "title": "Rule Version",
       "type": "string"

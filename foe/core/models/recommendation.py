@@ -15,7 +15,8 @@ from pydantic import Field
 from foe.core.models.base import FoeModel
 from foe.core.models.flags import RiskFlags
 
-RULE_VERSION = "1"
+# "2" (C1.2): stopped_before_plan on a fixed or exact primary gives continue_collecting_data.
+RULE_VERSION = "2"
 
 
 class RecommendedAction(str, Enum):
@@ -111,7 +112,7 @@ class Recommendation(FoeModel):
     caveats: RiskFlags = Field(
         default_factory=list,
         description="The result's diagnostic flags, carried for the reader; they do not change "
-        "the action.",
+        "the action, except stopped_before_plan on a fixed or exact primary.",
     )
     rule_version: str = Field(
         default=RULE_VERSION, description="Version of the decision rules; bumped when one changes."

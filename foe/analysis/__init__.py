@@ -1,13 +1,16 @@
 """
 foe.analysis: ``analyze()``, one entry point for a conversion experiment: the sample ratio
 mismatch check, then one method (fixed, exact, Bayesian, sequential or group-sequential), in
-one ``AnalysisResult``; and ``recommend()``, the action such a result supports (roadmap A2).
+one ``AnalysisResult``; ``recommend()``, the action such a result supports (roadmap A2); and
+the analysis plan that ``analyze(plan=...)`` checks itself against (``AnalysisPlan``,
+``plan_hash``; roadmap C1.2).
 
 Import from this package (``from foe.analysis import analyze``) or from ``foe``; the
 submodules are an implementation detail.
 """
 
 from foe.analysis.facade import DEFAULT_ALPHA, SRM_ALPHA, analyze
+from foe.analysis.plan import plan_hash
 from foe.analysis.recommend import recommend
 from foe.core.models.analysis import (
     AnalysisMethod,
@@ -20,6 +23,7 @@ from foe.core.models.analysis import (
     SensitivityCheck,
     SequentialOptions,
 )
+from foe.core.models.plan import AnalysisPlan, PlanCheck, PlanDeviation, PlannedCheck
 from foe.core.models.sensitivity import Verdict, VerdictKind
 from foe.core.models.recommendation import (
     Evidence,
@@ -31,6 +35,7 @@ from foe.core.models.recommendation import (
 
 __all__ = [
     "AnalysisMethod",
+    "AnalysisPlan",
     "AnalysisResult",
     "ArmSummary",
     "BayesianOptions",
@@ -40,6 +45,9 @@ __all__ = [
     "ExactOptions",
     "FixedOptions",
     "GroupSequentialOptions",
+    "PlanCheck",
+    "PlanDeviation",
+    "PlannedCheck",
     "Recommendation",
     "RecommendedAction",
     "SRM_ALPHA",
@@ -49,5 +57,6 @@ __all__ = [
     "Verdict",
     "VerdictKind",
     "analyze",
+    "plan_hash",
     "recommend",
 ]

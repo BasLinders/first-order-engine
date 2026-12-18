@@ -1,0 +1,275 @@
+"""
+The analysis plan (roadmap item C1.2; design note docs/dev/design/analysis-plan.md).
+
+An ``AnalysisPlan`` holds the choices ``analyze()`` makes, written before the data: the primary
+metric, the variants and their split, the method with its alpha and options, the sensitivity
+methods and, for a fixed-horizon method, the planned visitors. ``plan_hash()`` fingerprints it,
+so the caller can record the hash where its date is on record. ``analyze(plan=...)`` takes its
+choices from the plan and reports every difference in a ``PlanCheck``.
+
+The plan holds only what ``analyze()`` can check (note decision 1). ``mde``, ``power``,
+``experiment_id`` and ``notes`` are recorded for people; ``mde`` is checked against tau for the
+mixture sequential test.
+"""
+
+import hashlib
+import json
+import math
+from typing import Any, Dict, List, Optional
+
+from pydantic import Field, field_validator, model_validator
+
+from foe.core.models.base import FoeModel
+from foe.core.models.flags import RiskFlag
+from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON, AnalysisMethod
+from foe.core.models.options import OPTIONS_FOR, MethodOptions, SequentialOptions
+
+_METHOD_OF = {cls: method for method, cls in OPTIONS_FOR.items()}
+
+
+def _method_options(method: AnalysisMethod, value: Any) -> Any:
+    """``value`` as the options model of ``method``: defaults for None, a dict validated by
+    that method's model, a model of another method refused."""
+    cls = OPTIONS_FOR[method]
+    if value is None:
+        required = [n for n, f in cls.model_fields.items() if f.is_required()]
+        if required:
+            raise ValueError(
+                f"method {method.value!r} needs options ({cls.__name__}) with "
+                f"{', '.join(required)}."
+            )
+        return cls()
+    if isinstance(value, dict):
+        return cls.model_validate(value)
+    if not isinstance(value, cls):
+        raise ValueError(
+            f"method {method.value!r} takes {cls.__name__}, got {type(value).__name__}."
+        )
+    return value
+
+
+class PlannedCheck(FoeModel):
+    """One sensitivity method of a plan, with its options (defaults filled in)."""
+
+    method: AnalysisMethod
+    options: MethodOptions
+
+    @model_validator(mode="before")
+    @classmethod
+    def _options_of_method(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "method" in data:
+            method = AnalysisMethod(data["method"])
+            if method not in FIXED_HORIZON:
+                raise ValueError(f"{method.value!r} cannot be a sensitivity check.")
+            data = {**data, "method": method,
+                    "options": _method_options(method, data.get("options"))}
+        return data
+
+
+class AnalysisPlan(FoeModel):
+    """
+    The choices of one experiment's analysis, written before the data (roadmap item C1.2).
+
+    Validated when built: the options belong to the method (None: its defaults, filled in),
+    alpha is refused for the Bayesian method (None: 0.05 for the others, filled in), the
+    sensitivity methods follow ``analyze()``'s rules, ``expected_split`` has one weight per
+    variant, ``planned_visitors`` is given for the fixed-horizon methods and refused for the
+    sequential ones (their horizon is in their options), and with the mixture sequential test a
+    given ``mde`` satisfies tau = mde².
+    """
+
+    experiment_id: Optional[str] = Field(
+        default=None, description="The caller's identifier of the experiment; recorded, hashed."
+    )
+    primary_metric: str = Field(
+        ..., min_length=1, description="The metric analyze() decides on (analyze(metric=...))."
+    )
+    variants: List[str] = Field(..., min_length=2, description="Variant labels, control first.")
+    expected_split: Optional[List[float]] = Field(
+        default=None, description="Planned traffic weights per variant; None: equal."
+    )
+    method: AnalysisMethod = Field(..., description="The primary method.")
+    alpha: Optional[float] = Field(
+        default=None,
+        description="Significance level before correction; None for the Bayesian method.",
+    )
+    options: Optional[MethodOptions] = Field(
+        default=None, description="The method's options model, defaults filled in."
+    )
+    sensitivity: List[PlannedCheck] = Field(
+        default_factory=list, description="Sensitivity methods (C1.1), in order."
+    )
+    planned_visitors: Optional[int] = Field(
+        default=None,
+        gt=0,
+        description=(
+            "Visitors of all arms together at the planned analysis; fixed-horizon methods "
+            "only (fixed, exact, bayesian)."
+        ),
+    )
+    mde: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        description=(
+            "Minimum detectable effect, an absolute difference in rate; recorded (checked "
+            "against tau = mde² for the sequential method)."
+        ),
+    )
+    power: Optional[float] = Field(
+        default=None, gt=0.0, lt=1.0, description="Planned power at the MDE; recorded."
+    )
+    notes: Optional[str] = Field(default=None, description="Free text; recorded, hashed.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill(cls, data: Any) -> Any:
+        """Fills the options and alpha with their defaults and turns the sensitivity methods
+        (names, options models or PlannedCheck dicts) into PlannedChecks."""
+        if not isinstance(data, dict) or "method" not in data:
+            return data
+        data = dict(data)
+        method = AnalysisMethod(data["method"])
+        data["method"] = method
+        data["options"] = _method_options(method, data.get("options"))
+        if method != AnalysisMethod.BAYESIAN and data.get("alpha") is None:
+            data["alpha"] = DEFAULT_ALPHA
+        items = data.get("sensitivity") or []
+        if isinstance(items, (str, AnalysisMethod)) or not isinstance(items, (list, tuple)):
+            raise ValueError("sensitivity takes a list of method names or options models.")
+        checks = []
+        for item in items:
+            if isinstance(item, (str, AnalysisMethod)):
+                checks.append({"method": AnalysisMethod(item)})
+            elif type(item) in _METHOD_OF:
+                checks.append({"method": _METHOD_OF[type(item)], "options": item})
+            else:
+                checks.append(item)
+        data["sensitivity"] = checks
+        return data
+
+    @field_validator("variants")
+    @classmethod
+    def _labels(cls, labels: List[str]) -> List[str]:
+        if not all(labels):
+            raise ValueError("variants must be non-empty strings.")
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"variants must be unique; got {labels}.")
+        return labels
+
+    @model_validator(mode="after")
+    def _check(self) -> "AnalysisPlan":
+        method = self.method
+        if method == AnalysisMethod.BAYESIAN:
+            if self.alpha is not None:
+                raise ValueError("The Bayesian method has no significance level; leave alpha None.")
+        elif not 0.0 < self.alpha < 1.0:
+            raise ValueError(f"alpha must be between 0 and 1; got {self.alpha}.")
+        if self.expected_split is not None:
+            if len(self.expected_split) != len(self.variants):
+                raise ValueError(
+                    f"expected_split has {len(self.expected_split)} weights for "
+                    f"{len(self.variants)} variants."
+                )
+            if not all(w > 0 for w in self.expected_split):
+                raise ValueError("expected_split weights must be positive.")
+        seen = []
+        for check in self.sensitivity:
+            if method not in FIXED_HORIZON:
+                raise ValueError(f"method {method.value!r} takes no sensitivity checks.")
+            if check.method not in FIXED_HORIZON:
+                raise ValueError(f"{check.method.value!r} cannot be a sensitivity check.")
+            if check.method == method:
+                raise ValueError(f"{check.method.value!r} is the primary method.")
+            if check.method in seen:
+                raise ValueError(f"{check.method.value!r} appears twice in sensitivity.")
+            seen.append(check.method)
+        if method in FIXED_HORIZON:
+            if self.planned_visitors is None:
+                raise ValueError(
+                    f"method {method.value!r} needs planned_visitors: the visitors of all "
+                    "arms together at the planned analysis."
+                )
+        elif self.planned_visitors is not None:
+            raise ValueError(
+                f"method {method.value!r} takes no planned_visitors; its horizon is "
+                "max_visitors in its options."
+            )
+        if (
+            isinstance(self.options, SequentialOptions)
+            and self.mde is not None
+            and not math.isclose(self.options.tau, self.mde ** 2, rel_tol=1e-9)
+        ):
+            raise ValueError(
+                f"tau ({self.options.tau}) must equal mde² ({self.mde ** 2}) for the "
+                "sequential method."
+            )
+        return self
+
+    def canonical(self) -> Dict[str, Any]:
+        """The plan as hashed: JSON values, None and empty lists left out, and the Bayesian
+        ``seed`` left out (note section 4)."""
+        return _prune(self.model_dump(mode="json"))
+
+    def plan_hash(self) -> str:
+        """SHA-256 of the canonical JSON (keys sorted, no whitespace, UTF-8), as 64 lowercase
+        hex digits. Equal plans get equal hashes; a field added in a later release keeps old
+        plans' hashes; a changed default changes it."""
+        text = json.dumps(self.canonical(), sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def options_dump(options: Any) -> Dict[str, Any]:
+    """An options model as compared and hashed: JSON values, without the Bayesian seed."""
+    return _prune(options.model_dump(mode="json"))
+
+
+def _prune(value: Any) -> Any:
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key == "seed":
+                continue
+            item = _prune(item)
+            if item is None or item == [] or item == {}:
+                continue
+            out[key] = item
+        return out
+    if isinstance(value, list):
+        return [_prune(v) for v in value]
+    return value
+
+
+class PlanDeviation(FoeModel):
+    """One difference between an analysis and its plan."""
+
+    field: str = Field(
+        ..., description='The plan field: "alpha", "options.alternative", "planned_visitors", ...'
+    )
+    planned: Any = Field(default=None, description="The plan's value, as JSON.")
+    used: Any = Field(default=None, description="The analysis's value, as JSON.")
+    flag: Optional[RiskFlag] = Field(
+        default=None, description="The flag it raises; None for a difference only recorded."
+    )
+
+
+class PlanCheck(FoeModel):
+    """An analysis checked against its plan (``analyze(plan=...)``)."""
+
+    plan: AnalysisPlan = Field(..., description="The plan, defaults filled in.")
+    plan_hash: str = Field(
+        ..., pattern=r"^[0-9a-f]{64}$", description="plan.plan_hash(); also in analysis_settings."
+    )
+    deviations: List[PlanDeviation] = Field(
+        default_factory=list, description="Empty when the analysis follows the plan."
+    )
+    follows_plan: bool = Field(..., description="deviations is empty.")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "PlanCheck":
+        if self.follows_plan != (not self.deviations):
+            raise ValueError("follows_plan must be true exactly when deviations is empty.")
+        return self
+
+
+__all__ = ["AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck"]

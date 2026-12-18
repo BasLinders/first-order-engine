@@ -78,6 +78,7 @@ from foe.core.models.analysis import (
     SequentialOptions,
 )
 from foe.core.models.sensitivity import Verdict, VerdictKind
+from foe.core.models.plan import AnalysisPlan, PlanCheck, PlanDeviation, PlannedCheck
 from foe.core.models.recommendation import (
     Evidence,
     EvidenceKind,
@@ -183,6 +184,10 @@ __all__ = [
     "SensitivityCheck",
     "Verdict",
     "VerdictKind",
+    "AnalysisPlan",
+    "PlanCheck",
+    "PlanDeviation",
+    "PlannedCheck",
     "ForecastGranularity",
     "GrowthMode",
     "SeasonalityMode",

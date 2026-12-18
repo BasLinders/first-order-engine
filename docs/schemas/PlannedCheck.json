@@ -1,0 +1,393 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "AnalysisMethod": {
+      "description": "The method ``analyze()`` runs after the SRM check.",
+      "enum": [
+        "fixed",
+        "exact",
+        "bayesian",
+        "sequential",
+        "group_sequential"
+      ],
+      "title": "AnalysisMethod",
+      "type": "string"
+    },
+    "BayesianOptions": {
+      "description": "Options of ``method=\"bayesian\"`` (``BayesianEngine.run_probability_analysis``).\nThe priors take the settings models or the engine's ``BetaPrior``, ``LiftPrior`` and\n``History``.",
+      "properties": {
+        "beta_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BetaPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Beta prior of every arm's rate; None: Beta(1, 1)."
+        },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistorySettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "History of the metric, split between the arms by visitors; None: none."
+        },
+        "lift_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiftPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Normal prior on each challenger's log lift; None: N(0, 1)."
+        },
+        "n_samples": {
+          "default": 100000,
+          "description": "Monte Carlo draws.",
+          "exclusiveMinimum": 0,
+          "title": "N Samples",
+          "type": "integer"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seed of the draws; None: drawn, and echoed in the result.",
+          "title": "Seed"
+        }
+      },
+      "title": "BayesianOptions",
+      "type": "object"
+    },
+    "BetaPriorSettings": {
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Alpha"
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Beta"
+        }
+      },
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "title": "BetaPriorSettings",
+      "type": "object"
+    },
+    "ExactOptions": {
+      "description": "Options of ``method=\"exact\"``: Boschloo's exact test (``BoschlooEngine``).",
+      "properties": {
+        "alternative": {
+          "$ref": "#/$defs/AlternativeHypothesis",
+          "default": "two-sided"
+        },
+        "max_visitors_per_arm": {
+          "default": 1000,
+          "description": "Refuse inputs with more visitors in an arm (runtime grows steeply).",
+          "exclusiveMinimum": 0,
+          "title": "Max Visitors Per Arm",
+          "type": "integer"
+        },
+        "sampling_points": {
+          "default": 32,
+          "description": "Nuisance-parameter grid points of the exact test.",
+          "exclusiveMinimum": 0,
+          "title": "Sampling Points",
+          "type": "integer"
+        }
+      },
+      "title": "ExactOptions",
+      "type": "object"
+    },
+    "FixedOptions": {
+      "description": "Options of ``method=\"fixed\"``: the score test of ``FrequentistEngine.run_synthesis``.",
+      "properties": {
+        "alternative": {
+          "$ref": "#/$defs/AlternativeHypothesis",
+          "default": "two-sided"
+        },
+        "reduction_factor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 1.0,
+          "description": "Variance factor φ (see ExperimentInput.reduction_factor).",
+          "title": "Reduction Factor"
+        }
+      },
+      "title": "FixedOptions",
+      "type": "object"
+    },
+    "GSDSpendingMethod": {
+      "description": "Lan-DeMets spending function of a group-sequential test.",
+      "enum": [
+        "pocock",
+        "obrien_fleming"
+      ],
+      "title": "GSDSpendingMethod",
+      "type": "string"
+    },
+    "GroupSequentialOptions": {
+      "description": "Options of ``method=\"group_sequential\"`` (``GSDEngine``).",
+      "properties": {
+        "alternative": {
+          "$ref": "#/$defs/AlternativeHypothesis",
+          "default": "two-sided"
+        },
+        "max_visitors": {
+          "description": "Planned visitors of challenger and control together (t = 1).",
+          "exclusiveMinimum": 0,
+          "title": "Max Visitors",
+          "type": "integer"
+        },
+        "spending_function": {
+          "$ref": "#/$defs/GSDSpendingMethod",
+          "default": "obrien_fleming"
+        }
+      },
+      "required": [
+        "max_visitors"
+      ],
+      "title": "GroupSequentialOptions",
+      "type": "object"
+    },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
+    },
+    "LiftPriorSettings": {
+      "description": "A normal prior on log-lift.",
+      "properties": {
+        "mean_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Log Lift"
+        },
+        "std_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Std Log Lift"
+        }
+      },
+      "required": [
+        "mean_log_lift",
+        "std_log_lift"
+      ],
+      "title": "LiftPriorSettings",
+      "type": "object"
+    },
+    "SequentialOptions": {
+      "description": "Options of ``method=\"sequential\"``: the mixture sequential test (``SequentialEngine``).",
+      "properties": {
+        "max_visitors": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Challenger visitors at which the test stops; None: no cap.",
+          "title": "Max Visitors"
+        },
+        "tau": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Mixing variance, tau = MDE² (MDE as an absolute difference).",
+          "title": "Tau"
+        },
+        "type_ii_error": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "default": 0.2,
+          "description": "Type II error of the futility boundary.",
+          "title": "Type Ii Error"
+        }
+      },
+      "required": [
+        "tau"
+      ],
+      "title": "SequentialOptions",
+      "type": "object"
+    }
+  },
+  "description": "One sensitivity method of a plan, with its options (defaults filled in).",
+  "properties": {
+    "method": {
+      "$ref": "#/$defs/AnalysisMethod"
+    },
+    "options": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FixedOptions"
+        },
+        {
+          "$ref": "#/$defs/ExactOptions"
+        },
+        {
+          "$ref": "#/$defs/BayesianOptions"
+        },
+        {
+          "$ref": "#/$defs/SequentialOptions"
+        },
+        {
+          "$ref": "#/$defs/GroupSequentialOptions"
+        }
+      ],
+      "title": "Options"
+    }
+  },
+  "required": [
+    "method",
+    "options"
+  ],
+  "title": "PlannedCheck",
+  "type": "object"
+}
