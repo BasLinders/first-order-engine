@@ -51,6 +51,7 @@ nav:
       - Recommendation (A2): dev/design/recommendation.md
       - Primary analysis (C1.1): dev/design/primary-analysis.md
       - Analysis plan (C1.2): dev/design/analysis-plan.md
+      - Property tests (C1.4): dev/design/property-tests.md
       - Calibration gate (C1.3): dev/design/calibration-gate.md
       - Calibrated statements (C1.7): dev/design/calibrated-statements.md
       - Derivations:
