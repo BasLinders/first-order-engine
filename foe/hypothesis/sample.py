@@ -204,7 +204,9 @@ def test_rate(
     Test one rate against a stated value: H0: p = null_value.
 
     Args:
-        events, n: events of n units. Or pass ``values`` (0 / 1 per unit) instead.
+        events: the number of units with the event. Pass it with ``n``, or pass ``values``.
+        n: the number of units.
+        values: 0 / 1 per unit, instead of ``events`` and ``n``.
         null_value: p0, strictly between 0 and 1, stated in advance.
         alternative: 'two-sided', 'greater' (p > p0) or 'less' (p < p0).
         alpha: level of the test and of the interval (1 - alpha).
@@ -431,8 +433,13 @@ def test_paired_means(
     null_value, by the t-test on the differences.
 
     Args:
-        first, second: the two measurements, one pair per position. Or pass ``differences``
-            (first minus second), or their n, mean and sd.
+        first: the first measurement, one value per unit. Pass it with ``second``, or pass
+            ``differences``, or ``n``, ``mean`` and ``sd``.
+        second: the second measurement, in the same unit order as ``first``.
+        differences: first minus second, one per unit.
+        n: the number of pairs, with ``mean`` and ``sd``, for the t-test from summaries.
+        mean: the mean of the differences.
+        sd: the sample standard deviation of the differences (n - 1 in the denominator).
         null_value: delta0 (default 0).
         alternative: 'two-sided', 'greater' (first above second by more than delta0) or 'less'.
         alpha: level of the test and of the interval (1 - alpha).
@@ -496,9 +503,13 @@ def test_paired_rates(
     H0: P(first) - P(second) = null_value.
 
     Args:
-        b, c, n: of n pairs, b have the event on the first measurement only and c on the
-            second only. Or pass ``table``, the 2 x 2 counts [[both, first only],
-            [second only, neither]], or ``first`` and ``second`` (0 / 1 per unit).
+        b: the number of pairs with the event on the first measurement only. Pass it with
+            ``c`` and ``n``, or pass ``table``, or ``first`` and ``second``.
+        c: the number of pairs with the event on the second measurement only.
+        n: the number of pairs.
+        table: the 2 x 2 counts [[both, first only], [second only, neither]].
+        first: 0 / 1 per unit for the first measurement, with ``second``.
+        second: 0 / 1 per unit for the second measurement, in the same unit order.
         null_value: lambda0, strictly between -1 and 1 (default 0).
         alternative: 'two-sided', 'greater' (the first rate above the second by more than
             lambda0) or 'less'.
