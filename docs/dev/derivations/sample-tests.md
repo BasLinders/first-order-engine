@@ -1,6 +1,57 @@
 # Tests on one sample and on paired samples (roadmap item C8.1)
 
-Status: **decided 2026-12-19**, implementation next; decisions in §10.
+Status: **implemented 2026-12-19**; decisions in §10. Settled during implementation:
+
+- **Primitives.** `foe.stats.distributions` gains Student's t (`t`) and the binomial (`binom`),
+  both from the regularized incomplete beta function and its inverse. `foe/stats/sample_tests.py`
+  holds the statistics, the tails and the limits. Every limit is found by the outward search of
+  C1.10 and Brent's method, except the exact limits, which are Beta quantiles. The corrected score
+  Z and Tango's Z fall monotonically in the null value on every grid of the unit tests, so the
+  search finds the one crossing. Tango's statistic also has an array form, for the enumerations.
+- **Paired exact and mid-p report Tango's interval.** Neither test has an interval of its own
+  for λ ≠ 0, so the result reports Tango's interval with `diagnostics["interval_method"] =
+  "tango"`. Near the boundary of significance it can disagree with their p-value. b = c = 0 gives
+  p = 1 for both.
+- **Means.** `method` is `"auto"` or `"t"`. `diagnostics["reason"]` says why a sample took the
+  t-test: `caller`, `negative values`, `null value not positive`, `check` or `summaries`. Zeros
+  make the per-visitor construction (`unit` `per_visitor`); without zeros it is
+  `per_transaction`. There is no unit argument. The lognormal test's `statistic` is log of the
+  estimate minus log μ₀; for exact and mid-p it is None.
+- **Settings.** The null value is a result field, not part of `AnalysisSettings`. The settings
+  echo the input hash, α, the alternative, and, for the lognormal test, the draws, the seed and
+  the unit. Values are hashed sorted. The 2 × 2 table, the two 0/1 columns and the counts hash
+  the same.
+- **Worked cases.** NIST §7.2.2 runs with `method="t"`: the ten wafer counts pass the lognormal
+  check, so the default would take the lognormal test (p = 0.075 against the t-test's 0.108).
+  NIST prints three values that differ from the exact ones, and the cases check the exact ones:
+    - §1.3.5.2 prints T = 2611.284; the file gives 2611.2857 and the printed summaries 2611.262,
+      so T is not checked;
+    - §7.2.4.1 prints an upper limit of 0.401029 (exact 0.4010281) and gives the interval rounded
+      as (0.071, 0.400).
+  Fagerland et al.'s Table 6 is checked for the three tests FOE has: asymptotic McNemar, exact
+  conditional and mid-p. The continuity-corrected test is not implemented.
+- **Calibration slice** (`tests/calibration/test_sample_tests.py`, about 35 s on 4 processes).
+  The enumerations of §4.1–§4.2 are exact checks. The per-tail means of the corrected score from
+  5 expected events and McNemar's from 20 discordant pairs are on target (0.0245–0.025;
+  0.0506). The maxima are held to the values of §4 (score 0.037/0.043, 0.030/0.032,
+  0.028/0.028; McNemar 0.053) within the gate's band for exactly computed rates; McNemar's
+  measured maximum is 0.0536. The exact tests stay at most nominal
+  everywhere (0.025 a tail; paired 0.044). Tango's interval misses each side at a mean of
+  0.023–0.025 from 5 discordant pairs.
+- **Monte Carlo cells.** The t-test has 10,000 data sets a cell, the route 2,000. The lognormal
+  route holds 0.025–0.032 a tail on log sd 1 from 10 to 1,000 values, and per visitor 0.027 and
+  0.032 at 10,000. The skewed cells of §5 are strict expected failures:
+    - Gamma 0.5 at 30 values, 0.109 and 0.046;
+    - Lomax 3 at 100, lower 0.083;
+    - skewed paired differences at 100, lower 0.118.
+  One cell is a non-strict expected failure: lognormal sd 1.5 at 100 values, lower 0.041. The
+  check rejects 5.6% of those samples, and the t-test then rejects low in about a fifth of them.
+  The lognormal test alone gives 0.026 and 0.029. §4.3's 1,500-set prototype did not run this
+  cell through the route, and `docs/sample-tests.md` states it.
+- **Validation.** R notebook 21 has 4,738 checks in about 5 s, against base R only. The lognormal
+  test is compared with R's own 400,000 draws of eq. (2.5), within Monte Carlo error. The public
+  functions carry `__test__ = False` because their names start with `test_`; without it pytest
+  would collect them when a test module imports them.
 
 FOE's tests compare arms of an experiment. This item adds hypothesis tests on samples outside an
 experiment: whether a rate or a mean in existing data differs from a stated value, and whether two

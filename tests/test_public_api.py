@@ -159,6 +159,7 @@ PUBLIC_API = {
     "foe.interaction": ["InteractionEngine"],
     "foe.behavioral": ["BehavioralEngine"],
     "foe.forecasting": ["ForecastingEngine"],
+    "foe.hypothesis": ["test_mean", "test_paired_means", "test_paired_rates", "test_rate"],
     "foe.viz": ["VizEngine"],
     "foe.data": ["DataEngine"],
 }

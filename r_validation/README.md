@@ -32,8 +32,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [18_bayesian_priors](18_bayesian_priors.ipynb) | `foe.bayesian.priors` (`arm_priors`, `mc_standard_error`), `run_probability_analysis` → `prior_alphas`, `prior_betas`, `prob_beat_control_mc_se` | history split by arm and the Monte Carlo standard error (C1.15) | base R only: each arm's prior from its formula and its shrinkage fraction; R's Beta draws (`rbeta`) weighted with `dnorm`, the self-normalised estimate and its standard error; the standard deviation over 300 R seeds | 33 |
 | [19_bayesian_reliability](19_bayesian_reliability.ipynb) | `run_probability_analysis` → `prob_beat_control`, `prob_beat_control_mc_se`; the reliability module's small-effect world | reliability of the reported probabilities (C1.7) | base R only: experiments drawn from the joint prior with `set.seed`, `rbeta` and `rbinom` (lift prior by rejection); the exact posterior probability on a grid (checked against `integrate`); the true share per bin against its mean; the share right among reports of 95% or more in a world of small effects | 38 |
 | [20_tail_sample_size](20_tail_sample_size.ipynb) | `PretestEngine.calculate_tail_sample_size`, `sample_skewness`, `skewness_growth_ratio`, `calculate_fixed_sample_size_continuous(allocation=...)` | sample size from the tail of historical data (C1.12) | base R only: Gong et al.'s first-order coefficient written out for general arms and evaluated with `qnorm`/`dnorm`; $m_3/m_2^{3/2}$ on R's `rlnorm`/`rgamma` histories; the unequal-allocation z-test size; Welch's $t$ with `qt` on 20,000 null experiments per cell drawn by R at the planned sizes | 134 |
+| [21_sample_tests](21_sample_tests.ipynb) | `foe.hypothesis`: `test_rate` (score, exact, mid-p), `test_mean` (t-test from values and from summaries; the lognormal route), `test_paired_rates` (Tango, exact, mid-p), `test_paired_means` | tests on one sample and on paired samples (C8.1) | base R only: `binom.test`, `pbinom`, `dbinom` and `qbeta` for the exact and mid-p tests and limits (mid-p limits by `uniroot`); Laud's eq. (3) solved as a quadratic, inverted with `uniroot`; `t.test` (one-sample and `paired = TRUE`); `mcnemar.test(correct = FALSE)` and `binom.test(b, b + c)`; Tango's restricted estimate and statistic written out, inverted with `uniroot`; eq. (2.5)'s generalized variable on 400,000 `rnorm`/`rchisq` draws, within Monte Carlo error | 4738 |
 
-All 4640 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 9378 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -72,7 +73,9 @@ the covariate mean's term; for C1.15 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2
 history split (146 checks, about 45 s) and notebook 03 re-run with the default lift prior in its
 references (48 checks; its three-arm reference without a lift prior is now the weighted one). For C1.7 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 19 added and run the
 same way (38 checks, about 3 minutes); for C1.12 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 20 added and run
-the same way (134 checks, about 30 s).
+the same way (134 checks, about 30 s); for C8.1 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 21 added and
+run the same way (4738 checks, about 5 s), with the repository root on `PYTHONPATH` so that the kernel
+imports the working tree.
 
 ### Tolerances
 
@@ -188,6 +191,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C1.3 Bayesian decision rules calibration | Done in notebook 15 (base R) |
 | C1.15 Bayesian default lift prior, history split and Monte Carlo standard error | Done in notebooks 18 and 15 (base R); notebook 03 checks the default lift prior |
 | C1.13 Lin's adjustment with unequal arms | Done in notebook 17 (base R); notebooks 01, 08 and 14 check the covariate mean's term |
+| C8.1 one-sample and paired tests | Done in notebook 21 (base R) |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |

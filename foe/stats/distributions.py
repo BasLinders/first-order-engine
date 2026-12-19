@@ -168,10 +168,92 @@ class _Beta:
         return _out(np.where(valid, x, np.nan))
 
 
+class _T:
+    """Student's t distribution with df degrees of freedom.
+
+    P(T > x) = I_{df / (df + x^2)}(df / 2, 1 / 2) / 2 for x >= 0, and the quantile inverts the
+    same incomplete beta function.
+    """
+
+    def sf(self, x, df):
+        x, df = np.broadcast_arrays(_arr(x), _arr(df))
+        valid = (df > 0) & ~np.isnan(x)
+        df_s = np.where(valid, df, 1.0)
+        ax = np.abs(np.where(valid, x, 0.0))
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            w = np.where(np.isinf(ax), 0.0, df_s / (df_s + ax * ax))
+            half = 0.5 * special.betainc(df_s / 2.0, 0.5, w)
+        p = np.where(np.where(valid, x, 0.0) >= 0, half, 1.0 - half)
+        return _out(np.where(valid, p, np.nan))
+
+    def cdf(self, x, df):
+        return self.sf(-_arr(x), df)
+
+    def ppf(self, q, df):
+        q, df = np.broadcast_arrays(_arr(q), _arr(df))
+        valid = (df > 0) & (q >= 0) & (q <= 1)
+        df_s = np.where(valid, df, 1.0)
+        q_s = np.where(valid, q, 0.5)
+        tail = np.minimum(q_s, 1.0 - q_s)
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            w = special.betaincinv(df_s / 2.0, 0.5, 2.0 * tail)
+            x = np.sqrt(df_s * (1.0 / w - 1.0))
+        x = np.where(q_s < 0.5, -x, x)
+        x = np.where(q_s == 0.5, 0.0, x)
+        return _out(np.where(valid, x, np.nan))
+
+    def isf(self, q, df):
+        return self.ppf(1.0 - _arr(q), df)
+
+
+class _Binom:
+    """Binomial distribution of the count of events in n trials with probability p."""
+
+    def pmf(self, k, n, p):
+        k, n, p = np.broadcast_arrays(_arr(k), _arr(n), _arr(p))
+        valid = (n >= 0) & (p >= 0) & (p <= 1)
+        inside = valid & (k >= 0) & (k <= n) & (k == np.floor(k))
+        ks, ns = np.where(inside, k, 0.0), np.where(inside, n, 0.0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lp = (
+                special.gammaln(ns + 1.0) - special.gammaln(ks + 1.0)
+                - special.gammaln(ns - ks + 1.0)
+                + special.xlogy(ks, p) + special.xlog1py(ns - ks, -p)
+            )
+        out = np.where(inside, np.exp(lp), 0.0)
+        return _out(np.where(valid, out, np.nan))
+
+    def cdf(self, k, n, p):
+        """P(X <= k) = I_{1 - p}(n - k, k + 1) for 0 <= k < n."""
+        k, n, p = np.broadcast_arrays(_arr(k), _arr(n), _arr(p))
+        valid = (n >= 0) & (p >= 0) & (p <= 1)
+        kf = np.floor(k)
+        inside = valid & (kf >= 0) & (kf < n)
+        with np.errstate(invalid="ignore"):
+            c = special.betainc(np.where(inside, n - kf, 1.0), np.where(inside, kf + 1.0, 1.0),
+                                np.where(inside, 1.0 - p, 0.5))
+        c = np.where(kf < 0, 0.0, np.where(kf >= n, 1.0, c))
+        return _out(np.where(valid, c, np.nan))
+
+    def sf(self, k, n, p):
+        """P(X > k) = I_p(k + 1, n - k) for 0 <= k < n."""
+        k, n, p = np.broadcast_arrays(_arr(k), _arr(n), _arr(p))
+        valid = (n >= 0) & (p >= 0) & (p <= 1)
+        kf = np.floor(k)
+        inside = valid & (kf >= 0) & (kf < n)
+        with np.errstate(invalid="ignore"):
+            c = special.betainc(np.where(inside, kf + 1.0, 1.0), np.where(inside, n - kf, 1.0),
+                                np.where(inside, p, 0.5))
+        c = np.where(kf < 0, 1.0, np.where(kf >= n, 0.0, c))
+        return _out(np.where(valid, c, np.nan))
+
+
 norm = _Norm()
 chi2 = _Chi2()
 f = _F()
 gamma = _Gamma()
 beta = _Beta()
+t = _T()
+binom = _Binom()
 
-__all__ = ["norm", "chi2", "f", "gamma", "beta"]
+__all__ = ["norm", "chi2", "f", "gamma", "beta", "t", "binom"]

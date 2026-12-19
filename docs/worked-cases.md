@@ -23,6 +23,9 @@ other order.
 | NIST/SEMATECH e-Handbook, §7.4.1 | Kruskal–Wallis, 4 groups | H = 13.678 without the tie correction | H = 13.6904 with it; 13.6784 without | `test_case_nist_handbook.py::test_kruskal_wallis` |
 | NIST/SEMATECH e-Handbook, §1.3.5.10 | Levene's test (median), 10 batches of 10 | W = 1.705910 | W = 1.7059177, the exact value; the printed one is off by 7.7·10⁻⁶ | `test_case_nist_handbook.py::test_levene_median` |
 | NIST/SEMATECH e-Handbook, §1.3.5.3 | Pooled two-sample t, 249 and 79 | T = −12.62059, 326 df | ANOVA on two groups: √F = 12.620591, 326 df | `test_case_nist_handbook.py::test_two_sample_t_pooled` |
+| NIST/SEMATECH e-Handbook, §7.2.2 | One-sample t, 10 wafer counts against 50 | t = 1.782, not rejected at 5% | t = 1.7818, p = 0.108 | `test_case_nist_handbook.py::test_one_sample_t_wafer_counts` |
+| NIST/SEMATECH e-Handbook, §1.3.5.2 | 95% limits for a mean, 195 values | 9.258242, 9.264679 | equal; the page's T = 2611.284 is not checked (the file gives 2611.2857) | `test_case_nist_handbook.py::test_confidence_limits_for_the_mean` |
+| NIST/SEMATECH e-Handbook, §7.2.4.1 | Exact 90% interval for a proportion, 4 of 20 | roots 0.071354, 0.401029 | 0.0713539, 0.4010281, the exact value; the printed upper root is off by 9·10⁻⁷ | `test_case_nist_handbook.py::test_exact_interval_for_a_proportion` |
 | Delacre, Leys, Mora & Lakens (2019), Appendix 1 | Welch's ANOVA from summaries, 3 groups | W ≈ 4.61, df 2 and 59.32 | W = 4.6071, df 2 and 59.3185 | `test_case_delacre_2019.py::test_welch_anova_from_summaries` |
 | Kim (2016), §2.1 | Sample size, two proportions 0.2 and 0.3 | about 291 a group | 291 | `test_case_kim_2016.py::test_two_proportion_sample_size` |
 | Fabijan et al. (2019), §1 | Sample ratio mismatch, 821,588 against 815,482 | below 1 in 500,000 | p = 1.8·10⁻⁶ | `test_case_fabijan_2019.py::test_sample_ratio_mismatch` |
@@ -31,6 +34,7 @@ other order.
 | Agresti & Min (2001), Table 3 | Exact unconditional score interval for the difference, 11 tables | 3 decimals | equal | `test_case_agresti_min_2001.py::test_table_3` |
 | Zou & Donner (2008), §3.1 | MOVER interval for a ratio of proportions | (0.97, 3.71) | equal | `test_case_zou_donner_2008.py::test_ratio_of_proportions` |
 | Krishnamoorthy & Mathew (2003), §2.1 | Lognormal mean, 95% upper limit, n = 3, 5, 10 | 3.718, 1.948, 1.517 | within the Monte Carlo error of FOE's fixed-seed draws | `test_case_krishnamoorthy_mathew_2003.py::test_upper_limit_for_one_mean` |
+| Fagerland, Lydersen & Laake (2013), Table 6 | McNemar's, exact conditional and mid-p tests, 2 studies | 4 decimals | equal | `test_case_fagerland_2013.py::test_table_6` |
 
 Data from the NIST/SEMATECH e-Handbook of Statistical Methods (https://doi.org/10.18434/M32189)
 are republished courtesy of the National Institute of Standards and Technology.

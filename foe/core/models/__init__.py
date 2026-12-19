@@ -86,6 +86,7 @@ from foe.core.models.recommendation import (
     RecommendedAction,
     VariantRecommendation,
 )
+from foe.core.models.hypothesis import SampleEstimand, SampleTestMethod, SampleTestResult
 from foe.core.models.forecasting import (
     ForecastGranularity,
     GrowthMode,
@@ -190,6 +191,9 @@ __all__ = [
     "PlanCheck",
     "PlanDeviation",
     "PlannedCheck",
+    "SampleEstimand",
+    "SampleTestMethod",
+    "SampleTestResult",
     "ForecastGranularity",
     "GrowthMode",
     "SeasonalityMode",
