@@ -65,6 +65,7 @@ nav:
           - Continuous tests of means: dev/derivations/continuous-means.md
           - Lin's adjustment, unequal arms: dev/derivations/lin-unequal-arms.md
           - Bayesian priors and Monte Carlo margin: dev/derivations/bayesian-priors.md
+          - Sample size from the tail: dev/derivations/tail-sample-size.md
   - Changelog: changelog.md
 
 plugins:
