@@ -1,6 +1,6 @@
 # First Order Engine
 
-**First Order Engine (FOE)** is a high-fidelity statistical framework designed for end-to-end experimentation analysis. It moves beyond basic A/B testing by synthesizing multiple statistical methodologies — Bayesian, Frequentist, and Sequential — into a single, unified source of truth for agency-grade decision-making.
+**First Order Engine (FOE)** is an inference engine for A/B/n testing, causal inference and hypothesis testing. It aims to be best in class by being trustworthy first: every number is calibrated, validated against an independent implementation, comes with diagnostics that gate the conclusion, and is honest about its uncertainty. Frequentist, Bayesian and sequential methods return one result contract that people and automated callers can both act on. What is built and what is planned is in the [roadmap](https://baslinders.github.io/first-order-engine/dev/roadmap/).
 
 FOE is, by default, a **pure Python library**. It has no opinion about where your data comes from, where your results go, or what infrastructure you run it on. It is imported and called; everything else is someone else's job. The one deliberate exception is `foe.data` (see [Data Extraction](#data-extraction-opt-in) below) — isolated, opt-in, and never imported by any stats engine.
 

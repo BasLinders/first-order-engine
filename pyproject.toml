@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "foe"
 version = "3.6.0"
-description = "A comprehensive UI-agnostic library for A/B testing and statistical inference"
+description = "An inference engine for A/B/n testing, causal inference and hypothesis testing"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
