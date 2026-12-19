@@ -1,6 +1,7 @@
 import pandas as pd
 
 from foe.forecasting import generate_mock_forecast_data
+from foe.core.models import IntervalMethod
 from foe.forecasting import ForecastingEngine
 
 
@@ -51,9 +52,10 @@ def test_generate_mock_forecast_data_end_to_end_fit():
     """The whole point: this bundle should be usable straight out of the box."""
     dataset = generate_mock_forecast_data(n_days=400, periods=14, seed=1)
 
-    result = ForecastingEngine.fit(
-        dataset.data, dataset.suggested_config, dataset.future_regressors
-    )
+    # Maximum a posteriori intervals keep the test fast; posterior sampling is tested in
+    # tests/test_forecasting.py.
+    config = dataset.suggested_config.model_copy(update={"interval_method": IntervalMethod.MAP})
+    result = ForecastingEngine.fit(dataset.data, config, dataset.future_regressors)
 
     assert set(result.targets.keys()) == {"conversions", "revenue"}
     for target in result.targets.values():

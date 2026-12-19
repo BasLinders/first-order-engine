@@ -1,15 +1,30 @@
+import numpy as np
 import pandas as pd
 from prophet import Prophet
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
-from foe.core.models import AnalysisUnit
+from foe.core.models import AnalysisUnit, IntervalMethod
+from foe.forecasting.history import (
+    MAP_OPTIMIZER,
+    choose_yearly,
+    covered_days,
+    holdout_length,
+    keep_draw_columns,
+    seeded,
+    yearly_warnings,
+)
+
+# Posterior draws of the parameters for interval_method="posterior"
+# (docs/dev/design/short-history-forecasts.md, decision 4).
+_POSTERIOR_DRAWS = 300
 
 
 class TrafficForecastingEngine:
     """
     Handles time-series forecasting for A/B testing traffic and metrics.
     Isolated from the core engine to manage heavy dependencies (Prophet/Stan);
-    imports only pandas, Prophet, and the lightweight AnalysisUnit enum.
+    imports pandas, Prophet, two enums and the yearly-terms rule it shares with
+    the sibling engine (foe.forecasting.history, which does not import Prophet).
 
     Named distinctly from foe.forecasting.ForecastingEngine: this
     class produces the daily count/value projections that feed pre-test MDE
@@ -79,6 +94,9 @@ class TrafficForecastingEngine:
         unit: AnalysisUnit = AnalysisUnit.PER_VISITOR,
         count_col: Optional[str] = None,
         value_col: Optional[str] = None,
+        yearly_seasonality: Optional[bool] = None,
+        interval_method: str = "posterior",
+        seed: int = 0,
     ) -> Dict[str, Any]:
         """
         Forecast daily volume and a metric total with Prophet, for the chosen
@@ -98,6 +116,15 @@ class TrafficForecastingEngine:
             value_col: Override the metric column to forecast. Defaults to
                        'conversions' if that column is present (binomial), else
                        'kpi_total' (continuous sum-of-metric).
+            yearly_seasonality: None (default): no yearly terms under a year of
+                       history, and from a year on the setting with the smaller
+                       error on the last `periods` days; True or False: as given.
+            interval_method: 'posterior' (default): intervals from posterior
+                       draws of the parameters (300 draws); 'map': from the
+                       maximum a posteriori fit, faster, and short on short
+                       histories.
+            seed:      Seed of the posterior draws and the interval simulation
+                       (default 0); echoed in the result.
 
         Returns:
             dict: JSON-safe result with these keys:
@@ -108,11 +135,18 @@ class TrafficForecastingEngine:
                 - `count_col`: the forecasted count column name.
                 - `value_col`: the forecasted value column name.
                 - `unit`: the analysis unit used.
+                - `yearly_seasonality`: `{"count": bool, "value": bool}`,
+                  whether yearly terms were fitted to each series.
+                - `yearly_seasonality_reason`: `{"count": str, "value": str}`,
+                  `short_history`, `holdout` or `caller`.
+                - `interval_method`, `seed`: as used.
+                - `warnings`: list of strings.
                 - `conclusion`: UI summary string.
 
                 On invalid or too-short input only `forecast` (empty) and
                 `conclusion` are returned.
         """
+        method = IntervalMethod(interval_method)
         cols = list(df.columns)
         resolved_count, resolved_value, is_rate = cls._resolve_columns(
             cols, unit, count_col, value_col
@@ -134,22 +168,57 @@ class TrafficForecastingEngine:
             }
 
         max_date = df["ds"].max()
+        days = covered_days(pd.to_datetime(df["ds"]), 1)
         predictions: dict[str, pd.DataFrame] = {}
+        yearly_by_role: Dict[str, bool] = {}
+        reason_by_role: Dict[str, str] = {}
+        warnings: List[str] = []
+        posterior = method == IntervalMethod.POSTERIOR
+
+        def model(yearly: bool, mcmc_samples: int = 0, uncertainty_samples: int = 1000) -> Prophet:
+            return Prophet(
+                yearly_seasonality=yearly,   # type: ignore[arg-type]
+                weekly_seasonality=True,     # type: ignore[arg-type]
+                daily_seasonality=False,     # type: ignore[arg-type]
+                interval_width=interval,
+                mcmc_samples=mcmc_samples,
+                uncertainty_samples=uncertainty_samples,
+            )
 
         # Branch cleanly: forecast the resolved count and value series the same
         # way, labelling outputs generically as 'count' and 'value'.
         for role, source_col in (("count", resolved_count), ("value", resolved_value)):
-            m = Prophet(
-                yearly_seasonality=True,   # type: ignore[arg-type]
-                weekly_seasonality=True,   # type: ignore[arg-type]
-                daily_seasonality=False,   # type: ignore[arg-type]
-                interval_width=interval,
+            train_df = (
+                df[["ds", source_col]].rename(columns={source_col: "y"}).sort_values("ds")
             )
-            train_df = df[["ds", source_col]].rename(columns={source_col: "y"})
-            m.fit(train_df)
 
-            future = m.make_future_dataframe(periods=periods)
-            forecast = m.predict(future)
+            def holdout_mae(yearly: bool, train_df: pd.DataFrame = train_df) -> float:
+                h = holdout_length(len(train_df), periods)
+                head, tail = train_df.iloc[:-h], train_df.iloc[-h:]
+                m = model(yearly, uncertainty_samples=0)
+                try:
+                    m.fit(head, seed=seed, algorithm=MAP_OPTIMIZER)
+                    yhat = m.predict(tail[["ds"]])["yhat"].to_numpy()
+                except Exception:
+                    # A fit that fails on the shortened history loses the comparison.
+                    return float("inf")
+                return float(np.mean(np.abs(yhat - tail["y"].to_numpy())))
+
+            yearly, reason = choose_yearly(days, yearly_seasonality, holdout_mae)
+            yearly_by_role[role], reason_by_role[role] = yearly, reason
+            for w in yearly_warnings(days, yearly):
+                if w not in warnings:
+                    warnings.append(w)
+
+            m = model(yearly, mcmc_samples=_POSTERIOR_DRAWS if posterior else 0)
+            with seeded(seed):
+                if posterior:
+                    m.fit(train_df, seed=seed, show_progress=False)
+                    keep_draw_columns(m.params)
+                else:
+                    m.fit(train_df, seed=seed, algorithm=MAP_OPTIMIZER)
+                future = m.make_future_dataframe(periods=periods)
+                forecast = m.predict(future)
             future_only = forecast[forecast["ds"] > max_date][
                 ["ds", "yhat", "yhat_lower", "yhat_upper"]
             ].rename(
@@ -180,6 +249,11 @@ class TrafficForecastingEngine:
             "count_col": resolved_count,
             "value_col": resolved_value,
             "unit": unit.value,
+            "yearly_seasonality": yearly_by_role,
+            "yearly_seasonality_reason": reason_by_role,
+            "interval_method": method.value,
+            "seed": seed,
+            "warnings": warnings,
             "conclusion": cls.generate_forecast_conclusion(
                 total_count=total_count,
                 total_value=total_value,

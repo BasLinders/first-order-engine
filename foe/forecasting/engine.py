@@ -15,11 +15,16 @@ Design decisions worth calling out:
   uncertainty in a way that is hard to reason about and rarely more
   accurate in practice; two independent fits are simpler, each with its
   own honest prediction interval.
-* Granularity-driven seasonality. Yearly/weekly seasonality terms are
-  switched on or off by data granularity (see `_seasonality_flags`), not
-  left to Prophet's own defaults, because weekly seasonality is
-  meaningless once the data has already been aggregated to one point per
-  week or month.
+* Weekly seasonality by granularity: on for daily data, off once the data
+  has been aggregated to one point per week or month.
+* Yearly seasonality by the history (foe.forecasting.history): none under a
+  year, and from a year on the setting with the smaller error on the last
+  `periods` points, unless the caller chooses
+  (docs/dev/design/short-history-forecasts.md).
+* Intervals from posterior draws of the parameters by default, seeded; the
+  maximum a posteriori fit leaves out their uncertainty, and its intervals
+  fall short on short histories. The holdout fits and cross-validation use
+  the maximum a posteriori fit.
 * No implicit covariates. Regressors are only ever what the caller lists
   in `config.regressors` -- nothing (including weather) is added
   automatically. This module has no network access; a caller wanting a
@@ -42,7 +47,18 @@ from foe.core.models import (
     ForecastingResult,
     ForecastPoint,
     GrowthMode,
+    IntervalMethod,
     SingleTargetForecast,
+    YearlySeasonalityReason,
+)
+from foe.forecasting.history import (
+    MAP_OPTIMIZER,
+    choose_yearly,
+    covered_days,
+    holdout_length,
+    keep_draw_columns,
+    seeded,
+    yearly_warnings,
 )
 
 _GRANULARITY_FREQ = {
@@ -57,9 +73,8 @@ _GRANULARITY_NOUN = {
     ForecastGranularity.MONTHLY: ("month", "months"),
 }
 
-# Below this many aggregated points, yearly seasonality on monthly data is
-# flagged as unreliable (roughly 2 years of monthly history).
-_MONTHLY_YEARLY_SEASONALITY_MIN_PERIODS = 24
+# Posterior draws of the parameters for interval_method="posterior" (design note, decision 4).
+_POSTERIOR_DRAWS = 300
 
 # Cross-validation is skipped below this multiple of the horizon -- Prophet's
 # rolling-origin CV needs several non-overlapping windows to mean anything.
@@ -113,12 +128,30 @@ class ForecastingEngine:
     # ------------------------------------------------------------------ #
 
     @staticmethod
-    def _seasonality_flags(granularity: ForecastGranularity) -> Dict[str, bool]:
-        if granularity == ForecastGranularity.DAILY:
-            return {"yearly_seasonality": True, "weekly_seasonality": True}
-        # WEEKLY and MONTHLY: weekly seasonality is meaningless once data is
-        # aggregated above daily resolution.
-        return {"yearly_seasonality": True, "weekly_seasonality": False}
+    def _model(
+        config: ForecastingEngineConfig,
+        holidays_df: Optional[pd.DataFrame],
+        regressor_cols: List[str],
+        yearly: bool,
+        mcmc_samples: int = 0,
+        uncertainty_samples: int = 1000,
+    ) -> Prophet:
+        """An unfitted model. Weekly terms only on daily data: they are meaningless once the
+        data is aggregated to one point per week or month."""
+        m = Prophet(
+            growth=config.growth.value,
+            seasonality_mode=config.seasonality_mode.value,
+            interval_width=config.interval_width,
+            yearly_seasonality=yearly,
+            weekly_seasonality=config.granularity == ForecastGranularity.DAILY,
+            daily_seasonality=False,
+            holidays=holidays_df,
+            mcmc_samples=mcmc_samples,
+            uncertainty_samples=uncertainty_samples,
+        )
+        for reg in regressor_cols:
+            m.add_regressor(reg)
+        return m
 
     @staticmethod
     def _build_holidays_df(holidays: List[CustomHoliday]) -> Optional[pd.DataFrame]:
@@ -192,6 +225,20 @@ class ForecastingEngine:
     # Cross-validation
     # ------------------------------------------------------------------ #
 
+    @staticmethod
+    def _cv_window(
+        train_df: pd.DataFrame, config: ForecastingEngineConfig
+    ) -> Optional[Tuple[int, int, int]]:
+        """(initial, period, horizon) in days, or None when the history is too short."""
+        span_days = (train_df["ds"].max() - train_df["ds"].min()).days
+        horizon_periods = config.cv_horizon_periods or config.periods
+        horizon_days = horizon_periods * _DAYS_PER_PERIOD[config.granularity]
+        if span_days < horizon_days * _CV_MIN_HISTORY_MULTIPLE:
+            return None
+        initial_days = max(span_days - 2 * horizon_days, horizon_days)
+        period_days = max(horizon_days // 2, 1)
+        return initial_days, period_days, horizon_days
+
     @classmethod
     def _cross_validate(
         cls,
@@ -199,16 +246,12 @@ class ForecastingEngine:
         train_df: pd.DataFrame,
         config: ForecastingEngineConfig,
     ) -> Optional[ForecastCVMetrics]:
-        span_days = (train_df["ds"].max() - train_df["ds"].min()).days
-        horizon_periods = config.cv_horizon_periods or config.periods
-        days_per_period = _DAYS_PER_PERIOD[config.granularity]
-        horizon_days = horizon_periods * days_per_period
-
-        if span_days < horizon_days * _CV_MIN_HISTORY_MULTIPLE:
+        """Rolling-origin cross-validation of a fitted maximum a posteriori model."""
+        window = cls._cv_window(train_df, config)
+        if window is None:
             return None
-
-        initial_days = max(span_days - 2 * horizon_days, horizon_days)
-        period_days = max(horizon_days // 2, 1)
+        initial_days, period_days, horizon_days = window
+        horizon_periods = config.cv_horizon_periods or config.periods
 
         try:
             df_cv = cross_validation(
@@ -301,15 +344,36 @@ class ForecastingEngine:
         future_regressors: Optional[pd.DataFrame],
     ) -> SingleTargetForecast:
         warnings: List[str] = []
+        holidays_df = cls._build_holidays_df(config.holidays)
 
-        if (
-            config.granularity == ForecastGranularity.MONTHLY
-            and len(train_df) < _MONTHLY_YEARLY_SEASONALITY_MIN_PERIODS
-        ):
-            warnings.append(
-                "History shorter than ~2 years of monthly data: yearly "
-                "seasonality estimates may be unreliable."
-            )
+        regressor_scaling: Dict[str, Tuple[float, float]] = {}
+        for reg in regressor_cols:
+            _, mean, std = cls._standardize(train_df[reg])
+            regressor_scaling[reg] = (mean, std)
+
+        fit_df = train_df[["ds", target_name]].rename(columns={target_name: "y"})
+        if config.growth == GrowthMode.LOGISTIC:
+            fit_df["cap"] = config.cap
+            fit_df["floor"] = config.floor if config.floor is not None else 0.0
+        for reg in regressor_cols:
+            mean, std = regressor_scaling[reg]
+            fit_df[reg] = ((train_df[reg] - mean) / std).values
+
+        def holdout_mae(yearly: bool) -> float:
+            h = holdout_length(len(fit_df), config.periods)
+            head, tail = fit_df.iloc[:-h], fit_df.iloc[-h:]
+            m = cls._model(config, holidays_df, regressor_cols, yearly, uncertainty_samples=0)
+            try:
+                m.fit(head, seed=config.seed, algorithm=MAP_OPTIMIZER)
+                yhat = m.predict(tail.drop(columns="y"))["yhat"].to_numpy()
+            except Exception:
+                # A fit that fails on the shortened history loses the comparison.
+                return float("inf")
+            return float(np.mean(np.abs(yhat - tail["y"].to_numpy())))
+
+        days = covered_days(train_df["ds"], _DAYS_PER_PERIOD[config.granularity])
+        yearly, reason = choose_yearly(days, config.yearly_seasonality, holdout_mae)
+        warnings += yearly_warnings(days, yearly)
 
         if config.holidays and config.granularity != ForecastGranularity.DAILY:
             warnings.append(
@@ -318,56 +382,43 @@ class ForecastingEngine:
                 "overlaps a period boundary, or it may have no effect."
             )
 
-        holidays_df = cls._build_holidays_df(config.holidays)
-        model_kwargs: Dict[str, Any] = dict(
-            growth=config.growth.value,
-            seasonality_mode=config.seasonality_mode.value,
-            interval_width=config.interval_width,
-            daily_seasonality=False,
-            holidays=holidays_df,
-            **cls._seasonality_flags(config.granularity),
+        posterior = config.interval_method == IntervalMethod.POSTERIOR
+        m = cls._model(
+            config, holidays_df, regressor_cols, yearly,
+            mcmc_samples=_POSTERIOR_DRAWS if posterior else 0,
         )
-        m = Prophet(**model_kwargs)
-
-        fit_df = train_df[["ds", target_name]].rename(columns={target_name: "y"})
-
-        if config.growth == GrowthMode.LOGISTIC:
-            fit_df["cap"] = config.cap
-            fit_df["floor"] = config.floor if config.floor is not None else 0.0
-
-        regressor_scaling: Dict[str, Tuple[float, float]] = {}
-        for reg in regressor_cols:
-            standardized, mean, std = cls._standardize(train_df[reg])
-            fit_df[reg] = standardized.values
-            regressor_scaling[reg] = (mean, std)
-            m.add_regressor(reg)
-
-        m.fit(fit_df)
 
         last_ds = train_df["ds"].max()
         future_index = cls._future_index(last_ds, config.periods, config.granularity)
         for reg in regressor_cols:
             cls._validate_regressor_horizon_coverage(reg, future_regressors, future_index)
 
-        future = m.make_future_dataframe(
-            periods=config.periods, freq=_GRANULARITY_FREQ[config.granularity]
-        )
-        if config.growth == GrowthMode.LOGISTIC:
-            future["cap"] = config.cap
-            future["floor"] = config.floor if config.floor is not None else 0.0
+        with seeded(config.seed):
+            if posterior:
+                m.fit(fit_df, seed=config.seed, show_progress=False)
+                keep_draw_columns(m.params)
+            else:
+                m.fit(fit_df, seed=config.seed, algorithm=MAP_OPTIMIZER)
 
-        for reg in regressor_cols:
-            mean, std = regressor_scaling[reg]
-            raw_values = pd.Series(index=future["ds"], dtype=float)
-            raw_values.update(train_df.set_index("ds")[reg])
-            if future_regressors is not None and reg in future_regressors.columns:
-                fr = future_regressors.set_index(
-                    pd.to_datetime(future_regressors["ds"])
-                )[reg]
-                raw_values.update(fr)
-            future[reg] = ((raw_values.values - mean) / std)
+            future = m.make_future_dataframe(
+                periods=config.periods, freq=_GRANULARITY_FREQ[config.granularity]
+            )
+            if config.growth == GrowthMode.LOGISTIC:
+                future["cap"] = config.cap
+                future["floor"] = config.floor if config.floor is not None else 0.0
 
-        forecast = m.predict(future)
+            for reg in regressor_cols:
+                mean, std = regressor_scaling[reg]
+                raw_values = pd.Series(index=future["ds"], dtype=float)
+                raw_values.update(train_df.set_index("ds")[reg])
+                if future_regressors is not None and reg in future_regressors.columns:
+                    fr = future_regressors.set_index(
+                        pd.to_datetime(future_regressors["ds"])
+                    )[reg]
+                    raw_values.update(fr)
+                future[reg] = ((raw_values.values - mean) / std)
+
+            forecast = m.predict(future)
 
         forecast_points = [
             ForecastPoint(
@@ -379,7 +430,16 @@ class ForecastingEngine:
             for row in forecast.itertuples()
         ]
 
-        cv_metrics = cls._cross_validate(m, train_df, config)
+        cv_metrics = None
+        if cls._cv_window(train_df, config) is not None:
+            cv_model = m
+            if posterior:
+                # Cross-validation refits the model at each cutoff; at the maximum a posteriori
+                # estimate it takes well under a second.
+                cv_model = cls._model(config, holidays_df, regressor_cols, yearly)
+                cv_model.fit(fit_df, seed=config.seed, algorithm=MAP_OPTIMIZER)
+            with seeded(config.seed):
+                cv_metrics = cls._cross_validate(cv_model, train_df, config)
         components = cls._extract_components(forecast, regressor_cols)
         conclusion = cls._generate_conclusion(
             target_name, forecast_points, config, cv_metrics
@@ -390,6 +450,8 @@ class ForecastingEngine:
             forecast=forecast_points,
             components=components,
             cv_metrics=cv_metrics,
+            yearly_seasonality=yearly,
+            yearly_seasonality_reason=YearlySeasonalityReason(reason),
             warnings=warnings,
             conclusion=conclusion,
         )
@@ -479,4 +541,6 @@ class ForecastingEngine:
             granularity=config.granularity,
             targets=targets,
             conclusion=conclusion,
+            interval_method=config.interval_method,
+            seed=config.seed,
         )

@@ -55,6 +55,15 @@
       "title": "GrowthMode",
       "type": "string"
     },
+    "IntervalMethod": {
+      "description": "How the prediction intervals are computed. POSTERIOR samples the model's parameters (300\ndraws), so the intervals carry their uncertainty; MAP fits the parameters at their maximum a\nposteriori estimate, which is faster and leaves that uncertainty out: the intervals then fall\nshort on short histories (docs/reference/forecasting.md).",
+      "enum": [
+        "posterior",
+        "map"
+      ],
+      "title": "IntervalMethod",
+      "type": "string"
+    },
     "SeasonalityMode": {
       "description": "ADDITIVE: seasonal swings stay a constant absolute size regardless of\ntrend. MULTIPLICATIVE: seasonal swings scale with the trend (e.g. a\ngrowing business's summer peak grows too).",
       "enum": [
@@ -157,6 +166,11 @@
       "title": "Holidays",
       "type": "array"
     },
+    "interval_method": {
+      "$ref": "#/$defs/IntervalMethod",
+      "default": "posterior",
+      "description": "'posterior': intervals from posterior draws of the parameters (300 draws); 'map': from the maximum a posteriori fit, faster, and short on short histories."
+    },
     "interval_width": {
       "anyOf": [
         {
@@ -206,6 +220,27 @@
     "seasonality_mode": {
       "$ref": "#/$defs/SeasonalityMode",
       "default": "multiplicative"
+    },
+    "seed": {
+      "default": 0,
+      "description": "Seed of the posterior draws and the interval simulation; echoed in the result.",
+      "exclusiveMaximum": 2147483648,
+      "minimum": 0,
+      "title": "Seed",
+      "type": "integer"
+    },
+    "yearly_seasonality": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "None: no yearly terms under a year of history, and from a year on the setting with the smaller error on the last `periods` points; True or False: as given.",
+      "title": "Yearly Seasonality"
     }
   },
   "required": [
