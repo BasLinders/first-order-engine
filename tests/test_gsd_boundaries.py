@@ -88,7 +88,8 @@ def test_exit_probabilities_match_multivariate_normal(info, spend, sides):
 
 def test_first_look_is_the_normal_quantile():
     assert boundaries([1.0], [0.01])[0] == pytest.approx(norm.ppf(1 - 0.005), abs=1e-12)
-    assert boundaries([1.0], [0.01], sides=1)[0] == pytest.approx(norm.ppf(0.99), abs=1e-12)
+    assert boundaries([1.0], [0.01], sides=1)[
+                      0] == pytest.approx(norm.ppf(0.99), abs=1e-12)
 
 
 def test_no_spending_gives_infinite_boundary():
@@ -114,7 +115,8 @@ def test_recursion_rejects_bad_input():
 
 def test_two_sided_obrien_fleming_is_per_side():
     spent = GSDEngine.lan_demets_alpha_spent(0.05, 0.5, OF)
-    assert spent == pytest.approx(2 * (2 - 2 * norm.cdf(norm.ppf(1 - 0.0125) / math.sqrt(0.5))))
+    assert spent == pytest.approx(
+        2 * (2 - 2 * norm.cdf(norm.ppf(1 - 0.0125) / math.sqrt(0.5))))
     assert spent == pytest.approx(0.00305, abs=1e-5)
     one = GSDEngine.lan_demets_alpha_spent(0.05, 0.5, OF, GREATER)
     assert one == pytest.approx(2 - 2 * norm.cdf(norm.ppf(1 - 0.025) / math.sqrt(0.5)))
@@ -124,8 +126,10 @@ def test_two_sided_obrien_fleming_is_per_side():
 @pytest.mark.parametrize("alt", [TWO, GREATER, LESS])
 def test_spending_ends_at_alpha(method, alt):
     assert GSDEngine.lan_demets_alpha_spent(0.05, 0.0, method, alt) == 0.0
-    assert GSDEngine.lan_demets_alpha_spent(0.05, 1.0, method, alt) == pytest.approx(0.05)
-    assert GSDEngine.lan_demets_alpha_spent(0.05, 1.7, method, alt) == pytest.approx(0.05)
+    assert GSDEngine.lan_demets_alpha_spent(
+        0.05, 1.0, method, alt) == pytest.approx(0.05)
+    assert GSDEngine.lan_demets_alpha_spent(
+        0.05, 1.7, method, alt) == pytest.approx(0.05)
 
 
 def test_pocock_forms_agree():
@@ -280,7 +284,8 @@ def test_trajectory_settings_and_counts():
     (traj,) = GSDEngine().process_test_trajectory(
         df, SeqTestType.MULTI_SAMPLE, 0.05, 10_000, spending_method=POC, alternative=GREATER)
     s = traj.analysis_settings
-    assert (s.spending_function, s.alternative, s.max_visitors) == (POC, GREATER, 10_000)
+    assert (s.spending_function, s.alternative,
+            s.max_visitors) == (POC, GREATER, 10_000)
     assert traj.control_name == "Control" and traj.final is traj.looks[-1]
     assert [look.control_visitors for look in traj.looks] == [1000, 2000, 3000]
     assert [look.conversions for look in traj.looks] == [60, 120, 180]

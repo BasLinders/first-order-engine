@@ -132,7 +132,8 @@ def fit_gamma_means(labels, groups, unit: AnalysisUnit) -> GammaMeansFit:
         var_p = (1.0 - p) / (n * p)
         variances = var_mu + var_p
         with np.errstate(divide="ignore", invalid="ignore"):
-            denom = var_mu ** 2 / (n_pos - 1.0) + np.where(n > 1, var_p ** 2 / (n - 1.0), 0.0)
+            denom = var_mu ** 2 / (n_pos - 1.0) + np.where(n > 1,
+                                   var_p ** 2 / (n - 1.0), 0.0)
             dfs = np.where(denom > 0, variances ** 2 / denom, np.inf)
     for lbl, v in zip(labels, variances):
         if not v > 0:

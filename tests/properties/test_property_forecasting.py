@@ -27,7 +27,8 @@ from foe.pretest.forecasting import TrafficForecastingEngine
 logging.getLogger("cmdstanpy").setLevel(logging.WARNING)
 logging.getLogger("prophet").setLevel(logging.WARNING)
 
-CONFIG = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=30)
+CONFIG = ForecastingEngineConfig(
+    date_col="date", conversions_col="conversions", periods=30)
 FEW = settings(max_examples=2)
 
 
@@ -91,7 +92,8 @@ def test_the_same_call_gives_the_same_interval():
 # --------------------------------------------------------------------- #
 
 # periods=14 lets the cross-validation run on 60 days (it needs three horizons of history).
-CV_CONFIG = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=14)
+CV_CONFIG = ForecastingEngineConfig(
+    date_col="date", conversions_col="conversions", periods=14)
 
 
 @pytest.mark.parametrize("values,config", [

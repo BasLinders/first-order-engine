@@ -21,7 +21,8 @@ from foe.core.models import RiskFlag
 
 FIXED = ["p_value", "uplift", "is_significant", "ci_diff", "ci_relative", "standard_error",
          "conversion_rate"]
-EXACT = ["p_value", "uplift", "is_significant", "ci_diff", "ci_relative", "absolute_diff"]
+EXACT = ["p_value", "uplift", "is_significant",
+    "ci_diff", "ci_relative", "absolute_diff"]
 BAYES = ["prob_beat_control", "prob_being_best", "expected_uplift", "expected_loss",
          "effective_sample_size", "prob_beat_control_mc_se", "prob_being_best_mc_se"]
 SEEDED = BayesianOptions(seed=11, n_samples=10_000)
@@ -42,7 +43,8 @@ def test_renaming_arms_changes_nothing(method, options, fields, data):
     n, x = data
     base = _run(labels(len(n)), n, x, method, options)
     # Another prefix keeps the challengers' sorted order, so input_hash is unchanged too.
-    renamed = _run(["Control arm"] + [f"w{i}" for i in range(1, len(n))], n, x, method, options)
+    renamed = _run(["Control arm"] + \
+                   [f"w{i}" for i in range(1, len(n))], n, x, method, options)
     assert renamed.analysis_settings.input_hash == base.analysis_settings.input_hash
     for a, b in zip(base.comparisons, renamed.comparisons):
         assert_fields(a, b, fields, rel=0.0, abs_tol=0.0)
@@ -72,13 +74,16 @@ def test_bayesian_identical_arms_move_only_within_monte_carlo_error(data):
     """Two challengers with the same counts swap their draws when reordered (section 5): their
     results move, within Monte Carlo error."""
     (n0, n1), (x0, x1) = data
-    a = _run(["ctl", "v1", "v2"], [n0, n1, n1], [x0, x1, x1], "bayesian", SEEDED).comparisons
-    b = _run(["ctl", "v2", "v1"], [n0, n1, n1], [x0, x1, x1], "bayesian", SEEDED).comparisons
+    a = _run(["ctl", "v1", "v2"], [n0, n1, n1], [
+             x0, x1, x1], "bayesian", SEEDED).comparisons
+    b = _run(["ctl", "v2", "v1"], [n0, n1, n1], [
+             x0, x1, x1], "bayesian", SEEDED).comparisons
     by_label = {c.variant_label: c for c in b}
     for c in a:
         other = by_label[c.variant_label]
         se = max(c.prob_beat_control_mc_se, other.prob_beat_control_mc_se)
-        assert abs(c.prob_beat_control - other.prob_beat_control) <= 5 * se * 2 ** 0.5 + 1e-12
+        assert abs(c.prob_beat_control - other.prob_beat_control) <= 5 * \
+                   se * 2 ** 0.5 + 1e-12
 
 
 # --------------------------------------------------------------------- #
@@ -91,7 +96,8 @@ ROOT = 1e-7
 
 def _assert_mirror(a, b):
     assert close(a.p_value, b.p_value), (a.p_value, b.p_value)
-    assert close(a.ci_diff, mirrored(b.ci_diff), rel=ROOT, abs_tol=1e-10), (a.ci_diff, b.ci_diff)
+    assert close(a.ci_diff, mirrored(b.ci_diff), rel=ROOT,
+                 abs_tol=1e-10), (a.ci_diff, b.ci_diff)
     assert a.is_significant == b.is_significant
 
 
@@ -117,7 +123,8 @@ def test_exact_swap_and_complement_mirror(data):
     n, x = data
     a = _run(["c", "t"], n, x, "exact").comparisons[0]
     swapped = _run(["t", "c"], n[::-1], x[::-1], "exact").comparisons[0]
-    complement = _run(["c", "t"], n, [m - y for m, y in zip(n, x)], "exact").comparisons[0]
+    complement = _run(["c", "t"], n, [m - y for m, y in zip(n, x)],
+                      "exact").comparisons[0]
     for b in (swapped, complement):
         assert close(a.p_value, b.p_value, rel=1e-6), (a.p_value, b.p_value)
         assert a.is_significant == b.is_significant

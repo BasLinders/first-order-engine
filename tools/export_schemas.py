@@ -34,7 +34,8 @@ def main() -> int:
         if stale.stem not in schemas:
             stale.unlink()
     for name, schema in schemas.items():
-        (OUT / f"{name}.json").write_text(render(schema), encoding="utf-8", newline="\n")
+        (OUT / f"{name}.json").write_text(render(schema),
+         encoding="utf-8", newline="\n")
     print(f"Wrote {len(schemas)} schemas to {OUT.relative_to(ROOT)}.")
     return 0
 

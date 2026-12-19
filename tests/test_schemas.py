@@ -73,7 +73,8 @@ def strict_loads(text):
 def round_trip(name, value):
     """to_json -> from_json -> to_json gives the same JSON (NaN-safe: "NaN" is a string)."""
     text = schemas.to_json(value)
-    assert strict_loads(schemas.to_json(schemas.from_json(name, text))) == strict_loads(text)
+    assert strict_loads(schemas.to_json(
+        schemas.from_json(name, text))) == strict_loads(text)
     return text
 
 
@@ -201,12 +202,14 @@ def test_continuous_result_round_trips():
     })
     r = ContinuousMetricEngine().run_comparison_suite(
         df, ContinuousMetricConfig(kpi="revenue", control_label="A"))
-    assert schemas.from_json("ContinuousMetricResult", round_trip("ContinuousMetricResult", r)) == r
+    assert schemas.from_json("ContinuousMetricResult",
+                             round_trip("ContinuousMetricResult", r)) == r
 
 
 def test_priors_round_trip():
     from foe.bayesian import BetaPrior, LiftPrior
-    assert schemas.from_json("LiftPrior", schemas.to_json(LiftPrior(0.0, 0.25))) == LiftPrior(0.0, 0.25)
+    assert schemas.from_json("LiftPrior", schemas.to_json(
+        LiftPrior(0.0, 0.25))) == LiftPrior(0.0, 0.25)
     assert schemas.from_json("BetaPrior", schemas.to_json(BetaPrior())) == BetaPrior()
 
 
@@ -301,5 +304,6 @@ def test_trajectories_round_trip():
 
 
 def test_to_json_converts_numpy_values():
-    text = schemas.to_json({"a": np.int64(3), "b": np.float64("inf"), "c": np.array([1.0, np.nan])})
+    text = schemas.to_json(
+        {"a": np.int64(3), "b": np.float64("inf"), "c": np.array([1.0, np.nan])})
     assert strict_loads(text) == {"a": 3, "b": "Infinity", "c": [1.0, "NaN"]}

@@ -50,10 +50,12 @@ RATIOS = (1.0, 0.25)  # challenger visitors per control visitor: 50/50 and 20/80
 CHALLENGERS = (1, 3)
 
 GRID = list(
-    itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES, RATIOS, CHALLENGERS)
+    itertools.product(BASE_RATES, DAILY, DAYS, METHODS,
+                      ALTERNATIVES, RATIOS, CHALLENGERS)
 )
 
-ONE_SAMPLE_GRID = list(itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES))
+ONE_SAMPLE_GRID = list(itertools.product(
+    BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES))
 
 # One-sample cells with 20 visitors a day where the corrected score leaves "less" near or above
 # the tolerance: the early looks have so few visitors that the binomial lattice, not the skew,
@@ -186,11 +188,13 @@ def test_false_positives_brownian(calibration_report, looks, method, sides):
         spent = [pocock_spent(x, ALPHA) for x in t]
     c = boundaries(t, spent, sides)
     rng = np.random.default_rng(seed)
-    steps = rng.standard_normal((BROWNIAN_REPS, looks)) * np.sqrt(np.diff(np.r_[0.0, t]))
+    steps = rng.standard_normal((BROWNIAN_REPS, looks)) * \
+                                np.sqrt(np.diff(np.r_[0.0, t]))
     z = np.cumsum(steps, axis=1) / np.sqrt(t)
     stat = np.abs(z) if sides == 2 else z
     fpr = (stat >= c).any(axis=1).mean()
-    row = evaluate(ENGINE, "false_positive_rate", EXACTLY, ALPHA, fpr, BROWNIAN_REPS, seed, cid)
+    row = evaluate(ENGINE, "false_positive_rate", EXACTLY,
+                   ALPHA, fpr, BROWNIAN_REPS, seed, cid)
     calibration_report.append(row)
     assert row.passed, row.message()
 

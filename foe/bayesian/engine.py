@@ -292,7 +292,8 @@ class BayesianEngine:
 
         priors = arm_priors(beta_prior, history, visitors)
         # (num_variants, n_samples)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_samples, seed)
+        samples = self._sample_posteriors(
+            visitors, conversions, priors, n_samples, seed)
         control_samples = samples[0]
 
         weights = self._compute_joint_lift_weights(samples, lift_prior)
@@ -312,10 +313,12 @@ class BayesianEngine:
             beats = (challenger_samples > control_samples).astype(float)
             prob_beat_control = float(np.average(beats, weights=weights))
             expected_uplift = float(
-                np.average(np.maximum(challenger_samples - control_samples, 0), weights=weights)
+                np.average(np.maximum(challenger_samples - \
+                           control_samples, 0), weights=weights)
             )
             expected_loss = float(
-                np.average(np.maximum(control_samples - challenger_samples, 0), weights=weights)
+                np.average(np.maximum(control_samples - \
+                           challenger_samples, 0), weights=weights)
             )
             prob_best = float(prob_best_overall[i])
 
@@ -394,7 +397,8 @@ class BayesianEngine:
         samples = self._sample_posteriors(
             data.visitors, data.conversions, priors, n_samples, self._call_seed(None)
         )
-        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
+        weights = self._compute_joint_lift_weights(
+            samples, lift_prior or DEFAULT_LIFT_PRIOR)
         idx = self.rng.choice(n_samples, size=n_samples, p=weights)
 
         control = samples[0]
@@ -499,8 +503,10 @@ class BayesianEngine:
         # (num_variants, n_simulations)
         priors = arm_priors(beta_prior, history, visitors)
         seed = self._call_seed(None)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_simulations, seed)
-        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
+        samples = self._sample_posteriors(
+            visitors, conversions, priors, n_simulations, seed)
+        weights = self._compute_joint_lift_weights(
+            samples, lift_prior or DEFAULT_LIFT_PRIOR)
         ess = self._effective_sample_size(weights)
         winners = np.argmax(samples, axis=0)
         prob_best = np.clip(
@@ -548,8 +554,10 @@ class BayesianEngine:
             prob_revenue_better = float(np.average(rev_diff > 0, weights=weights))
 
             period = biz_case.projection_period
-            uplift = period * float(np.average(np.maximum(rev_diff, 0.0), weights=weights))
-            risk = period * float(np.average(np.maximum(-rev_diff, 0.0), weights=weights))
+            uplift = period * \
+                float(np.average(np.maximum(rev_diff, 0.0), weights=weights))
+            risk = period * \
+                float(np.average(np.maximum(-rev_diff, 0.0), weights=weights))
 
             conclusion = self.generate_bayesian_conclusion(
                 variant_name=variant_label,

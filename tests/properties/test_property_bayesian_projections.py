@@ -20,7 +20,8 @@ def _distinct(n, x):
 
 def _case(labels, scale=1.0):
     """An AOV per label, fixed by the label (ctl 50, v1 55, ...) wherever the arm stands."""
-    aov = {label: 50.0 + 5.0 * (0 if label == "ctl" else int(label[1:])) for label in labels}
+    aov = {label: 50.0 + 5.0 * \
+        (0 if label == "ctl" else int(label[1:])) for label in labels}
     return BusinessCaseInput(aovs={k: v * scale for k, v in aov.items()}, runtime_days=14,
                              projection_period=30)
 
@@ -40,7 +41,8 @@ def test_uplift_distributions_follow_their_challenger(data, order, seed):
     a = BayesianEngine(seed=seed).simulate_uplift_distributions(
         ExperimentInput(visitors=n, conversions=x), n_samples=DRAWS)
     b = BayesianEngine(seed=seed).simulate_uplift_distributions(
-        ExperimentInput(visitors=[n[i] for i in perm], conversions=[x[i] for i in perm]),
+        ExperimentInput(visitors=[n[i] for i in perm],
+                        conversions=[x[i] for i in perm]),
         n_samples=DRAWS)
     for j, i in enumerate(perm[1:]):
         # Each arm keeps its draws (section 5); compared sorted, as the resampled order is free.
@@ -62,7 +64,8 @@ def test_monetary_projection_follows_its_challenger(data, order, seed):
     for label, row in a.items():
         other = b[label]
         for key in ("prob_beat_control", "prob_revenue_better", "prob_best_overall"):
-            assert close(row[key], other[key], rel=1e-12, abs_tol=1e-12), (key, row, other)
+            assert close(row[key], other[key], rel=1e-12,
+                         abs_tol=1e-12), (key, row, other)
         for key in ("expected_uplift", "expected_risk"):
             assert abs(row[key] - other[key]) <= 0.011, (key, row[key], other[key])
 

@@ -81,7 +81,8 @@ def _statuses(result, i, statuses, **look_fields):
     """result with comparison i's looks given these statuses (and fields), in order."""
     looks = result.comparisons[i].looks
     assert len(looks) == len(statuses)
-    new = [look.model_copy(update={"status": s, **look_fields}) for look, s in zip(looks, statuses)]
+    new = [look.model_copy(update={"status": s, **look_fields})
+                           for look, s in zip(looks, statuses)]
     return _edit(result, i, looks=new)
 
 
@@ -99,7 +100,8 @@ def test_analyze_flag_equals_the_function_and_round_trips():
     assert result.recommendation == recommend(plain)
     back = from_json("AnalysisResult", to_json(result))
     assert back == result
-    assert recommend(back.model_copy(update={"recommendation": None})) == result.recommendation
+    assert recommend(back.model_copy(
+        update={"recommendation": None})) == result.recommendation
     assert Recommendation.model_validate_json(result.recommendation.model_dump_json()) == \
         result.recommendation
     assert result.recommendation.rule_version == "2"
@@ -149,7 +151,8 @@ def test_one_sided_lower_rate(alternative, harm):
 
 
 def test_one_sided_less_never_ships_a_higher_rate():
-    result = analyze(["a", "b"], [10_000, 10_000], [500, 650], options={"alternative": "less"})
+    result = analyze(["a", "b"], [10_000, 10_000], [500, 650],
+                     options={"alternative": "less"})
     (row,) = _with_rec(result).by_variant
     assert row.action == A.DO_NOT_SHIP and not row.harm_shown
 
@@ -182,7 +185,8 @@ def test_bayesian_bands(k, offset, expected, harm):
     result = analyze(["a"] + [f"v{i}" for i in range(k)], [5_000] * (k + 1),
                      [250] * (k + 1), method="bayesian", options={"seed": 3})
     level = bayes_level(k)
-    p = {"level": level, "below_level": level - 0.005, "harm": (1 - level) / 2}.get(offset, offset)
+    p = {"level": level, "below_level": level - 0.005,
+        "harm": (1 - level) / 2}.get(offset, offset)
     result = _edit(result, 0, prob_beat_control=p)
     row = _with_rec(result).by_variant[0]
     assert (row.action, row.harm_shown) == (expected, harm)

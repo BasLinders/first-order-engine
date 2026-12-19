@@ -38,7 +38,8 @@ def _interaction_settings(
         columns.append(
             coded("test", labels, sorted({v for v in labels if v is not None}))
         )
-    columns += [numeric("conversions", df["conversions"]), numeric("visitors", df["visitors"])]
+    columns += [numeric("conversions", df["conversions"]),
+                        numeric("visitors", df["visitors"])]
     return echo(
         input_hash(columns, sort_rows=True),
         alpha=float(alpha),

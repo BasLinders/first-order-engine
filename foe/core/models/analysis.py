@@ -74,7 +74,8 @@ class SensitivityCheck(FoeModel):
     comparisons: List[Comparison] = Field(
         ..., min_length=1, description="One per challenger, in arm order."
     )
-    verdicts: List[Verdict] = Field(..., min_length=1, description="One per challenger.")
+    verdicts: List[Verdict] = Field(..., min_length=1,
+                                    description="One per challenger.")
     agrees: bool = Field(..., description="Every verdict agrees with the primary's.")
     analysis_settings: AnalysisSettings = Field(
         ..., description="The sensitivity method's own settings echo."
@@ -85,7 +86,8 @@ class SensitivityCheck(FoeModel):
         target = RESULT_FOR[self.method]
         wrong = [type(c).__name__ for c in self.comparisons if not isinstance(c, target)]
         if wrong:
-            raise ValueError(f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
+            raise ValueError(
+                f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
         if len(self.verdicts) != len(self.comparisons):
             raise ValueError("verdicts must have one entry per comparison.")
         return self
@@ -124,8 +126,10 @@ class AnalysisResult(FoeModel):
             "they never change the primary. methods_disagree when a verdict differs."
         ),
     )
-    guardrails: List[Any] = Field(default_factory=list, description="Always empty until B3.")
-    secondary: List[Any] = Field(default_factory=list, description="Always empty until B3.")
+    guardrails: List[Any] = Field(
+        default_factory=list, description="Always empty until B3.")
+    secondary: List[Any] = Field(
+        default_factory=list, description="Always empty until B3.")
     recommendation: Optional[Recommendation] = Field(
         default=None,
         description="The action the result supports; None unless asked for (recommend=True).",
@@ -152,7 +156,8 @@ class AnalysisResult(FoeModel):
         target = RESULT_FOR[self.method]
         wrong = [type(c).__name__ for c in self.comparisons if not isinstance(c, target)]
         if wrong:
-            raise ValueError(f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
+            raise ValueError(
+                f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
         if len(self.comparisons) != len(self.arms) - 1:
             raise ValueError("comparisons must have one entry per challenger.")
         return self

@@ -62,7 +62,8 @@ SEQ = list(itertools.product((0.05,), (200, 2_000), (1, 3)))
 SEQ_REPS = 2_000
 SEQ_DAYS = 14
 SEQ_MDE = 0.30
-COST = {"fixed": 1, "bayesian": 3, "sequential": 4, "group_sequential": 12}  # ms per analysis
+COST = {"fixed": 1, "bayesian": 3, "sequential": 4,
+    "group_sequential": 12}  # ms per analysis
 DAY0 = dt.date(2026, 1, 1)
 SHIP = RecommendedAction.SHIP
 
@@ -114,7 +115,8 @@ def _simulate(method, design, scenario, start, reps):
         visitors = [n] + [round(n * ratio)] * k
         split = [1.0] + [ratio] * k
         rates = _rates(p0, k, scenario, effect)
-        options = {"n_samples": BAYES_DRAWS, "seed": 0} if method == "bayesian" else None
+        options = {"n_samples": BAYES_DRAWS,
+            "seed": 0} if method == "bayesian" else None
         for _ in range(reps):
             conversions = rng.binomial(visitors, rates).tolist()
             if options:
@@ -183,7 +185,8 @@ def _sum(parts):
 def _get(method, design, scenario, reps):
     key = (method, design, scenario)
     if key not in _RESULTS:
-        _RESULTS[key] = _sum([_simulate(method, design, scenario, s, r) for s, r in _chunks(reps)])
+        _RESULTS[key] = _sum([_simulate(method, design, scenario, s, r)
+                             for s, r in _chunks(reps)])
     return _RESULTS[key]
 
 

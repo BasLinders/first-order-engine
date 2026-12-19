@@ -54,7 +54,8 @@ def as_plan(plan: Union[AnalysisPlan, Dict[str, Any]]) -> AnalysisPlan:
         return plan
     if isinstance(plan, dict):
         return AnalysisPlan.model_validate(plan)
-    raise ValueError(f"plan takes an AnalysisPlan or a dict, got {type(plan).__name__}.")
+    raise ValueError(
+        f"plan takes an AnalysisPlan or a dict, got {type(plan).__name__}.")
 
 
 def resolve(

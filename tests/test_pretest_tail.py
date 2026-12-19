@@ -41,7 +41,8 @@ def test_size_is_the_general_first_order_size(gamma, k, tolerance):
     """The closed form with one distribution in both arms (note §3.3) equals
     Theorem 3's a1 with gamma_x = gamma_y and sigma_x = sigma_y, any sigma."""
     z = norm.ppf(0.975)
-    r = Engine.calculate_tail_sample_size(2, k, skewness=gamma, tail_tolerance=tolerance)
+    r = Engine.calculate_tail_sample_size(
+        2, k, skewness=gamma, tail_tolerance=tolerance)
     need = _control_need(gamma, k, z, tolerance * 0.025)
     assert r["n_control"] == math.ceil(need)
     assert r["n_per_challenger"] == [math.ceil(round(k * r["n_control"], 9))]
@@ -66,7 +67,8 @@ def test_a_split_and_its_mirror_need_the_same_total(k):
     b = Engine.calculate_tail_sample_size(2, 1 / k, skewness=4.0)
     z = norm.ppf(0.975)
     exact = _control_need(4.0, k, z, 0.005) * (1 + k)
-    assert _control_need(4.0, 1 / k, z, 0.005) * (1 + 1 / k) == pytest.approx(exact, rel=1e-12)
+    assert _control_need(4.0, 1 / k, z, 0.005) * \
+                         (1 + 1 / k) == pytest.approx(exact, rel=1e-12)
     assert abs(a["total_n"] - b["total_n"]) <= math.ceil(k) + 1
 
 
@@ -88,7 +90,8 @@ def test_a_large_split_tends_to_the_one_sample_size():
     z = norm.ppf(0.975)
     c = (2 * z**2 + 1) * norm.pdf(z) / 6
     tolerance = c / math.sqrt(355) / 0.025
-    r = Engine.calculate_tail_sample_size(2, 1e4, skewness=2.0, tail_tolerance=tolerance)
+    r = Engine.calculate_tail_sample_size(
+        2, 1e4, skewness=2.0, tail_tolerance=tolerance)
     assert r["n_control"] == pytest.approx(355 * 4, rel=1e-3)
 
 
@@ -111,7 +114,8 @@ def test_several_challengers_take_the_largest_control_size():
     r = Engine.calculate_tail_sample_size(4, ratios, skewness=3.0)
     need = max(_control_need(3.0, k, z, eps) for k in ratios)
     assert r["n_control"] == math.ceil(need)
-    assert r["n_per_challenger"] == [math.ceil(round(k * r["n_control"], 9)) for k in ratios]
+    assert r["n_per_challenger"] == [
+        math.ceil(round(k * r["n_control"], 9)) for k in ratios]
     assert r["nominal_tail"] == pytest.approx(norm.sf(z))
     # one ratio for every challenger
     same = Engine.calculate_tail_sample_size(4, 4.0, skewness=3.0)
@@ -134,15 +138,18 @@ def test_sample_skewness_is_the_moment_estimate():
     x = rng.gamma(0.5, 3.0, 5_000)
     assert Engine.sample_skewness(x) == pytest.approx(skew(x, bias=True), rel=1e-12)
     # shift and scale free, large offset included
-    assert Engine.sample_skewness(1e9 + 3 * x) == pytest.approx(skew(x, bias=True), rel=1e-6)
+    assert Engine.sample_skewness(
+        1e9 + 3 * x) == pytest.approx(skew(x, bias=True), rel=1e-6)
 
 
 def test_history_and_its_skewness_give_the_same_size():
     rng = np.random.default_rng(5)
     x = np.where(rng.random(20_000) < 0.05, rng.lognormal(3, 1, 20_000), 0.0)
     g = Engine.sample_skewness(x)
-    a = Engine.calculate_tail_sample_size(2, 4, history=x, unit=AnalysisUnit.PER_VISITOR)
-    b = Engine.calculate_tail_sample_size(2, 4, skewness=g, unit=AnalysisUnit.PER_VISITOR)
+    a = Engine.calculate_tail_sample_size(
+        2, 4, history=x, unit=AnalysisUnit.PER_VISITOR)
+    b = Engine.calculate_tail_sample_size(
+        2, 4, skewness=g, unit=AnalysisUnit.PER_VISITOR)
     assert a["n_control"] == b["n_control"]
     assert a["skewness_source"] == "history" and b["skewness_source"] == "supplied"
     assert b["growth_ratio"] is None
@@ -225,7 +232,8 @@ def test_invalid_inputs(kwargs):
 
 @pytest.mark.parametrize("num_variants", [2, 3, 4])
 def test_default_allocation_keeps_the_equal_arm_result(num_variants):
-    base = Engine.calculate_fixed_sample_size_continuous(25.0, 900.0, 0.03, num_variants)
+    base = Engine.calculate_fixed_sample_size_continuous(
+        25.0, 900.0, 0.03, num_variants)
     listed = Engine.calculate_fixed_sample_size_continuous(
         25.0, 900.0, 0.03, num_variants, allocation=[1.0] * (num_variants - 1))
     assert listed == base
@@ -238,7 +246,8 @@ def test_default_allocation_keeps_the_equal_arm_result(num_variants):
 def test_unequal_allocation_reaches_the_target_power(ratios):
     mean, variance, mde = 25.0, 900.0, 0.05
     nv = len(ratios) + 1
-    r = Engine.calculate_fixed_sample_size_continuous(mean, variance, mde, nv, allocation=ratios)
+    r = Engine.calculate_fixed_sample_size_continuous(
+        mean, variance, mde, nv, allocation=ratios)
     z = get_z_alpha(nv, 0.05, TWO_SIDED)
     delta = mean * mde
     for k, n_y in zip(ratios, r["n_per_challenger"]):
@@ -258,5 +267,6 @@ def test_challenger_sizes_ignore_floating_point_noise():
 
 @pytest.mark.parametrize("allocation", [0.0, -1.0, float("nan"), [1.0, 2.0], "x"])
 def test_invalid_allocation(allocation):
-    r = Engine.calculate_fixed_sample_size_continuous(25.0, 900.0, 0.03, 2, allocation=allocation)
+    r = Engine.calculate_fixed_sample_size_continuous(
+        25.0, 900.0, 0.03, 2, allocation=allocation)
     assert r["n_per_variant"] == 0 and r["conclusion"].startswith("Invalid inputs")

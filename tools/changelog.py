@@ -52,7 +52,8 @@ TITLE_TYPES = (
 NO_FRAGMENT_TYPES = {"docs", "refactor", "test", "ci", "build", "chore", "style"}
 
 TITLE_RE = re.compile(
-    r"^(?P<type>" + "|".join(TITLE_TYPES) + r")(\([a-z0-9][a-z0-9./-]*\))?(?P<bang>!)?: \S.*$"
+    r"^(?P<type>" + "|".join(TITLE_TYPES) + \
+        r")(\([a-z0-9][a-z0-9./-]*\))?(?P<bang>!)?: \S.*$"
 )
 NAME_RE = re.compile(r"^(?P<slug>[a-z0-9][a-z0-9-]*)\.(?P<kind>[a-z]+)\.md$")
 IGNORED = {"README.md", ".gitkeep"}
@@ -127,7 +128,8 @@ def needs_fragment(title: str) -> bool:
 def changed_fragments(base: str) -> List[str]:
     """Fragment files added or changed since the merge base with ``base``."""
     out = subprocess.run(
-        ["git", "diff", "--name-only", "--diff-filter=AM", f"{base}...HEAD", "--", "changes/"],
+        ["git", "diff", "--name-only", "--diff-filter=AM",
+            f"{base}...HEAD", "--", "changes/"],
         cwd=ROOT, check=True, capture_output=True, text=True,
     ).stdout.split()
     return [p for p in out if Path(p).name not in IGNORED]

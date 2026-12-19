@@ -64,7 +64,8 @@ class LognormalMeansTest:
     log_means: np.ndarray  # plug-in estimate of log E(X) (per visitor: of log p E(X))
     means: np.ndarray  # exp(log_means)
     statistic: float  # squared Mahalanobis distance of the null point from the centre
-    variances: np.ndarray  # large-sample variance of each log-mean estimate (the metric)
+    # large-sample variance of each log-mean estimate (the metric)
+    variances: np.ndarray
     p_value: float
     draws: np.ndarray  # (groups, DRAWS) generalized variables of the log-means
 

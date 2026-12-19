@@ -17,7 +17,8 @@ from ._helpers import _esc, _exposure_segment
 
 def build_sequential(p: SequentialExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     exp = p.experiments[0]
 
     all_variant_strings = [v.string for v in exp.variants]
@@ -25,7 +26,8 @@ def build_sequential(p: SequentialExtractionParams, limit: int = 0) -> str:
 
     case_lines = []
     for v in exp.variants:
-        case_lines.append(f"      WHEN exp_variant_string = '{_esc(v.string)}' THEN '{_esc(v.label)}'")
+        case_lines.append(
+            f"      WHEN exp_variant_string = '{_esc(v.string)}' THEN '{_esc(v.label)}'")
     case_block = "\n".join(case_lines)
 
     cumulative_table = (
@@ -52,7 +54,8 @@ def build_sequential(p: SequentialExtractionParams, limit: int = 0) -> str:
     optional_cols_extract = "".join(f"  {f},\n" for f in kpi_flags)
     rev, txn, qty = revenue_exprs(p.revenue_source.value, p.revenue_param)
 
-    final_selects = ["  experience_variant_label", "  COUNT(DISTINCT variant_user_pseudo_id) AS visitors"]
+    final_selects = ["  experience_variant_label",
+        "  COUNT(DISTINCT variant_user_pseudo_id) AS visitors"]
     if p.kpi_transactions:
         final_selects += [
             "  COUNT(DISTINCT CASE WHEN transaction_id IS NOT NULL THEN variant_user_pseudo_id END) AS users_with_transaction",
@@ -68,7 +71,8 @@ def build_sequential(p: SequentialExtractionParams, limit: int = 0) -> str:
             "  COUNT(DISTINCT CASE WHEN is_desktop_user = 1 THEN variant_user_pseudo_id END) AS desktop_users",
         ]
     if p.kpi_add_to_cart:
-        final_selects.append("  COUNT(DISTINCT CASE WHEN added_to_cart = 1 THEN variant_user_pseudo_id END) AS add_to_cart")
+        final_selects.append(
+            "  COUNT(DISTINCT CASE WHEN added_to_cart = 1 THEN variant_user_pseudo_id END) AS add_to_cart")
     final_selects += [
         f"  COUNT(DISTINCT CASE WHEN {k.flag} = 1 THEN variant_user_pseudo_id END) AS {k.out}" for k in kpis
     ]

@@ -160,7 +160,8 @@ def run_lin_adjustment(
     that was round-off noise. Other variants' results are unaffected.
     """
     check_float_range(pd.to_numeric(df[target_kpi], errors="coerce"), target_kpi)
-    check_float_range(pd.to_numeric(df[pre_period_kpi], errors="coerce"), pre_period_kpi)
+    check_float_range(pd.to_numeric(
+        df[pre_period_kpi], errors="coerce"), pre_period_kpi)
     df = df.copy()
     df["cov_centered"] = df[pre_period_kpi] - df[pre_period_kpi].mean()
 

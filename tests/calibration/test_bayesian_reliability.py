@@ -44,7 +44,8 @@ MIN_BIN = 30
 EDGES = (0.0, 0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 0.95, 1.0)
 WORKERS = int(os.environ.get("FOE_CALIBRATION_WORKERS", min(8, os.cpu_count() or 1)))
 
-HISTORY = (3_000, 100_000, 0.1)  # conversions, visitors, weight: 10,000 pseudo-observations at 3%
+# conversions, visitors, weight: 10,000 pseudo-observations at 3%
+HISTORY = (3_000, 100_000, 0.1)
 PRIORS = {
     "default": (DEFAULT_LIFT_PRIOR.mean_log_lift, DEFAULT_LIFT_PRIOR.std_log_lift),
     "narrow": tuple(vars(get_lift_prior(0.0, "narrow")).values()),
@@ -85,7 +86,8 @@ def _history(on):
 
 def _run(engine, visitors, conversions, lift, history):
     results = engine.run_probability_analysis(
-        ExperimentInput(visitors=list(visitors), conversions=list(map(int, conversions))),
+        ExperimentInput(visitors=list(visitors),
+                        conversions=list(map(int, conversions))),
         lift_prior=lift, n_samples=N_SAMPLES, history=history,
     )
     return [r.prob_beat_control for r in results], [r.prob_being_best for r in results]
@@ -166,7 +168,8 @@ def _bins(q, truth):
             continue
         qk = q[k]
         se = float(np.sqrt(np.sum(qk * (1.0 - qk))) / m)
-        rows.append((f"{lo:.2f}-{hi:.2f}", m, float(qk.mean()), float(truth[k].mean()), se))
+        rows.append((f"{lo:.2f}-{hi:.2f}", m, float(qk.mean()),
+                    float(truth[k].mean()), se))
     return rows
 
 

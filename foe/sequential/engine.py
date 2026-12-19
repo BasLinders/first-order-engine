@@ -509,9 +509,11 @@ def challenger_frames(
             raise ValueError(
                 f"Control {control_group_name!r} not found in variant_name."
             )
-        ctrl = df[df["variant_name"] == control_group_name].set_index("measurement_date")
+        ctrl = df[df["variant_name"] == control_group_name].set_index(
+            "measurement_date")
         ctrl = ctrl[["visitors", "conversions"]].rename(
-            columns={"visitors": "control_visitors", "conversions": "control_conversions"}
+            columns={"visitors": "control_visitors",
+                "conversions": "control_conversions"}
         )
         for variant in variants:
             var = df[df["variant_name"] == variant].set_index("measurement_date")

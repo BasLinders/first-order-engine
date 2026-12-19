@@ -100,7 +100,8 @@ def test_false_positives_two_sample(calibration_report, p0, daily, days, mde_rel
         np.random.default_rng(seed), p0, daily, days, (mde_rel * p0) ** 2, ratio, k, 0.0
     )
     crossed = (llr >= upper).any(axis=(1, 2)).mean()
-    _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
+    _record(calibration_report, "false_positive_rate",
+            AT_MOST, ALPHA, crossed, cid, seed)
     if k == 1:
         ref = cell_id(ENGINE, "peeking_fixed_horizon_z", design="two_sample", **grid)
         peeked = (np.abs(z) >= norm.ppf(1 - ALPHA / 2)).any(axis=1).mean()
@@ -121,7 +122,8 @@ def test_false_positives_one_sample(calibration_report, p0, daily, days, mde_rel
     )
     upper, _ = SequentialEngine.calculate_boundaries(ALPHA, BETA, 1)
     crossed = (llr >= upper).any(axis=1).mean()
-    _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
+    _record(calibration_report, "false_positive_rate",
+            AT_MOST, ALPHA, crossed, cid, seed)
 
 
 @pytest.mark.parametrize("p0,daily,days,mde_rel", SMALL_GRID)

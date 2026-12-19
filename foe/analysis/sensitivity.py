@@ -93,7 +93,8 @@ def verdicts(result: AnalysisResult, comparisons: list, index: int) -> List[Verd
     for i, (primary, check) in enumerate(zip(result.comparisons, comparisons)):
         diff = result.arms[i + 1].rate - control
         mine, _ = verdict(primary, diff, tau, f"comparisons[{i}]")
-        theirs, evidence = verdict(check, diff, tau, f"sensitivity[{index}].comparisons[{i}]")
+        theirs, evidence = verdict(
+            check, diff, tau, f"sensitivity[{index}].comparisons[{i}]")
         untestable = _V.UNTESTABLE in (mine, theirs)
         out.append(Verdict(
             variant=result.arms[i + 1].label, verdict=theirs, primary_verdict=mine,

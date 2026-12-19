@@ -201,7 +201,8 @@ def _tail_function(n1, n2, theta, kind, cut, upper) -> Callable:
         if upper:  # Pr[X2 < c] from the left
             f2 = np.concatenate([zeros, np.cumsum(b2, axis=1)], axis=1)
         else:  # Pr[X2 >= c] from the right
-            f2 = np.concatenate([np.cumsum(b2[:, ::-1], axis=1)[:, ::-1], zeros], axis=1)
+            f2 = np.concatenate(
+                [np.cumsum(b2[:, ::-1], axis=1)[:, ::-1], zeros], axis=1)
         return np.minimum((b1 * f2[:, cut1]).sum(axis=1), 1.0)
 
     def mass(q):
@@ -430,7 +431,8 @@ def interval(
         # Scan unit: twice the distance between the score limits at z and z / 2, about the
         # distance from the estimate to the limit, and finite when a count is zero.
         u, u_half = to_u(full[side]), to_u(half[side])
-        unit = 2.0 * abs(u - u_half) if math.isfinite(u) and math.isfinite(u_half) else 0.0
+        unit = 2.0 * \
+            abs(u - u_half) if math.isfinite(u) and math.isfinite(u_half) else 0.0
         unit = unit if unit > 0.0 else (0.1 if kind == DIFFERENCE else 1.0)
         start = u if math.isfinite(u) else u_half
         return limit(

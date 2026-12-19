@@ -138,10 +138,13 @@ def continuous_texts():
 
 
 MONETARY = [
-    {"point_estimate": 5000.0, "ci_low": 1200.0, "ci_high": 8800.0, "projection_period": 183},
-    {"point_estimate": -5000.0, "ci_low": -8800.0, "ci_high": -1200.0, "projection_period": 183},
+    {"point_estimate": 5000.0, "ci_low": 1200.0,
+        "ci_high": 8800.0, "projection_period": 183},
+    {"point_estimate": -5000.0, "ci_low": -8800.0,
+        "ci_high": -1200.0, "projection_period": 183},
     {"point_estimate": 900.0, "ci_low": -300.0, "ci_high": 2100.0, "projection_period": 183},
-    {"point_estimate": -900.0, "ci_low": -2100.0, "ci_high": 300.0, "projection_period": 183},
+    {"point_estimate": -900.0, "ci_low": -2100.0,
+        "ci_high": 300.0, "projection_period": 183},
 ]
 
 
@@ -284,7 +287,8 @@ def test_frequentist_texts_match_sign_significance_and_interval(generator):
 
 def test_ni_texts_quote_bound_and_margin():
     for (ok, bound), text in ni_texts():
-        assert text.startswith("Non-inferiority shown" if ok else "Non-inferiority not shown")
+        assert text.startswith(
+            "Non-inferiority shown" if ok else "Non-inferiority not shown")
         assert f"{_pp(bound)} percentage points" in text
         assert "-2.00 percentage points" in text
 
@@ -353,7 +357,8 @@ def test_interaction_texts_name_the_scale_and_follow_sign():
         assert "sum of" not in text
         if inter:
             if sig:
-                assert text.startswith("Positive interaction" if coef > 0 else "Negative interaction")
+                assert text.startswith(
+                    "Positive interaction" if coef > 0 else "Negative interaction")
             else:
                 assert text.startswith("No significant interaction")
         else:
@@ -449,7 +454,8 @@ def test_interaction_engine_conclusions():
         if r.conclusion == "Baseline Group":
             continue
         if r.is_interaction:
-            assert r.conclusion.startswith("No significant interaction") is (not r.is_significant)
+            assert r.conclusion.startswith(
+                "No significant interaction") is (not r.is_significant)
         else:
             assert r.conclusion.startswith("Significant") is r.is_significant
 
@@ -461,7 +467,8 @@ def test_continuous_and_behavioral_engine_conclusions(shift):
     b = rng.lognormal(3.0 + shift, 0.6, 600)
     df = pd.DataFrame({"variant": ["A"] * 600 + ["B"] * 600, "revenue": np.r_[a, b]})
     result = ContinuousMetricEngine.run_comparison_suite(
-        df, ContinuousMetricConfig(kpi="revenue", group_col="variant", control_label="A")
+        df, ContinuousMetricConfig(
+            kpi="revenue", group_col="variant", control_label="A")
     )
     assert_clean(result.conclusion)
     assert result.conclusion.startswith("Significant") is result.is_significant

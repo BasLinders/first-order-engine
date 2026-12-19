@@ -161,7 +161,8 @@ def test_old_json_without_settings_validates_as_none():
     r = FrequentistEngine.run_synthesis(experiment())[0]
     raw = json.loads(r.model_dump_json())
     del raw["analysis_settings"]
-    assert FrequentistResult.model_validate_json(json.dumps(raw)).analysis_settings is None
+    assert FrequentistResult.model_validate_json(
+        json.dumps(raw)).analysis_settings is None
 
 
 # --- The echo is truthful ------------------------------------------------------
@@ -185,7 +186,8 @@ def test_frequentist_echo_matches_the_decision():
 def test_two_arms_have_no_correction_and_boschloo_alpha_agrees():
     data = experiment()
     s = FrequentistEngine.run_synthesis(data)[0].analysis_settings
-    assert s.correction == Correction.NONE and s.alpha_per_comparison == pytest.approx(0.05)
+    assert s.correction == Correction.NONE and s.alpha_per_comparison == pytest.approx(
+        0.05)
     data3 = experiment(visitors=[30] * 3, conversions=[3, 4, 5])
     b = BoschlooEngine().run(data3)[0]
     assert b.analysis_settings.alpha_per_comparison == b.alpha
@@ -193,10 +195,12 @@ def test_two_arms_have_no_correction_and_boschloo_alpha_agrees():
 
 def test_bayesian_echo_matches_the_call():
     lp = get_lift_prior(5.0, "narrow")
-    r = BayesianEngine(seed=3).run_probability_analysis(experiment(), lift_prior=lp, n_samples=5000)[0]
+    r = BayesianEngine(seed=3).run_probability_analysis(
+        experiment(), lift_prior=lp, n_samples=5000)[0]
     s = r.analysis_settings
     assert (s.beta_prior.alpha, s.beta_prior.beta) == (1.0, 1.0)
-    assert (s.lift_prior.mean_log_lift, s.lift_prior.std_log_lift) == (lp.mean_log_lift, lp.std_log_lift)
+    assert (s.lift_prior.mean_log_lift, s.lift_prior.std_log_lift) == (
+        lp.mean_log_lift, lp.std_log_lift)
     assert s.n_samples == r.n_samples == 5000
 
 
@@ -207,17 +211,21 @@ def test_risk_echo_matches_the_call():
 
 
 def test_continuous_echo_matches_the_config():
-    config = ContinuousMetricConfig(kpi="rev", group_col="g", alpha=0.1, zero_inflation_threshold=0.4)
-    s = ContinuousMetricEngine.run_comparison_suite(continuous_frame(), config).analysis_settings
+    config = ContinuousMetricConfig(
+        kpi="rev", group_col="g", alpha=0.1, zero_inflation_threshold=0.4)
+    s = ContinuousMetricEngine.run_comparison_suite(
+        continuous_frame(), config).analysis_settings
     assert s.alpha == 0.1 and s.zero_inflation_threshold == 0.4
     assert s.approach == config.approach and s.unit == config.unit
 
 
 def test_lin_and_screen_corrections():
-    rows = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")
+    rows = FrequentistEngine.run_lin_adjustment(
+        lin_frame(), "y", "pre", control_label="ctrl")
     s = rows[0].analysis_settings
     assert s.correction == "sidak" and s.alpha_per_comparison == rows[0].alpha
-    screen, _ = InteractionEngine().screen_pairwise_interactions(interaction_frame(), ["t1", "t2"])
+    screen, _ = InteractionEngine().screen_pairwise_interactions(
+        interaction_frame(), ["t1", "t2"])
     assert screen[0].analysis_settings.correction == "benjamini_hochberg"
 
 
@@ -228,9 +236,11 @@ def test_sequential_corrections():
     assert seq.correction == "bonferroni" and seq.alpha_per_comparison == 0.025
     two = pd.concat([trajectory_frame(), trajectory_frame().query("variant_name == 'B'")
                      .assign(variant_name="C")])
-    gsd = GSDEngine().process_test_trajectory(two, TrajectoryType.MULTI_SAMPLE, alpha=0.05, max_visitors=10_000)
+    gsd = GSDEngine().process_test_trajectory(
+        two, TrajectoryType.MULTI_SAMPLE, alpha=0.05, max_visitors=10_000)
     s = gsd[0].analysis_settings
-    assert s.correction == "sidak" and s.alpha_per_comparison == pytest.approx(1 - 0.95 ** 0.5)
+    assert s.correction == "sidak" and s.alpha_per_comparison == pytest.approx(
+        1 - 0.95 ** 0.5)
     assert gsd[1].analysis_settings == s
 
 
@@ -246,7 +256,8 @@ def reference_hash(header: dict, rows) -> str:
 
 def test_hash_format_is_pinned():
     expected = reference_hash(
-        {"columns": [{"role": "visitors"}, {"role": "conversions"}], "format": 1, "rows": 2, "sorted": False},
+        {"columns": [{"role": "visitors"}, {"role": "conversions"}],
+            "format": 1, "rows": 2, "sorted": False},
         [(1000.0, 50.0), (1000.0, 65.0)],
     )
     assert arm_counts_hash([1000, 1000], [50, 65]) == expected
@@ -255,12 +266,14 @@ def test_hash_format_is_pinned():
 
 def test_row_level_hash_sorts_rows_and_canonicalizes_values():
     h = input_hash(
-        [coded("arm", ["b", "a", "b"], ["a", "b"]), numeric("outcome", [1.0, np.nan, -0.0])],
+        [coded("arm", ["b", "a", "b"], ["a", "b"]),
+               numeric("outcome", [1.0, np.nan, -0.0])],
         sort_rows=True,
     )
     # Rows sorted: (0, nan), (1, 0.0), (1, 1.0); -0.0 written as 0.0.
     expected = reference_hash(
-        {"columns": [{"role": "arm"}, {"role": "outcome"}], "format": 1, "rows": 3, "sorted": True},
+        {"columns": [{"role": "arm"}, {"role": "outcome"}],
+            "format": 1, "rows": 3, "sorted": True},
         [(0.0, float("nan")), (1.0, 0.0), (1.0, 1.0)],
     )
     assert h == expected == "557ed53b63a6f84f0cb439a6e046ac75062f8c2b07abb9cb2446e15703985992"
@@ -268,7 +281,8 @@ def test_row_level_hash_sorts_rows_and_canonicalizes_values():
 
 def test_any_nan_bit_pattern_hashes_alike():
     other_nan = struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000001))[0]
-    assert input_hash([numeric("x", [other_nan])], False) == input_hash([numeric("x", [np.nan])], False)
+    assert input_hash([numeric("x", [other_nan])], False) == input_hash(
+        [numeric("x", [np.nan])], False)
 
 
 def test_segment_categories_are_in_the_header():
@@ -285,11 +299,13 @@ def test_labels_do_not_enter_the_hash():
 
 
 def test_engines_on_one_input_share_the_hash():
-    data = experiment(visitors=[30, 30], conversions=[3, 6])  # small: Boschloo's intervals are exact
+    # small: Boschloo's intervals are exact
+    data = experiment(visitors=[30, 30], conversions=[3, 6])
     hashes = {
         FrequentistEngine.run_synthesis(data)[0].analysis_settings.input_hash,
         BoschlooEngine().run(data)[0].analysis_settings.input_hash,
-        BayesianEngine(seed=1).run_probability_analysis(data, n_samples=1000)[0].analysis_settings.input_hash,
+        BayesianEngine(seed=1).run_probability_analysis(
+            data, n_samples=1000)[0].analysis_settings.input_hash,
     }
     assert len(hashes) == 1
 
@@ -304,7 +320,8 @@ def test_values_and_control_change_the_hash():
 
 def lin_hash(df, **kw):
     kw.setdefault("control_label", "ctrl")
-    rows = FrequentistEngine.run_lin_adjustment(df, kw.pop("y", "y"), kw.pop("pre", "pre"), **kw)
+    rows = FrequentistEngine.run_lin_adjustment(
+        df, kw.pop("y", "y"), kw.pop("pre", "pre"), **kw)
     return rows[0].analysis_settings.input_hash
 
 
@@ -314,7 +331,8 @@ def test_lin_hash_ignores_row_order_and_names():
     assert lin_hash(df.sample(frac=1.0, random_state=1)) == base
     renamed = df.rename(columns={"y": "outcome", "pre": "baseline", "variant": "arm"})
     renamed["arm"] = renamed["arm"].map({"ctrl": "control", "B": "B", "C": "C"})
-    assert lin_hash(renamed, y="outcome", pre="baseline", variant_col="arm", control_label="control") == base
+    assert lin_hash(renamed, y="outcome", pre="baseline",
+                    variant_col="arm", control_label="control") == base
     assert lin_hash(df, control_label="B") != base
     bumped = df.copy()
     bumped.loc[0, "y"] += 1e-9
@@ -325,14 +343,18 @@ def test_continuous_hash_ignores_row_order_and_int_vs_float():
     config = ContinuousMetricConfig(kpi="rev", group_col="g", control_label="A")
     df = continuous_frame()
     df["rev"] = df["rev"].round()
-    h = ContinuousMetricEngine.run_comparison_suite(df, config).analysis_settings.input_hash
-    as_int = df.sample(frac=1.0, random_state=2).assign(rev=lambda d: d["rev"].astype(int))
-    assert ContinuousMetricEngine.run_comparison_suite(as_int, config).analysis_settings.input_hash == h
+    h = ContinuousMetricEngine.run_comparison_suite(
+        df, config).analysis_settings.input_hash
+    as_int = df.sample(frac=1.0, random_state=2).assign(
+        rev=lambda d: d["rev"].astype(int))
+    assert ContinuousMetricEngine.run_comparison_suite(
+        as_int, config).analysis_settings.input_hash == h
 
 
 def test_interaction_hash_ignores_labels():
     df = interaction_frame()
-    renamed = df.replace({"t1": {"A": "off", "B": "on"}}).rename(columns={"t2": "other"})
+    renamed = df.replace({"t1": {"A": "off", "B": "on"}}
+                         ).rename(columns={"t2": "other"})
     a, _ = InteractionEngine().run_interaction_analysis(df, ["t1", "t2"])
     b, _ = InteractionEngine().run_interaction_analysis(renamed, ["t1", "other"])
     assert a[0].analysis_settings.input_hash == b[0].analysis_settings.input_hash
@@ -365,7 +387,8 @@ def test_echoed_seed_reproduces_on_a_fresh_engine():
     first = BayesianEngine().run_probability_analysis(data, n_samples=4000)
     seed = first[0].analysis_settings.seed
     assert isinstance(seed, int)
-    assert BayesianEngine(seed=99).run_probability_analysis(data, n_samples=4000, seed=seed) == first
+    assert BayesianEngine(seed=99).run_probability_analysis(
+        data, n_samples=4000, seed=seed) == first
 
 
 def test_seeded_engine_stays_deterministic_over_calls():
@@ -373,7 +396,8 @@ def test_seeded_engine_stays_deterministic_over_calls():
     runs = []
     for _ in range(2):
         engine = BayesianEngine(seed=5)
-        runs.append([engine.run_probability_analysis(data, n_samples=2000) for _ in range(3)])
+        runs.append([engine.run_probability_analysis(data, n_samples=2000)
+                    for _ in range(3)])
     assert runs[0] == runs[1]
     seeds = [r[0].analysis_settings.seed for r in runs[0]]
     assert len(set(seeds)) == 3  # each call draws a fresh seed
@@ -386,7 +410,8 @@ def test_look_id_flags_fixed_horizon_results_only():
     data = experiment(visitors=[30, 30], conversions=[3, 6], look_id="2026-12-13")
     assert PEEK in FrequentistEngine.run_synthesis(data)[0].risk_flags
     assert PEEK in BoschlooEngine().run(data)[0].risk_flags
-    lin = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl", look_id="l")
+    lin = FrequentistEngine.run_lin_adjustment(
+        lin_frame(), "y", "pre", control_label="ctrl", look_id="l")
     assert PEEK in lin[0].risk_flags and lin[0].analysis_settings.look_id == "l"
     cont = ContinuousMetricEngine.run_comparison_suite(
         continuous_frame(), ContinuousMetricConfig(kpi="rev", group_col="g"), look_id="l"
@@ -407,7 +432,8 @@ def test_no_look_id_no_peeking_flag(name, result):
 
 
 def test_row_results_round_trip_with_settings():
-    rows = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")
+    rows = FrequentistEngine.run_lin_adjustment(
+        lin_frame(), "y", "pre", control_label="ctrl")
     again = schemas.from_json("LinAdjustmentRow", schemas.to_json(rows))
     assert again == rows
     assert isinstance(again[0].analysis_settings, AnalysisSettings)
@@ -417,6 +443,7 @@ def test_model_results_round_trip_with_settings():
     data = experiment(look_id="l")
     for results, name in [
         (FrequentistEngine.run_synthesis(data), "FrequentistResult"),
-        (BayesianEngine(seed=2).run_probability_analysis(data, n_samples=1000), "BayesianResult"),
+        (BayesianEngine(seed=2).run_probability_analysis(
+            data, n_samples=1000), "BayesianResult"),
     ]:
         assert schemas.from_json(name, schemas.to_json(results)) == results

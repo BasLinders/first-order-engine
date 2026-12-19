@@ -68,10 +68,12 @@ def test_primary_is_unchanged(method, checks):
     assert checked.comparisons == plain.comparisons
     assert checked.srm == plain.srm
     assert checked.arms == plain.arms
-    assert [f for f in checked.risk_flags if f != RiskFlag.METHODS_DISAGREE] == plain.risk_flags
+    assert [f for f in checked.risk_flags if f !=
+        RiskFlag.METHODS_DISAGREE] == plain.risk_flags
     assert checked.analysis_settings.model_copy(update={"sensitivity_methods": None}) == \
         plain.analysis_settings
-    assert checked.analysis_settings.sensitivity_methods == [AnalysisMethod(c) for c in checks]
+    assert checked.analysis_settings.sensitivity_methods == [
+        AnalysisMethod(c) for c in checks]
     rec, base = checked.recommendation, plain.recommendation
     assert (rec.action, rec.variants, rec.by_variant) == (base.action, base.variants,
                                                           base.by_variant)
@@ -97,7 +99,8 @@ def test_agreement_adds_no_flag():
 def test_several_checks_in_order_with_their_own_settings():
     result = analyze(["a", "b"], [300, 300], [10, 22], method="bayesian", options=SEED,
                      sensitivity=["fixed", ExactOptions(sampling_points=16)])
-    assert [c.method for c in result.sensitivity] == [AnalysisMethod.FIXED, AnalysisMethod.EXACT]
+    assert [c.method for c in result.sensitivity] == [
+        AnalysisMethod.FIXED, AnalysisMethod.EXACT]
     assert result.sensitivity[0].analysis_settings.alpha == pytest.approx(0.05)
     assert result.analysis_settings.sensitivity_methods == [AnalysisMethod.FIXED,
                                                             AnalysisMethod.EXACT]
@@ -142,7 +145,8 @@ def test_round_trip_and_evidence_paths():
 ])
 def test_tail_level(variants, method, options, expected):
     labels = [f"v{i}" for i in range(variants)]
-    result = analyze(labels, [500] * variants, [25] * variants, method=method, options=options)
+    result = analyze(labels, [500] * variants, [25] * \
+                     variants, method=method, options=options)
     assert tail_level(result) == pytest.approx(expected)
 
 
@@ -172,18 +176,21 @@ def test_sequential_primary_has_no_level():
     (0.024, 0.01, "less", V.NONE),
 ])
 def test_frequentist_verdict(p, diff, alternative, expected):
-    result = analyze(["a", "b"], [1000, 1000], [50, 60], options={"alternative": alternative})
+    result = analyze(["a", "b"], [1000, 1000], [50, 60],
+                     options={"alternative": alternative})
     c = result.comparisons[0].model_copy(update={"p_value": p})
     kind, evidence = verdict(c, diff, 0.025, "comparisons[0]")
     assert kind == expected
-    assert evidence.threshold == pytest.approx(0.05 if alternative == "two-sided" else 0.025)
+    assert evidence.threshold == pytest.approx(
+        0.05 if alternative == "two-sided" else 0.025)
 
 
 @pytest.mark.parametrize("p,expected", [
     (0.975, V.BENEFIT), (0.974, V.NONE), (0.026, V.NONE), (0.025, V.HARM),
 ])
 def test_bayesian_verdict(p, expected):
-    result = analyze(["a", "b"], [1000, 1000], [50, 60], method="bayesian", options=SEED)
+    result = analyze(["a", "b"], [1000, 1000], [50, 60],
+                     method="bayesian", options=SEED)
     c = result.comparisons[0].model_copy(update={"prob_beat_control": p})
     kind, evidence = verdict(c, 0.01, 0.025, "comparisons[0]")
     assert kind == expected and evidence.threshold == pytest.approx(0.975)
@@ -209,7 +216,8 @@ def test_insufficient_variance_is_untestable_and_not_compared():
 ])
 def test_refused(method, sensitivity, match):
     with pytest.raises(ValueError, match=match):
-        analyze(["a", "b"], [1000, 1000], [50, 60], method=method, sensitivity=sensitivity)
+        analyze(["a", "b"], [1000, 1000], [50, 60],
+                method=method, sensitivity=sensitivity)
 
 
 def test_sequential_primary_refuses_checks():

@@ -161,7 +161,8 @@ def test_the_plan_supplies_the_choices():
     result = _run(plan, visitors=[400, 200], conversions=[20, 25])
     assert result.method.value == "exact"
     s = result.analysis_settings
-    assert s.alpha == pytest.approx(0.1) and s.alternative == AlternativeHypothesis.GREATER
+    assert s.alpha == pytest.approx(
+        0.1) and s.alternative == AlternativeHypothesis.GREATER
     assert s.expected_ratio == [2.0, 1.0]
     assert result.plan_check.follows_plan
 
@@ -183,14 +184,16 @@ def test_dict_plan_is_accepted():
 
 @pytest.mark.parametrize("kwargs,expected", [
     (dict(metric="revenue"), [("metric", F.METRIC_ADDED_POST_HOC)]),
-    (dict(method="bayesian", options=BayesianOptions(seed=1)), [("method", F.METHOD_CHANGED)]),
+    (dict(method="bayesian", options=BayesianOptions(
+        seed=1)), [("method", F.METHOD_CHANGED)]),
     (dict(alpha=0.1), [("alpha", F.ALPHA_CHANGED)]),
     (dict(options=FixedOptions(alternative="greater")),
      [("options.alternative", F.OPTIONS_CHANGED)]),
     (dict(expected_split=[2, 1]), [("expected_split", F.ARMS_CHANGED)]),
     (dict(visitors=[5_000, 5_000], conversions=[150, 180]),
      [("planned_visitors", F.STOPPED_BEFORE_PLAN)]),
-    (dict(visitors=[15_000, 15_000], conversions=[450, 540]), [("planned_visitors", None)]),
+    (dict(visitors=[15_000, 15_000], conversions=[
+     450, 540]), [("planned_visitors", None)]),
     (dict(sensitivity=["bayesian"]), [("sensitivity", None)]),
 ])
 def test_each_deviation(kwargs, expected):
@@ -215,7 +218,8 @@ def test_other_variants_need_their_own_split():
     with pytest.raises(ValueError, match="give expected_split"):
         _run(plan)
     result = _run(plan, expected_split=[2, 1])
-    assert _fields(result) == [("variants", F.ARMS_CHANGED), ("expected_split", F.ARMS_CHANGED)]
+    assert _fields(result) == [("variants", F.ARMS_CHANGED),
+                   ("expected_split", F.ARMS_CHANGED)]
 
 
 def test_method_changed_uses_the_new_methods_defaults():
@@ -264,7 +268,8 @@ def test_sequential_plan_has_no_stopped_before_plan():
                  options=GroupSequentialOptions(max_visitors=80_000))
     result = _run(plan, looks=_looks())
     assert result.plan_check.follows_plan
-    changed = _run(plan, looks=_looks(), options=GroupSequentialOptions(max_visitors=40_000))
+    changed = _run(plan, looks=_looks(),
+                   options=GroupSequentialOptions(max_visitors=40_000))
     assert _fields(changed) == [("options.max_visitors", F.OPTIONS_CHANGED)]
 
 
@@ -310,7 +315,8 @@ def test_without_a_plan_nothing_changes():
 
 
 def test_result_round_trips():
-    result = _run(_plan(sensitivity=[BayesianOptions(seed=1)]), alpha=0.1, recommend=True)
+    result = _run(
+        _plan(sensitivity=[BayesianOptions(seed=1)]), alpha=0.1, recommend=True)
     back = from_json("AnalysisResult", to_json(result))
     assert back == result
     assert back.plan_check.deviations[0].planned == 0.05

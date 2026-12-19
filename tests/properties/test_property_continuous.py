@@ -81,7 +81,8 @@ def test_scaling_the_values_keeps_route_and_p(data, scale):
         if a.test_name == LOGNORMAL:
             assert _monte_carlo_close(a.p_value, b.p_value), (a.p_value, b.p_value)
         else:
-            assert close(a.p_value, b.p_value, rel=SCALE, abs_tol=1e-12), (a.p_value, b.p_value)
+            assert close(a.p_value, b.p_value, rel=SCALE,
+                         abs_tol=1e-12), (a.p_value, b.p_value)
 
 
 # An offset of 1e12 is stored to about 1e-4; with a spread of 10 the p-value moves by about
@@ -114,13 +115,15 @@ def test_normal_data_plus_a_constant_keeps_route_and_p(shift, rel, data):
 def test_renamed_arms_and_shuffled_rows_keep_p(data, seed):
     family, df = data
     names = {"ctl": "Control 'A'", "v1": "b\u00e9ta", "v2": "c c"}
-    moved = df.assign(**{GROUP: df[GROUP].map(names)}).sample(frac=1.0, random_state=seed)
+    moved = df.assign(**{GROUP: df[GROUP].map(names)}
+                      ).sample(frac=1.0, random_state=seed)
     for approach in _approaches(family):
         a = _run(df, _config(family, approach=approach))
         b = _run(moved, _config(family, approach=approach))
         assert a.test_name == b.test_name
         # The lognormal route draws per arm from the arm's values (section 5).
-        assert close(a.p_value, b.p_value, rel=MIRROR, abs_tol=1e-12), (a.p_value, b.p_value)
+        assert close(a.p_value, b.p_value, rel=MIRROR,
+                     abs_tol=1e-12), (a.p_value, b.p_value)
 
 
 # --------------------------------------------------------------------- #
@@ -134,7 +137,8 @@ def _frame(values_by_arm):
 
 @pytest.mark.parametrize("unit", list(AnalysisUnit))
 def test_values_around_1e200_raise_a_value_error(unit):
-    df = _frame({"a": [1e200, 2e200, 3e200, 1.5e200], "b": [2e200, 4e200, 1e200, 3e200]})
+    df = _frame({"a": [1e200, 2e200, 3e200, 1.5e200],
+                "b": [2e200, 4e200, 1e200, 3e200]})
     with pytest.raises(ValueError, match="larger unit"):
         _run(df, ContinuousMetricConfig(kpi="kpi", unit=unit))
 
@@ -153,7 +157,8 @@ def test_constant_data_give_p_one(unit):
     {"a": [5.0], "b": [7.0]},                                  # a single value an arm
     {"a": [0.0] * 30, "b": [0.0] * 30},                        # all zeros
     {"a": [0.0] * 29 + [3.0], "b": [0.0] * 30},                # one arm all zeros
-    {"a": [5.0] * 30, "b": [6.0] * 30},                        # constant within each arm
+    # constant within each arm
+    {"a": [5.0] * 30, "b": [6.0] * 30},
 ])
 def test_degenerate_per_visitor_data_give_a_result_or_a_value_error(approach, values):
     try:

@@ -54,7 +54,8 @@ def test_forest_plot_uses_alpha_and_skips_unestimable_terms():
     results, _ = InteractionEngine().run_interaction_analysis(
         _interaction_data(), ["t1", "t2"]
     )
-    blank = results[-1].model_copy(update={"coefficient": math.nan, "std_err": math.nan})
+    blank = results[-1].model_copy(update={"coefficient": math.nan,
+                                   "std_err": math.nan})
     out = VizEngine.get_interaction_forest_plot(results[:-1] + [blank], alpha=0.10)
 
     assert blank.raw_term not in {p["raw_label"] for p in out["chart_data"]}

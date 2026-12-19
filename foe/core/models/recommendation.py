@@ -102,7 +102,8 @@ class Recommendation(FoeModel):
             "investigate_data_quality."
         ),
     )
-    rationale: str = Field(..., description="Text for people, generated from the evidence.")
+    rationale: str = Field(...,
+                           description="Text for people, generated from the evidence.")
     by_variant: List[VariantRecommendation] = Field(
         ..., min_length=1, description="One per challenger, in arm order."
     )

@@ -59,7 +59,8 @@ class History:
         if self.visitors < 0:
             raise ValueError(f"History visitors must be >= 0, got {self.visitors}.")
         if self.conversions < 0:
-            raise ValueError(f"History conversions must be >= 0, got {self.conversions}.")
+            raise ValueError(
+                f"History conversions must be >= 0, got {self.conversions}.")
         if self.conversions > self.visitors:
             raise ValueError(
                 f"History conversions ({self.conversions}) cannot exceed visitors "
