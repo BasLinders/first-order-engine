@@ -10,11 +10,11 @@ Status: ☐ open · ◐ in progress · ☑ done.
 
 ## 1. Goal and context
 
-**Goal.** FOE aims to be the most trustworthy inference engine for A/B/n testing and causal
-inference, ML-based methods included. "Most trustworthy" means every number is calibrated, validated
-against an independent implementation, comes with diagnostics that gate the conclusion, and is
-honest about its uncertainty. FOE competes on integration and rigour, not on implementing every
-estimator in existence.
+**Goal.** FOE aims to be the best-in-class inference engine for A/B/n testing, causal inference
+and hypothesis testing, ML-based methods included. "Best in class" means trustworthy first: every
+number is calibrated, validated against an independent implementation, comes with diagnostics that
+gate the conclusion, and is honest about its uncertainty. FOE competes on integration and rigour,
+not on implementing every estimator in existence.
 
 **Context.** FOE is a pure Python library (Pydantic models, NumPy). The only I/O is the opt-in
 `foe.data` (BigQuery/GA4), which no stats engine imports. The downstream consumer pins FOE to a
@@ -24,8 +24,8 @@ Two kinds of gap motivate this plan:
 
 - **The result contract.** Results are Pydantic lists, pandas DataFrames or dicts, and the verdict
   is prose (`conclusion: str`). An automated caller has nothing structured to act on (Part A).
-- **Missing methods**, for experiments (Part B) and for causal inference beyond the randomized
-  A/B test (Part C).
+- **Missing methods**, for experiments (Part B), for causal inference beyond the randomized
+  A/B test (Part C), and for hypothesis tests on samples outside an experiment (C8).
 
 **Plans this one respects.**
 
@@ -368,6 +368,16 @@ Required for every observational estimate. Lands with the first observational es
 | C7.4 | Surrogate index for long-term effects (Athey, Chetty, Imbens & Kang); `surrogate_assumption_untested` without a validation set. | ☐ |
 | C7.5 | Prior sensitivity for every Bayesian result (narrow/medium/wide); `prior_sensitive` when the conclusion flips. | ☐ |
 
+### C8. Tests on samples
+
+Hypothesis tests on samples outside an experiment: a rate or a mean against a stated value, and two
+measurements on the same units: the hypothesis-testing part of FOE's goal (§1), for the tests a
+caller needs on existing data. The trust rules apply unchanged.
+
+| ID | Item | Status |
+|---|---|---|
+| C8.1 | **One-sample and paired tests for rates and means.** One rate against p₀, one mean against μ₀, paired rates (difference of the two measurements' rates against λ₀, McNemar's case at 0) and paired means (t on the differences), two- and one-sided, with intervals that invert the tests. A module of its own (`foe.hypothesis`), outside `analyze()`, no recommendation. [Derivation note](derivations/sample-tests.md), decisions in §10: one rate by the corrected score and its interval (`method="exact"` and `"mid-p"` on request, `sparse_conversions` below 5 events or non-events); one mean by C1.11's route (lognormal test when the log values pass the check, t-test otherwise; per visitor with C1.11's construction); paired rates by Tango's score test and interval (mid-p and exact on request at λ₀ = 0); paired means by the t-test on the differences; module `foe.hypothesis` with four functions and one result model; no multiple-testing correction (B3 applies when it lands); summaries accepted where the method allows; `added` fragment. Exact enumeration: the corrected score (C1.9) holds each tail of a single rate from 5 expected events (mean 0.025, maximum 0.043) and reaches 0.058 below; Tango's score interval holds paired rates from 5 expected discordant pairs (maximum 0.031 a tail) and gives McNemar's test at λ₀ = 0. Monte Carlo: the t-test on skewed data rejects "below μ₀" up to 0.28 a tail at 10 values and 0.048 at 10,000 (lognormal sd 1.5); the lognormal test (C1.11) holds 0.019–0.042 on lognormal data; skewed data that are not lognormal, and skewed paired differences, have no method that holds (Bahadur & Savage), and the docs state the rates. | ☐ |
+
 ### Not planned
 
 Multi-armed bandits (low priority in the original analysis): useful mainly for short campaigns, and
@@ -387,6 +397,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | 1. Setup | This roadmap, then C1.5 | ☑ |
 | 2. Contract | A1 ☑ → A3 ☑ → A5 ☑ → C1.8 ☑ → A4 ☑ → A2 ☑ (C1.8 is a fix to a shipped method, pulled forward) | ☑ |
 | 3. Trust | C1.3 ☑ → C1.9 ☑ → C1.10 ☑ → C1.11 ☑ → C1.13 ☑ → C1.15 ☑ → C1.7 ☑ → C1.1 ☑ → C1.2 ☑ → C1.4 ☑ → C1.6 ☑ → C1.12 ☑ → C1.19 ☑ → C1.14 → C1.16 → C1.17 → C1.18 (C1.19 is a fix to the plan check and the recommendation (C1.2, A2), next because it changes an action; C1.16 follows C1.7 and does not block A4b; C1.18 is a fix to the forecasting engines, which A4b does not use; C1.14 is a fix to a shipped engine that A4b does not use, so it does not block A4b; C1.3 for the existing engines, C1.9, C1.10, C1.11, C1.13, C1.15 and C1.7 come before A4b; C1.9, C1.10, C1.11, C1.13 and C1.15 are fixes to shipped methods, done once their notes are signed off; C1.13 after the Bayesian slice and Boschloo's intervals (C1.10); C1.11 and C1.10 right after the continuous calibration slice, before the Lin and Bayesian slices, per-visitor test first) | ☐ |
+| 3b. Tests on samples | C8.1 (outside A/B; started 2026-12-19 while C1.14 is in review; does not block A4b) | ☐ |
 | 4. A/B core | B1 → B2 → B3 + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
@@ -509,6 +520,18 @@ the published version. A source turns ☑ once its derivation note has been chec
 | Gronau, Raj K. N. & Wagenmakers (2021), *Informed Bayesian inference for the A/B test*, Journal of Statistical Software | Fix of C1.15 (1): a zero-centred N(0, 1) prior on the contrast, a prior on the level | Open (arXiv:1905.02068) | ☑ |
 | Howard (1998), *The 2 × 2 table: a discussion from a Bayesian viewpoint*, Statistical Science 13(4) | Fix of C1.15 (1): against independent priors on the two rates | Open (publisher) | ☐ |
 | Owen (2013), *Monte Carlo theory, methods and examples*, chapter 9 | Fix of C1.15 (2): variance of a self-normalised importance-sampling estimate, eq. (9.9) | Open (author's site) | ☑ |
+
+### C8.1 (stage 3b)
+
+| Source | Used for | Access | ☐/☑ |
+|---|---|---|---|
+| Laud (2017), *Equal-tailed confidence intervals for comparison of rates*, Pharm. Stat. 16(5) | Corrected score for a single rate (Appendix A.4, eq. 3) | Open (accepted manuscript, White Rose eprints 116496) | ☑ (C1.9) |
+| Krishnamoorthy & Mathew (2003), JSPI 115 | Lognormal test of one mean (eq. 2.5) | Open (first author's university page) | ☑ (C1.11) |
+| Fagerland, Lydersen & Laake (2013), *The McNemar test for binary matched-pairs data: mid-p and asymptotic are better than exact conditional*, BMC Med. Res. Methodol. 13:91 | McNemar's asymptotic, exact conditional and mid-p tests (eq. 1–6), error rates by enumeration (Table 4), examples (Table 6) | Open (PubMed Central PMC3716987) | ☑ |
+| Tango (1998), *Equivalence test and confidence interval for the difference in proportions for the paired-sample design*, Stat. Med. 17(8) | Score test and interval for paired rates | Tier 2: the statistic and restricted estimate as stated by Romano et al. (2013), JSM Proceedings, Social Statistics Section, pp. 2709–2718 (open), and the restricted estimate in the statistical analysis plan of NCT05875701, §11.6 (open); equation numbers not verified | ☑ |
+| NIST/SEMATECH e-Handbook of Statistical Methods | One-sample t (§1.3.5.2, §7.2.2), paired t (§7.3.1.1), score and exact intervals for a proportion (§7.2.4.1); worked cases | Open (public domain) | ☑ |
+| Brown, Cai & DasGupta (2001), *Interval estimation for a binomial proportion*, Stat. Sci. 16(2) | Background on single-rate intervals | Open copies not retrievable (HTTP 403); not used | — |
+| Tian (2005), *Inferences on the mean of zero-inflated lognormal data*, Stat. Med. | Per-visitor one-sample mean | No free copy found; C1.11's construction used instead | ☐ |
 
 ### C1.10 (after C1.3)
 
@@ -649,6 +672,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `methods/sample-tests` | C8.1 (note) | New section C8 and item C8.1; [derivation note](derivations/sample-tests.md), decisions in §10. Goal (§1) rephrased: best-in-class inference engine for A/B/n testing, causal inference and hypothesis testing; the README's opening, the package description (`pyproject.toml`) and the site description (`mkdocs.yml`) follow it. Sources read: Fagerland et al. (2013, open on PubMed Central; Table 6 examples reproduced), Tango's interval via Romano et al. (2013) and a trial's analysis plan (tier 2), NIST e-Handbook (t-tests, exact interval); Laud (2017) and Krishnamoorthy & Mathew (2003) as read for C1.9 and C1.11. Prototype: single rates and paired rates by exact enumeration (2 s), one and paired means by Monte Carlo (50 s). The corrected score holds a single rate's tails from 5 expected events, the exact test at or below 0.025 everywhere; Tango's interval holds paired rates from 5 discordant pairs; the t-test on skewed data rejects "below μ₀" up to 0.28 a tail, the lognormal test holds 0.019–0.042 on lognormal data; non-lognormal skewed data and skewed paired differences have no method that holds. |
 | 2026-12-19 | `contract/short-history-forecasts` | C1.14 (note) | [Design note](design/short-history-forecasts.md), decisions in §9. Sources read: Taylor & Letham's open preprint (Fourier seasonality, N = 10 yearly; maximum a posteriori fit, full posterior inference for parameter uncertainty; "we do not expect the uncertainty intervals to have exact coverage") and Hyndman & Athanasopoulos (annual seasonality may be ignored with 180 days; intervals too narrow without parameter uncertainty); neither gives a minimum history. Prototype (daily series, 14–730 days, yearly pattern 0 or ±20%, 200 or 5,000 a day, both modes, 40 replicates, about 3 minutes on 12 processes): yearly terms below a year cost 6.5–13% at 120–240 days and multiples of the level at 14–60 days; off below a year and a holdout choice from a year on is within 0.1 point of the better fixed setting in 18 of 24 cells; 95% coverage 0.40 at 14 days and 0.80 at 30 with the maximum a posteriori fit, 0.95–1.00 with posterior sampling (1–7 s a target). |
 | 2026-12-19 | `contract/plan-method-switch-fix` | C1.19 | Implemented: [design note](design/plan-method-switch.md) §2–§7, decisions in §8. `foe/analysis/plan.py`: `stopped_before_plan` when the visitors are fewer than planned and the planned or the used method is fixed, exact or Bayesian. `foe/analysis/recommend.py`: the hold when the plan's or the used method is fixed or exact, whatever method produced the result, `stop_and_rollback` included (`harm_shown` false, the used method's evidence kept, its reading in the rationale "for the record"); a Bayesian plan run as fixed or exact names the plan's method. `RULE_VERSION` "3" (schema snapshots of `Recommendation` and `AnalysisResult`: the default and the `caveats` description). `docs/risk-flags.md` row. Tests in `tests/test_analysis_plan.py` (every row of §3, harm, the planned sample, JSON round trip). No calibration module uses a plan. Default suite 2001 passed. Fragment `plan-method-switch.changed.md`. |
 | 2026-12-19 | `test/recommendation-calibration-split` | A2, C1.3 | The recommendation's calibration cells split over two modules, each on its own CI runner: `test_recommendation.py` (fixed, Bayesian) and `test_recommendation_sequential.py` (mixture sequential, group-sequential), shared code in `tests/calibration/_recommendation.py`. Cell ids, seeds and the report are unchanged (132 rows identical). On 4 workers: one module of 3¾ minutes becomes 2 and 2½ minutes (CI had taken about 7). Test-only. |
