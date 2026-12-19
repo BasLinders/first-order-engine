@@ -45,7 +45,7 @@ Each code has one fixed severity:
 | `alpha_changed` | diagnostic | same | alpha differs from the plan's | Judge the comparisons at the planned alpha, or say why it changed. |
 | `options_changed` | diagnostic | same | an option of the method differs from the plan's (alternative, priors, τ, cap, spending function, reduction factor, draws); `plan_check.deviations` names each | A one-sided test chosen after seeing the direction doubles the false-positive rate: report the planned options, or say why they changed. |
 | `arms_changed` | diagnostic | same | variants were added, dropped or reordered (another control), or `expected_split` differs from the plan's | Dropping arms after the data inflates false positives, and a split changed after an SRM can hide it: analyse the planned arms and split, or say why they changed. |
-| `stopped_before_plan` | diagnostic | same (fixed, exact, bayesian) | the arms together have fewer visitors than the plan's `planned_visitors` | Stopping a fixed-horizon test early inflates false positives. Keep collecting data; with a fixed or exact primary the recommendation is `continue_collecting_data`. |
+| `stopped_before_plan` | diagnostic | same (a fixed, exact or Bayesian plan, whatever method was used) | the arms together have fewer visitors than the plan's `planned_visitors` | Stopping a fixed-horizon test early inflates false positives, and so does switching to another method at that point. Keep collecting data; when the plan's method or the method used is fixed or exact, the recommendation is `continue_collecting_data`. |
 
 ## What no flag can catch: heavy tails in tests of means
 

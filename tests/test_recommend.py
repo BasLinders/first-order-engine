@@ -102,7 +102,7 @@ def test_analyze_flag_equals_the_function_and_round_trips():
     assert recommend(back.model_copy(update={"recommendation": None})) == result.recommendation
     assert Recommendation.model_validate_json(result.recommendation.model_dump_json()) == \
         result.recommendation
-    assert result.recommendation.rule_version == "2"
+    assert result.recommendation.rule_version == "3"
 
 
 # --------------------------------------------------------------------- #

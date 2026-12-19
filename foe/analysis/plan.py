@@ -10,8 +10,9 @@ lists every difference between the call and the plan as a ``PlanDeviation`` with
   Bayesian, as the Bayesian method has none); an option of the same method, the Bayesian seed
   excepted: ``options_changed``, one deviation per option;
 - ``variants`` or ``expected_split`` (compared as proportions): ``arms_changed``;
-- a fixed-horizon method on fewer visitors than ``planned_visitors``: ``stopped_before_plan``;
-  more visitors: recorded without a flag (decision 7);
+- fewer visitors than ``planned_visitors``: ``stopped_before_plan``, when the planned or the
+  used method is fixed-horizon (C1.19: a sequential method chosen after the data is not a
+  planned early stop); more visitors: recorded without a flag (decision 7);
 - sensitivity methods added, dropped or with other options: recorded without a flag
   (decision 8).
 
@@ -139,7 +140,11 @@ def check(
     if _split_differs(plan.expected_split, expected_split):
         add("expected_split", plan.expected_split,
             None if expected_split is None else list(expected_split), RiskFlag.ARMS_CHANGED)
-    if method in FIXED_HORIZON and plan.planned_visitors is not None:
+    # By the planned method too (C1.19): a fixed-horizon plan run with a sequential method at an
+    # early stop is still before its planned sample.
+    if plan.planned_visitors is not None and (
+        method in FIXED_HORIZON or plan.method in FIXED_HORIZON
+    ):
         if visitors < plan.planned_visitors:
             add("planned_visitors", plan.planned_visitors, visitors,
                 RiskFlag.STOPPED_BEFORE_PLAN)
