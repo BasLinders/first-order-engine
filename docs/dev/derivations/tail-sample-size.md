@@ -1,6 +1,30 @@
 # Sample size from the tail of historical data (roadmap item C1.12)
 
-Status: **decided 2026-12-19**, implementation next; decisions in §10.
+Status: **implemented 2026-12-19**; decisions in §10. Settled during implementation:
+
+- **Accuracy at ε = 0.01.** §5.2 measured only the 1:4 split. The calibration slice adds 1:9, and
+  there the planned size does not hold 0.01: the right tail reached +0.0127 (Gamma 0.25),
+  +0.0119 (lognormal 1) and +0.0115 (lognormal 0.5), Monte Carlo SE 0.0011. Over all 16 cells the
+  worst is 1.27·ε at ε = 0.01 and 1.32·ε at ε = 0.005, within the gate of 1.4·ε. The docs say
+  "up to 1.3 times the tolerance". At a quarter of the planned size the error is about twice the
+  tolerance (up to +0.0256 at ε = 0.01), as the first-order term predicts.
+- **Rounding.** The control size is rounded up, so §3.3's example has 1,232 in the control, not
+  1,231. Each challenger gets ⌈k·n_x⌉, rounded at 10⁻⁹ first so that floating-point noise
+  (0.3·10 in float64) adds no unit.
+- **Invalid inputs.** `calculate_tail_sample_size` returns `None` sizes and a conclusion that
+  starts "Invalid inputs", because 0 is a valid answer (equal arms). The continuous planner keeps
+  its 0 for invalid input, which now includes an invalid `allocation`.
+- **Combined size.** `power_plan=` takes a result of `calculate_fixed_sample_size_continuous`
+  with the same allocation. It adds `binding` ("tail" or "power"), `n_control_planned`,
+  `n_per_challenger_planned` and `total_n_planned`, and the conclusion names the binding one.
+- **Other inputs and outputs.** `unit` only sets the wording, as in the other continuous planners.
+  `sample_skewness` and `skewness_growth_ratio` are public on `PretestEngine`. The growth ratio is
+  `None` when the first tenth has fewer than three distinct values or a skewness of 0. With an
+  unequal split, the continuous planner's `n_per_variant` is the control's size.
+- **Validation.** Unit tests in `tests/test_pretest_tail.py`. The calibration module
+  `tests/calibration/test_tail_sample_size.py` has 16 cells plus a check of its Welch statistic
+  against `welch_from_summaries`, about 2 minutes. It draws only the nonzero values of the
+  zero-inflated cells. R notebook 20 has 134 checks and takes about 30 s.
 
 The C1.11 note (§3.3) showed that no test of a mean can hold its level over every heavy-tailed
 distribution: a sample that has not drawn the tail cannot reveal it (Bahadur and Savage 1956). On
@@ -97,7 +121,7 @@ The planner works under the null, so both arms have the history's distribution: 
 - **Only γ is needed.** Kurtosis enters only through N_min⁽²⁾.
 
 At α = 0.05 two-sided, c(z) = 0.08459. For ε = 0.01, a 1:4 split and γ = 6.18 (lognormal with log
-standard deviation 1), N_min⁽¹⁾ = 6,157 in total, 1,231 in the control.
+standard deviation 1), N_min⁽¹⁾ = 6,157 in total, 1,231.4 in the control (1,232 rounded up).
 
 ### 3.4 Cross-check with the one-sample rule
 
