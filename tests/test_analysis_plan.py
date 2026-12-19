@@ -3,7 +3,9 @@ The analysis plan and analyze(plan=...) (roadmap C1.2; docs/dev/design/analysis-
 
 The hash is stable and canonical; the plan validates on its own; each deviation is listed with
 its flag, and a call that follows the plan has none; a call without a plan is unchanged; the
-recommendation keeps collecting data when a fixed or exact test stops before the plan.
+recommendation keeps collecting data when a fixed or exact test stops before the plan, and when
+a fixed or exact plan stops early and runs another method (C1.19,
+docs/dev/design/plan-method-switch.md).
 """
 
 import datetime as dt
@@ -22,6 +24,7 @@ from foe.analysis import (
     RecommendedAction,
     SequentialOptions,
     plan_hash,
+    recommend,
 )
 from foe.core.models import AlternativeHypothesis, RiskFlag, SequentialDataPoint
 from foe.schemas import from_json, to_json
@@ -333,7 +336,7 @@ def test_stopped_before_plan_keeps_collecting_data(method):
     assert "600 of the planned 1,000 visitors" in rec.rationale
     assert F.STOPPED_BEFORE_PLAN in rec.caveats
     assert "do not change the action: stopped_before_plan" not in rec.rationale
-    assert rec.rule_version == "2"
+    assert rec.rule_version == "3"
     unplanned = analyze(VARIANTS, early["visitors"], early["conversions"], method=method,
                         recommend=True)
     assert unplanned.recommendation.action == RecommendedAction.SHIP
@@ -352,3 +355,106 @@ def test_other_plan_flags_do_not_change_the_action():
     rec = _run(_plan(), alpha=0.1, recommend=True).recommendation
     assert rec.action == RecommendedAction.SHIP
     assert rec.caveats == [F.ALPHA_CHANGED]
+
+
+# --------------------------------------------------------------------- #
+#  A method switched after stopping early (C1.19)
+# --------------------------------------------------------------------- #
+
+UP, DOWN = [300, 420], [420, 300]  # 10,000 visitors an arm: every method crosses at the end
+SWITCHES = {
+    "bayesian": dict(options=BayesianOptions(seed=1)),
+    "sequential": dict(options=SequentialOptions(tau=1e-3)),
+    "group_sequential": dict(options=GroupSequentialOptions(max_visitors=80_000)),
+}
+
+
+def _looks_of(conversions, days=4):
+    out = []
+    for k in range(days):
+        share = (k + 1) / days
+        for label, n, x in zip(VARIANTS, VISITORS, conversions):
+            out.append(SequentialDataPoint(
+                date=dt.date(2026, 1, 1) + dt.timedelta(days=k), variant_name=label,
+                visitors=round(n * share), conversions=round(x * share),
+            ))
+    return out
+
+
+def _used(used, conversions):
+    kwargs = dict(SWITCHES.get(used, {}), method=used, recommend=True)
+    if used in ("sequential", "group_sequential"):
+        kwargs["looks"] = _looks_of(conversions)
+    return kwargs
+
+
+def _switch(planned, used, conversions=UP, planned_visitors=40_000):
+    """A plan for ``planned`` run with ``used`` on 10,000 visitors an arm."""
+    fields = dict(method=planned, planned_visitors=planned_visitors)
+    if planned == "bayesian":
+        fields["options"] = BayesianOptions(seed=1)
+    return _run(_plan(**fields), conversions=conversions, **_used(used, conversions))
+
+
+def _unplanned(used, conversions=UP):
+    return analyze(VARIANTS, VISITORS, conversions, **_used(used, conversions)).recommendation
+
+
+@pytest.mark.parametrize("planned", ["fixed", "exact"])
+@pytest.mark.parametrize("used", ["bayesian", "sequential", "group_sequential"])
+def test_fixed_plan_switched_at_an_early_stop_keeps_collecting_data(planned, used):
+    result = _switch(planned, used)
+    assert result.risk_flags == [F.METHOD_CHANGED, F.STOPPED_BEFORE_PLAN]
+    assert ("planned_visitors", F.STOPPED_BEFORE_PLAN) in _fields(result)
+    rec = result.recommendation
+    assert rec.action == RecommendedAction.CONTINUE_COLLECTING_DATA
+    assert rec.rule_version == "3"
+    assert f"the plan's {planned} test is valid only at its planned sample" in rec.rationale
+    assert f"a {used} analysis chosen after the data" in rec.rationale
+    assert "20,000 of the planned 40,000 visitors" in rec.rationale
+    assert "do not change the action: method_changed." in rec.rationale
+    unplanned = _unplanned(used)
+    assert unplanned.action == RecommendedAction.SHIP
+    assert rec.by_variant[0].evidence == unplanned.by_variant[0].evidence
+
+
+@pytest.mark.parametrize("used", ["sequential", "group_sequential"])
+def test_the_hold_covers_a_harmful_challenger(used):
+    rec = _switch("fixed", used, conversions=DOWN).recommendation
+    assert rec.action == RecommendedAction.CONTINUE_COLLECTING_DATA
+    assert not rec.by_variant[0].harm_shown
+    assert "for the record: crossed the boundary with a lower rate" in rec.rationale
+    assert _unplanned(used, DOWN).action == RecommendedAction.STOP_AND_ROLLBACK
+
+
+def test_bayesian_plan_run_as_fixed_names_both_methods():
+    rec = _switch("bayesian", "fixed").recommendation
+    assert rec.action == RecommendedAction.CONTINUE_COLLECTING_DATA
+    assert "the fixed test used is not valid" in rec.rationale
+    assert "the plan's method is bayesian" in rec.rationale
+
+
+@pytest.mark.parametrize("used", ["sequential", "group_sequential"])
+@pytest.mark.parametrize("conversions, action", [
+    (UP, RecommendedAction.SHIP), (DOWN, RecommendedAction.STOP_AND_ROLLBACK),
+])
+def test_bayesian_plan_switched_early_keeps_the_used_action(used, conversions, action):
+    result = _switch("bayesian", used, conversions=conversions)
+    assert result.risk_flags == [F.METHOD_CHANGED, F.STOPPED_BEFORE_PLAN]
+    rec = result.recommendation
+    assert rec.action == action
+    assert "do not change the action: method_changed, stopped_before_plan." in rec.rationale
+
+
+@pytest.mark.parametrize("used", ["bayesian", "sequential", "group_sequential"])
+def test_switch_at_the_planned_sample_is_only_a_caveat(used):
+    result = _switch("fixed", used, planned_visitors=20_000)
+    assert result.risk_flags == [F.METHOD_CHANGED]
+    assert result.recommendation.action == RecommendedAction.SHIP
+
+
+@pytest.mark.parametrize("used", ["bayesian", "sequential"])
+def test_switched_recommendation_survives_json(used):
+    result = _switch("fixed", used)
+    back = from_json("AnalysisResult", to_json(result))
+    assert recommend(back.model_copy(update={"recommendation": None})) == result.recommendation

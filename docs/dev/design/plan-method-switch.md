@@ -1,6 +1,6 @@
 # A method switched after stopping early (roadmap item C1.19)
 
-Status: **decided 2026-12-19**, implementation next; decisions in §8.
+Status: **implemented 2026-12-19**; decisions in §8.
 
 The analysis plan (C1.2, [design note](analysis-plan.md)) holds a fixed or exact primary at
 `continue_collecting_data` when the analysis comes before the planned sample (decision 9), and
@@ -69,9 +69,12 @@ Decide the hold by the plan, not by the call:
 2. **The hold** in `recommend`: when `stopped_before_plan` is raised and the plan's method or the
    used method is fixed or exact, every challenger is `continue_collecting_data`, whatever method
    produced the result. The rationale names the planned method, the method used and the
-   visitors: "b: the plan's fixed test is valid only at its planned sample (20,000 of 40,000
-   visitors), and a bayesian analysis chosen after the data does not change that; keep
-   collecting data and analyse at the planned sample with the planned method."
+   visitors, then the used method's reading: "b: the plan's fixed test is valid only at its
+   planned sample (20,000 of the planned 40,000 visitors), and a bayesian analysis chosen after
+   the data does not change that; keep collecting data and analyse at the planned sample with
+   the planned method. The bayesian result, for the record: P(beat control) > 99.9%, at least
+   the level 0.95." A Bayesian plan run as a fixed or exact test names the plan's method in the
+   fixed rule's sentence.
 3. **Unchanged:**
    - a Bayesian plan run as Bayesian keeps its action (decision 9);
    - `method_changed` stays diagnostic (decision 6);

@@ -2384,7 +2384,7 @@
           "type": "array"
         },
         "caveats": {
-          "description": "The result's diagnostic flags, carried for the reader; they do not change the action, except stopped_before_plan on a fixed or exact primary.",
+          "description": "The result's diagnostic flags, carried for the reader; they do not change the action, except stopped_before_plan when the used or the planned method is fixed or exact.",
           "items": {
             "$ref": "#/$defs/RiskFlag"
           },
@@ -2397,7 +2397,7 @@
           "type": "string"
         },
         "rule_version": {
-          "default": "2",
+          "default": "3",
           "description": "Version of the decision rules; bumped when one changes.",
           "title": "Rule Version",
           "type": "string"

@@ -9,8 +9,8 @@ read back from JSON.
 Rules per challenger (note section 4):
 
 - fixed, exact: significant with a higher rate: ship; otherwise do_not_ship (a significant
-  lower rate sets harm_shown). With a look_id (repeated looks), or stopped_before_plan (fewer
-  visitors than the analysis plan's, C1.2), every challenger is continue_collecting_data.
+  lower rate sets harm_shown). With a look_id (repeated looks), every challenger is
+  continue_collecting_data.
 - bayesian: P(beat control) >= 0.95 ** (1 / k) for k challengers: ship; <= 0.10:
   do_not_ship; otherwise continue_collecting_data. harm_shown at <= 1 - 0.95 ** (1 / k).
 - sequential (mSPRT): the first look whose status is winner (ship) or significant_loss
@@ -18,6 +18,10 @@ Rules per challenger (note section 4):
   continue_collecting_data.
 - group_sequential: significant with z > 0 ship, z < 0 stop_and_rollback; cap_reached
   do_not_ship; continue continue_collecting_data.
+
+stopped_before_plan (fewer visitors than the analysis plan's, C1.2) when the used or the planned
+method is fixed or exact (C1.19): every challenger is continue_collecting_data, whatever method
+produced the result, harm included; the rationale keeps the used method's reading.
 
 A challenger with ``insufficient_variance`` is continue_collecting_data. The overall action: a
 gating flag gives investigate_data_quality; otherwise ship, stop_and_rollback,
@@ -54,6 +58,7 @@ BAYES_DO_NOT_SHIP = 0.10
 _A = RecommendedAction
 # Precedence of the overall action after the gating flags (note section 5).
 _PRECEDENCE = (_A.SHIP, _A.STOP_AND_ROLLBACK, _A.CONTINUE_COLLECTING_DATA, _A.DO_NOT_SHIP)
+_FIXED_OR_EXACT = (AnalysisMethod.FIXED, AnalysisMethod.EXACT)
 
 
 def bayes_level(num_challengers: int) -> float:
@@ -102,11 +107,9 @@ def recommend(result: AnalysisResult) -> Recommendation:
             variants.sort(key=lambda v: -rate[v])
         lead = _lead(action, variants)
     sentences = [lead] + [text for _, text in rows]
-    # stopped_before_plan sets the action of a fixed or exact primary (rule_version "2").
-    acted_on = (
-        {RiskFlag.STOPPED_BEFORE_PLAN}
-        if result.method in (AnalysisMethod.FIXED, AnalysisMethod.EXACT) else set()
-    )
+    # stopped_before_plan sets the action when the used or the planned method is fixed or exact
+    # (rule_version "3").
+    acted_on = {RiskFlag.STOPPED_BEFORE_PLAN} if _held(result) else set()
     others = [f for f in caveats if f not in acted_on]
     if others:
         sentences.append(
@@ -164,13 +167,41 @@ def _one(
             "keep collecting data.",
         )
     method = result.method
-    if method in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
+    if method in _FIXED_OR_EXACT:
         return _fixed(result, name, path, comparison, diff)
     if method == AnalysisMethod.BAYESIAN:
-        return _bayesian(name, path, comparison, k)
-    if method == AnalysisMethod.SEQUENTIAL:
-        return _sequential(name, path, comparison)
-    return _group_sequential(name, path, comparison)
+        row, text = _bayesian(name, path, comparison, k)
+    elif method == AnalysisMethod.SEQUENTIAL:
+        row, text = _sequential(name, path, comparison)
+    else:
+        row, text = _group_sequential(name, path, comparison)
+    if not _held(result):
+        return row, text
+    planned = _planned_method(result)
+    reading = text[len(name) + 2:]
+    held = VariantRecommendation(
+        variant=name, action=_A.CONTINUE_COLLECTING_DATA, harm_shown=False,
+        evidence=row.evidence,
+    )
+    return held, (
+        f"{name}: the plan's {planned.value} test is valid only at its planned sample"
+        f"{_planned(result)}, and a {method.value} analysis chosen after the data does not "
+        "change that; keep collecting data and analyse at the planned sample with the planned "
+        f"method. The {method.value} result, for the record: {reading}"
+    )
+
+
+def _planned_method(result: AnalysisResult) -> Optional[AnalysisMethod]:
+    check = result.plan_check
+    return None if check is None else check.plan.method
+
+
+def _held(result: AnalysisResult) -> bool:
+    """Whether stopped_before_plan holds every challenger: the used or the planned method is
+    fixed or exact (C1.2 decision 9, C1.19 decision 1)."""
+    if RiskFlag.STOPPED_BEFORE_PLAN not in result.risk_flags:
+        return False
+    return result.method in _FIXED_OR_EXACT or _planned_method(result) in _FIXED_OR_EXACT
 
 
 def _fixed(
@@ -206,15 +237,23 @@ def _fixed(
             f"({p}); keep collecting data and analyse once at the planned sample without a "
             "look_id, or use a sequential method."
         )
-    if RiskFlag.STOPPED_BEFORE_PLAN in result.risk_flags:
+    if _held(result):
         row = VariantRecommendation(
             variant=name, action=_A.CONTINUE_COLLECTING_DATA, harm_shown=False,
             evidence=evidence,
         )
+        planned = _planned_method(result)
+        if planned is None or planned == result.method:
+            return row, (
+                f"{name}: the analysis is before the planned sample{_planned(result)}, where a "
+                f"fixed-horizon test is not valid ({p}); keep collecting data and analyse at "
+                "the planned sample."
+            )
         return row, (
-            f"{name}: the analysis is before the planned sample{_planned(result)}, where a "
-            f"fixed-horizon test is not valid ({p}); keep collecting data and analyse at the "
-            "planned sample."
+            f"{name}: the analysis is before the planned sample{_planned(result)}, where the "
+            f"{result.method.value} test used is not valid ({p}), and the plan's method is "
+            f"{planned.value}; keep collecting data and analyse at the planned sample with the "
+            "planned method."
         )
     alternative = settings.alternative or AlternativeHypothesis.TWO_SIDED
     better = c.is_significant and diff > 0 and alternative != AlternativeHypothesis.LESS

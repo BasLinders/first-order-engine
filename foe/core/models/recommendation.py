@@ -16,7 +16,8 @@ from foe.core.models.base import FoeModel
 from foe.core.models.flags import RiskFlags
 
 # "2" (C1.2): stopped_before_plan on a fixed or exact primary gives continue_collecting_data.
-RULE_VERSION = "2"
+# "3" (C1.19): also when the plan's method is fixed or exact, whatever method was used.
+RULE_VERSION = "3"
 
 
 class RecommendedAction(str, Enum):
@@ -112,7 +113,8 @@ class Recommendation(FoeModel):
     caveats: RiskFlags = Field(
         default_factory=list,
         description="The result's diagnostic flags, carried for the reader; they do not change "
-        "the action, except stopped_before_plan on a fixed or exact primary.",
+        "the action, except stopped_before_plan when the used or the planned method is fixed or "
+        "exact.",
     )
     rule_version: str = Field(
         default=RULE_VERSION, description="Version of the decision rules; bumped when one changes."
