@@ -1,7 +1,8 @@
 """
-Calibration cells of the forecasting engine on daily histories of 548 days (roadmap C1.14).
-Shared code, claims and series: `_forecast_history.py`; the other cells are in
-`test_forecast_history.py` and `test_forecast_history_364.py`.
+Calibration cells of the forecasting engine on daily histories of 548 days without a yearly
+pattern (roadmap C1.14). Shared code, claims and series: `_forecast_history.py`; the other
+cells are in `test_forecast_history.py`, `test_forecast_history_364.py` and
+`test_forecast_history_548_yearly.py`.
 """
 
 import itertools
@@ -13,7 +14,7 @@ from _forecast_history import check_coverage, check_error, precompute
 pytestmark = pytest.mark.calibration
 
 REPS = 40
-GRID = list(itertools.product((548,), (0.0, 0.2)))
+GRID = list(itertools.product((548,), (0.0,)))
 
 
 @pytest.fixture(scope="module", autouse=True)

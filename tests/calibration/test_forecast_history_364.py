@@ -1,7 +1,7 @@
 """
 Calibration cells of the forecasting engine on daily histories of 364 days (roadmap C1.14).
 Shared code, claims and series: `_forecast_history.py`; the other cells are in
-`test_forecast_history.py` and `test_forecast_history_548.py`.
+`test_forecast_history.py` and the two 548-day modules.
 """
 
 import itertools

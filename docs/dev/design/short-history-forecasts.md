@@ -23,9 +23,11 @@ Status: **implemented 2026-12-19**; decisions in §9. Settled during implementat
 - **Seeding** sets numpy's global random state around the fit and the prediction and restores it
   afterwards. The sampler gets the seed as well.
 - **Calibration slice** (§7):
-  - three modules on three runners, `test_forecast_history.py` (30, 120 and 240 days),
-    `test_forecast_history_364.py` and `test_forecast_history_548.py`; 40 replicates a cell, 2
-    to 3.5 minutes each on 4 processes;
+  - four modules on four runners: `test_forecast_history.py` (30, 120 and 240 days),
+    `test_forecast_history_364.py`, and at 548 days `test_forecast_history_548.py` (no yearly
+    pattern) and `test_forecast_history_548_yearly.py` (±20%). 40 replicates a cell. On a CI
+    runner the first two take about 4 minutes; both 548-day cells together took 10.5 minutes,
+    hence their split;
   - cross-validation is skipped in the cells, since it is not part of the claims;
   - the coverage claim allows at most 0.05 of days outside the 95% intervals, with 4 Monte Carlo
     standard errors from the spread of the replicates' shares.

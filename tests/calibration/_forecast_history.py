@@ -1,10 +1,11 @@
 """
 Shared code of the forecasting engine's calibration cells on short daily histories (roadmap
 C1.14, docs/dev/design/short-history-forecasts.md, sections 4 and 7). The cells are split over
-three modules so that CI runs them on three runners, about 2 to 3 minutes each on 4 processes:
-`test_forecast_history.py` (histories under a year: 30, 120 and 240 days),
-`test_forecast_history_364.py` and `test_forecast_history_548.py` (a posterior fit there takes
-3 to 5 s). 40 replicates a cell. Cell ids and seeds do not depend on the module.
+four modules so that CI runs them on four runners, about 4 to 5 minutes each on a 4-core
+runner: `test_forecast_history.py` (histories under a year: 30, 120 and 240 days),
+`test_forecast_history_364.py`, and at 548 days `test_forecast_history_548.py` (no yearly
+pattern) and `test_forecast_history_548_yearly.py` (+-20%), where a posterior fit takes 3 to 5 s.
+40 replicates a cell. Cell ids and seeds do not depend on the module.
 
 Daily series: a level of 200 a day, a trend of 0.03% a day, a weekly pattern of +-15%, a yearly
 pattern of amplitude 0 or +-20% with a random phase, day-level noise (lognormal, sd 0.05) and
@@ -101,10 +102,11 @@ def _jobs(grid, reps):
 
 
 def precompute(request, grid, reps):
-    """When most of a module runs, compute every replicate in WORKERS processes first."""
+    """When both tests of a cell run (most of a module), compute every replicate in WORKERS
+    processes first; a lone test computes its cell as it comes."""
     selected = sum(1 for item in request.session.items if item.module is request.module)
     jobs = [j for j in _jobs(grid, reps) if j not in _RESULTS]
-    if WORKERS > 1 and selected > 2 and jobs:
+    if WORKERS > 1 and selected >= 2 and jobs:
         with ProcessPoolExecutor(WORKERS) as pool:
             for job, result in zip(jobs, pool.map(replicate, *zip(*jobs))):
                 _RESULTS[job] = result
