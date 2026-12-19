@@ -1,6 +1,6 @@
 # Sample size from the tail of historical data (roadmap item C1.12)
 
-Status: **draft 2026-12-19**; open decisions in §10.
+Status: **decided 2026-12-19**, implementation next; decisions in §10.
 
 The C1.11 note (§3.3) showed that no test of a mean can hold its level over every heavy-tailed
 distribution: a sample that has not drawn the tail cannot reveal it (Bahadur and Savage 1956). On
@@ -10,7 +10,7 @@ approximation of the test statistic is close enough can be planned from the metr
 
 This note derives that size from the first-order Edgeworth term of the two-sample Welch statistic
 (Gong et al. 2025, Theorems 1–3). It measures how accurate the size is and how well historical data
-estimate it, and proposes a planner option. The main finding fixes the scope: under the null both
+estimate it, and adds a planner option. The main finding fixes the scope: under the null both
 arms have the history's distribution, so the first-order term is proportional to the difference in
 arm sizes and vanishes for equal arms. The requirement binds only when traffic is split unevenly.
 
@@ -113,7 +113,7 @@ the rule then gives no useful bound. That is §3.3's k = 1, reached by a separat
 
 - **One-sided:** z = z_{1−α}. The first-order deviation in the tested tail is +a₁/√N or −a₁/√N,
   depending on the direction tested. A negative deviation makes the test conservative and costs
-  power. The proposal uses |a₁| either way (decision 5).
+  power. FOE uses |a₁| either way (decision 5).
 - **Several challengers:** each challenger j is compared with the control and has its own
   k_j = n_{y,j}/n_x. The critical value is `get_z_alpha`'s per-comparison z, and ε applies to that
   comparison's nominal tail. The control size is the largest n_x over the comparisons.
@@ -169,8 +169,8 @@ have used estimated moments. Its own Table 1, at 10⁴ replicates, shows a right
 | N_min⁽²⁾ | +0.0117 to +0.0169, all over ε |
 
 N_min⁽²⁾ is smaller than N_min⁽¹⁾ in every cell, as Gong et al. report (§4.2), and it misses the
-criterion in every cell. Whether the second-order coefficient as printed is right is open (§10,
-decision 2). With equal arms N_min⁽²⁾ comes from a₂ alone (7 to 133 in total), and Welch's test is
+criterion in every cell. Whether the second-order coefficient as printed is right is not settled;
+FOE uses the first-order size (decision 2). With equal arms N_min⁽²⁾ comes from a₂ alone (7 to 133 in total), and Welch's test is
 conservative at those sizes, so the tail requirement does not bind.
 
 ### 5.3 Accuracy at ε = 0.005, splits 1:4 and 1:9 (40,000 replicates, Monte Carlo SE about 0.0008)
@@ -178,7 +178,7 @@ conservative at those sizes, so the tail requirement does not bind.
 At N_min⁽¹⁾ the worst deviation is +0.0071 (Gamma 0.25, 1:9). The zero-inflated lognormal at 1:4
 gives +0.0070. That is about 1.4·ε. At ε = 0.01 the first-order size held. At 0.005, four times
 the size, it misses by 40%. So the neglected terms do not shrink relative to ε as quickly as
-first-order theory implies at these sizes. The size is not conservative, and the docs would state
+first-order theory implies at these sizes. The size is not conservative, and the docs state
 the measured excess (decision 2).
 
 ### 5.4 Skewness estimated from a history (1:4, ε = 0.01; ratio of the estimated to the true N_min⁽¹⁾)
@@ -202,7 +202,7 @@ Measured medians were 1.0–1.2 for converged cells and 1.7–2.3 for unconverge
 quantile was 0.6–0.7, so one history can look converged when it is not. The ratio can inform the
 user, but it cannot serve as a gate.
 
-## 6. Output changes (if §10 is decided as drafted)
+## 6. Output changes
 
 - **New function** `calculate_tail_sample_size` in `foe/pretest/sample_size.py`.
   - Input: `skewness` or `history` (exactly one), `allocation` (challenger : control units, one
@@ -227,7 +227,7 @@ user, but it cannot serve as a gate.
   - invalid inputs.
 - **Worked case:** Gong et al.'s LN(0, 1), k = 5 example cannot serve, since the printed sizes
   differ from the formula (§5.1). Kohavi et al.'s table (355·17.9² ≈ 114k) uses their rule, not
-  this one. No published case matches; none is proposed.
+  this one. No published case matches; none is added.
 - **R notebook 20 (base R):**
   - N_min⁽¹⁾ from its definition on a grid of γ, k, α and ε;
   - sample skewness on fixed vectors;
@@ -252,10 +252,12 @@ user, but it cannot serve as a gate.
 ## 9. What this does not fix
 
 The heavy-tail cells of `HEAVY_TAILS` stay: the tests are unchanged, and this item only plans the
-size. The docs would say what was measured: with equal arms the first-order term vanishes; with
+size. The docs say what was measured: with equal arms the first-order term vanishes; with
 unequal arms the planner needs the skewness, and a history may understate it.
 
 ## 10. Decisions
+
+Each decision states what was chosen and why; the alternative follows.
 
 1. **Scope: unequal allocation.** The tail size binds only when arms differ in size (§3.3). Add
    `allocation` to the continuous planner (§6). Alternative: keep equal arms only and document
