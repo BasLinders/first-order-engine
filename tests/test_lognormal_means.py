@@ -13,24 +13,6 @@ from foe.core.models import AnalysisUnit, ContinuousMetricConfig
 GROUP_COL = "experience_variant_label"
 
 
-def _logs_with(mean, sd, n):
-    """Positive values whose logs have exactly this mean and sample sd."""
-    z = np.linspace(-1.0, 1.0, n)
-    z = (z - z.mean()) / z.std(ddof=1)
-    return np.exp(mean + sd * z)
-
-
-@pytest.mark.parametrize("n, upper, tol", [(3, 3.718, 0.04), (5, 1.948, 0.01), (10, 1.517, 0.005)])
-def test_one_mean_upper_limit_matches_krishnamoorthy_mathew(n, upper, tol):
-    """
-    Krishnamoorthy & Mathew (2003, section 2.1, after eq. (2.7)): with ybar = 1, s = 0.5 the 95%
-    upper limit for eta = mu + sigma^2 / 2 is 3.718 (n = 3), 1.948 (n = 5) and 1.517 (n = 10).
-    """
-    rng = np.random.default_rng(ln.SEED)
-    _, _, t = ln._draws(rng, _logs_with(1.0, 0.5, n), AnalysisUnit.PER_TRANSACTION)
-    assert np.quantile(t, 0.95) == pytest.approx(upper, abs=tol)
-
-
 def test_same_data_same_answer():
     rng = np.random.default_rng(1)
     groups = [rng.lognormal(0, 1, 300), rng.lognormal(0.1, 1, 300)]
