@@ -1,6 +1,6 @@
 # A method switched after stopping early (roadmap item C1.19)
 
-Status: **draft 2026-12-19**; open decisions in §8.
+Status: **decided 2026-12-19**, implementation next; decisions in §8.
 
 The analysis plan (C1.2, [design note](analysis-plan.md)) holds a fixed or exact primary at
 `continue_collecting_data` when the analysis comes before the planned sample (decision 9), and
@@ -140,6 +140,8 @@ The fix closes the early-stop path, where the planned test is not valid at all.
 - The §1.1 simulation is evidence for this note, not a test (it takes about 3 minutes).
 
 ## 8. Decisions
+
+Each decision states what was chosen and why; the alternative follows.
 
 1. **The hold follows the planned method** (§2, fix 2): a fixed or exact plan stopped early is
    held whatever method ran. Alternatives:
