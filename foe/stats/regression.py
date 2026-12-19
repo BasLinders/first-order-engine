@@ -2,10 +2,17 @@
 Ordinary least squares with heteroskedasticity-consistent (HC3) standard
 errors.
 
-The fit uses the SVD pseudoinverse of the design matrix, singular values at
-or below 1e-15 times the largest are treated as zero. A rank-deficient design (e.g. a covariate that is constant, so its
-centered column is all zeros) therefore still fits: the coefficients are the
-minimum-norm solution and the identified ones are unaffected.
+The fit uses the SVD pseudoinverse of the design matrix with its columns
+scaled to unit length, then scaled back; singular values of the scaled
+matrix at or below 1e-15 times the largest are treated as zero. Without the
+scaling, columns that differ in size by many orders (1, x and x^2 with x near
+1e6) lose digits and a column can fall below the cut-off and be dropped
+without notice (roadmap C1.6, docs/dev/design/worked-cases.md section 5.4).
+A column whose length is at or below 1e-15 times the longest is left
+unscaled, so it is still treated as zero. A rank-deficient design (e.g. a
+covariate that is constant, so its centered column is all zeros) therefore
+still fits: the coefficients are the minimum-norm solution of the scaled
+problem and the identified ones are unaffected.
 
 HC3 (MacKinnon & White 1985):
     Cov(b) = X^+ diag(e_i^2 / (1 - h_i)^2) X^+'
@@ -55,10 +62,13 @@ def ols_hc3(X, y) -> OLSResult:
     if not (np.all(np.isfinite(X)) and np.all(np.isfinite(y))):
         raise ValueError("X and y must be finite; drop incomplete rows first.")
 
-    u, s, vt = np.linalg.svd(X, full_matrices=False)
+    norms = np.linalg.norm(X, axis=0)
+    longest = norms.max() if norms.size else 0.0
+    scale = np.where(norms > _RCOND * longest, norms, 1.0)
+    u, s, vt = np.linalg.svd(X / scale, full_matrices=False)
     keep = s > _RCOND * s.max() if s.size else np.zeros(0, dtype=bool)
     u_k, s_k, vt_k = u[:, keep], s[keep], vt[keep]
-    pinv = (vt_k.T / s_k) @ u_k.T
+    pinv = ((vt_k.T / s_k) @ u_k.T) / scale[:, None]
 
     params = pinv @ y
     resid = y - X @ params

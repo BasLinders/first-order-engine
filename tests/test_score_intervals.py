@@ -21,22 +21,6 @@ from foe.stats.score import (
 
 Z95 = norm.ppf(0.975)
 
-# Laud (2017), Table 2: SCAS 95% intervals, binomial RD and RR (group 1 first).
-LAUD_TABLE_2 = [
-    ((12, 16, 1, 16), (0.386, 0.878), (2.648, 204.300)),
-    ((19, 29, 22, 30), (-0.312, 0.160), (0.613, 1.271)),
-    ((5, 56, 0, 29), (-0.019, 0.187), (0.770, math.inf)),
-]
-
-
-@pytest.mark.parametrize("counts,rd,rr", LAUD_TABLE_2)
-def test_laud_table_2(counts, rd, rr):
-    low, high = score_interval_difference(*counts, Z95)
-    assert (round(low, 3), round(high, 3)) == rd
-    low, high = score_interval_ratio(*counts, Z95)
-    assert round(low, 3) == rr[0]
-    assert (high == math.inf) if rr[1] == math.inf else round(high, 3) == rr[1]
-
 
 @pytest.mark.parametrize("x1,n1,x2,n2", [(8, 70, 14, 280), (35, 1400, 112, 5600), (0, 40, 3, 90)])
 def test_score_at_the_null_is_the_test_statistic(x1, n1, x2, n2):

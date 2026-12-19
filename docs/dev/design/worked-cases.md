@@ -1,6 +1,32 @@
 # Worked case library (roadmap item C1.6)
 
-Status: **decided 2026-12-19**, implementation next; decisions in §9.
+Status: **implemented 2026-12-19**; decisions in §9. Settled during implementation:
+
+- **Where the cases live.** `tests/worked_cases/`, nine modules `test_case_<source>.py` (14
+  tests, 32 with their parameters, about 2 s in the default suite), shared helpers in
+  `_cases.py` (`half_unit`, `read_rows`), data in `tests/worked_cases/data/` (`gear.txt`,
+  `auto83b.txt`: the NIST files' values in two columns under a header with the citation and the
+  credit line). `tests/test_worked_cases_page.py` checks that `docs/worked-cases.md` names every
+  case test once and nothing else.
+- **Through the public engine where it reports the value.** Kruskal–Wallis and Levene's W run
+  through `ContinuousMetricEngine.run_comparison_suite` (the 19-row firm data take the rank-test
+  route; the gear data report `levene_stat`); Tukey through `ContinuousMetricEngine.tukey_hsd`;
+  the sample size through `PretestEngine.calculate_fixed_sample_size`; the SRM check through
+  `SRMEngine.calculate_chi_squared`. ANOVA and Welch's test from summaries use `foe.stats.oneway`,
+  which the engine calls.
+- **The exact value for Levene's test** is computed in the test itself, in rational arithmetic
+  on the file's decimal values; FOE matches it to 1e-12 relative, and the test also pins the
+  printed value's difference (7.7e-6).
+- **Two tolerances that are not the printed digits**, both carried over from the moved tests and
+  stated on the docs page: Reboussin et al.'s tables to 2e-4 (their integration is coarser than
+  FOE's converged boundaries, up to 1.2e-4 apart), and Krishnamoorthy & Mathew's limits to the
+  Monte Carlo error of FOE's fixed-seed draws.
+- **`ols_hc3`** scales columns longer than 1e-15 of the longest; shorter ones stay unscaled and
+  so are still treated as zero, as before. Two regression tests check the coefficients against
+  exact rational least squares: a quadratic with x up to 3·10⁶ (more than 11 digits; about 6
+  before) and a column 3·10⁻¹⁵ the size of the intercept (kept; dropped before). Lin calibration
+  rerun: 496 passed, the expected failures unchanged in kind; R notebooks 01 (312 of 312), 14
+  (232 of 232) and 17 (291 of 291) pass.
 
 ## 1. Goal
 
@@ -25,7 +51,7 @@ Five published cases already sit in the unit tests, each added with the item tha
 | Source | What | Test |
 |---|---|---|
 | Reboussin, DeMets, Kim & Lan (1996), boundary tables | Group-sequential boundaries, O'Brien–Fleming-type and Pocock-type, to 2e-4 | `tests/test_gsd_boundaries.py::test_published_tables` |
-| Laud (2017), Table 2 | Skewness-corrected score intervals for the difference and the ratio, 6 tables, to 3 decimals | `tests/test_score_intervals.py` |
+| Laud (2017), Table 2 | Skewness-corrected score intervals for the difference and the ratio, 3 tables (6 intervals), to 3 decimals | `tests/test_score_intervals.py` |
 | Agresti & Min (2001), Table 3 | Exact unconditional score interval for the difference, n₁ = n₂ = 10 | `tests/test_exact_unconditional.py` |
 | Zou & Donner (2008), §3.1 | MOVER interval for the ratio, 6/22 against 112/841 | `tests/test_relative_intervals.py` |
 | Krishnamoorthy & Mathew (2003), §2.1 | Lognormal mean: generalized upper limits for n = 3, 5, 10 | `tests/test_lognormal_means.py` |

@@ -16,28 +16,6 @@ from foe.stats.distributions import norm
 
 DIFF, RATIO = eu.DIFFERENCE, eu.RATIO
 
-# Agresti & Min (2001), Table 3: Chan-Zhang interval for p1 - p2, 95%, n1 = n2 = 10.
-TABLE_3 = {
-    (5, 0): (0.118, 0.813),
-    (5, 1): (-0.020, 0.741),
-    (5, 2): (-0.146, 0.671),
-    (5, 3): (-0.256, 0.601),
-    (5, 4): (-0.369, 0.539),
-    (5, 5): (-0.456, 0.456),
-    (2, 0): (-0.129, 0.556),
-    (2, 1): (-0.280, 0.464),
-    (2, 2): (-0.386, 0.386),
-    (2, 3): (-0.490, 0.309),
-    (2, 4): (-0.585, 0.229),
-}
-
-
-@pytest.mark.parametrize("table, limits", TABLE_3.items())
-def test_reproduces_agresti_min_table_3(table, limits):
-    low, high = eu.interval(table[0], 10, table[1], 10, DIFF, 0.05, "two-sided")
-    assert low == pytest.approx(limits[0], abs=5e-4)
-    assert high == pytest.approx(limits[1], abs=5e-4)
-
 
 def _brute_region(n1, n2, theta, kind, t_obs, upper):
     t = eu.score(np.arange(n1 + 1)[:, None], n1, np.arange(n2 + 1)[None, :], n2, theta, kind)

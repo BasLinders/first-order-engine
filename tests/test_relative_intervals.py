@@ -249,14 +249,6 @@ def test_json_round_trips_infinite_bounds(visitors, conversions, alternative, fi
 # --------------------------------------------------------------------- #
 
 
-def test_mover_reproduces_published_worked_example():
-    # Zou & Donner (2008), section 3.1: prevalence 6/22 vs 112/841, 95% CI
-    # for the risk ratio reported as (0.97, 3.71).
-    r = mover_log_ratio_interval(6, 22, 112, 841, alpha=0.05)
-    assert round(r.low, 2) == 0.97
-    assert round(r.high, 2) == 3.71
-
-
 def test_mover_relative_interval_and_one_sided():
     two = compute_mover_relative_interval(112, 841, 6, 22, alpha=0.05)
     assert two[0] == pytest.approx(mover_log_ratio_interval(6, 22, 112, 841, 0.05).low - 1)

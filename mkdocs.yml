@@ -23,6 +23,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Risk flags: risk-flags.md
+  - Worked cases: worked-cases.md
   - Stability and JSON: stability.md
   - API reference:
       - Overview: reference/index.md

@@ -169,3 +169,57 @@ def test_ols_hc3_rank_deficient_reports_rank():
 def test_ols_hc3_rejects_bad_input(X, y):
     with pytest.raises(ValueError):
         ols_hc3(X, y)
+
+
+# --------------------------------------------------------------------------- #
+#  Badly scaled columns (roadmap C1.6, docs/dev/design/worked-cases.md 5.4)    #
+# --------------------------------------------------------------------------- #
+
+
+def _exact_least_squares(X, y):
+    """Least squares in exact rational arithmetic on the float64 inputs (normal equations)."""
+    from fractions import Fraction
+
+    Xf = [[Fraction(float(v)) for v in row] for row in X]
+    yf = [Fraction(float(v)) for v in y]
+    p = len(Xf[0])
+    a = [[sum(r[i] * r[j] for r in Xf) for j in range(p)] for i in range(p)]
+    b = [sum(r[i] * t for r, t in zip(Xf, yf)) for i in range(p)]
+    for c in range(p):
+        piv = next(r for r in range(c, p) if a[r][c] != 0)
+        a[c], a[piv], b[c], b[piv] = a[piv], a[c], b[piv], b[c]
+        for r in range(p):
+            if r != c and a[r][c] != 0:
+                f = a[r][c] / a[c][c]
+                a[r] = [x - f * z for x, z in zip(a[r], a[c])]
+                b[r] -= f * b[c]
+    return np.array([float(b[i] / a[i][i]) for i in range(p)])
+
+
+def _digits(got, want):
+    rel = np.abs(got - want) / np.abs(want)
+    return float(-np.log10(np.maximum(rel, 1e-16)).min())
+
+
+def test_ols_hc3_quadratic_on_a_large_scale_keeps_its_digits():
+    # Columns 1, x and x^2 with x up to 3e6: an unscaled SVD kept about 6 correct digits.
+    rng = np.random.default_rng(11)
+    x = np.sort(rng.uniform(0, 3e6, 40))
+    X = np.column_stack([np.ones_like(x), x, x * x])
+    y = 0.67 + 7.3e-7 * x - 3.2e-15 * x * x + rng.normal(0, 1e-4, x.size)
+    res = ols_hc3(X, y)
+    assert res.rank == 3
+    assert _digits(res.params, _exact_least_squares(X, y)) > 11
+
+
+def test_ols_hc3_keeps_a_small_scale_column():
+    # A covariate stored on a scale 3e-15 of the intercept's: an unscaled SVD dropped it
+    # (rank 1) and returned 0 for its coefficient. Columns at or below 1e-15 of the longest
+    # stay treated as zero.
+    rng = np.random.default_rng(5)
+    x = rng.uniform(1, 2, 50) * 3e-15
+    X = np.column_stack([np.ones_like(x), x])
+    y = 2.0 + 1e15 * x + rng.normal(0, 0.1, x.size)
+    res = ols_hc3(X, y)
+    assert res.rank == 2
+    assert _digits(res.params, _exact_least_squares(X, y)) > 11
