@@ -53,6 +53,7 @@ nav:
       - Primary analysis (C1.1): dev/design/primary-analysis.md
       - Analysis plan (C1.2): dev/design/analysis-plan.md
       - Method switched after an early stop (C1.19): dev/design/plan-method-switch.md
+      - Forecasts from short histories (C1.14): dev/design/short-history-forecasts.md
       - Property tests (C1.4): dev/design/property-tests.md
       - Worked cases (C1.6): dev/design/worked-cases.md
       - Calibration gate (C1.3): dev/design/calibration-gate.md
