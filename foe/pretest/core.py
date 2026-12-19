@@ -208,3 +208,64 @@ def per_visitor_moments(values) -> tuple[float, float]:
             "a value with 0 rather than leaving them missing."
         )
     return float(arr.mean()), float(arr.var(ddof=1))
+
+
+def _history_array(values) -> np.ndarray:
+    """Validated one-dimensional float array of a metric's historical values."""
+    arr = np.asarray(values, dtype=float)
+    if arr.ndim != 1:
+        raise ValueError(f"history must be one-dimensional, got shape {arr.shape}.")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(
+            "history contains NaN or infinite entries. Fill visitors without "
+            "a value with 0 rather than leaving them missing."
+        )
+    if np.unique(arr).size < 3:
+        raise ValueError(
+            "history needs at least three distinct values to estimate a skewness."
+        )
+    return arr
+
+
+def _moment_skewness(arr: np.ndarray) -> float:
+    """m3 / m2**1.5 with central moments over n (shifted by the mean first)."""
+    centred = arr - arr.mean()
+    m2 = float(np.mean(centred**2))
+    m3 = float(np.mean(centred**3))
+    return m3 / m2**1.5
+
+
+def sample_skewness(values) -> float:
+    r"""
+    Sample skewness \(m_3 / m_2^{3/2}\) of a metric's historical values, with
+    central moments over \(n\), as Gong et al. (2025) plug in.
+
+    Pass the values in the unit the test uses: per visitor including the
+    zeros, or per transaction. For a heavy-tailed metric the estimate is low
+    until the history has drawn the tail, so a size planned from it is a lower
+    bound. Raises ValueError for a history that is not one-dimensional, holds
+    NaN or infinite values, or has fewer than three distinct values.
+    """
+    return _moment_skewness(_history_array(values))
+
+
+def skewness_growth_ratio(values) -> Optional[float]:
+    r"""
+    \((\hat\gamma_{\text{all}} / \hat\gamma_{\text{first tenth}})^2\): the
+    tail sample size planned from the whole history over the size planned
+    from its first tenth (values in time order).
+
+    Near 1 when the history has drawn the tail; well above 1 while the
+    estimate is still growing. It varies a lot between histories (one
+    history can look settled when it is not), so it informs and does not
+    decide. None when the first tenth has fewer than three distinct values
+    or a skewness of 0.
+    """
+    arr = _history_array(values)
+    head = arr[: arr.size // 10]
+    if np.unique(head).size < 3:
+        return None
+    head_skew = _moment_skewness(head)
+    if head_skew == 0:
+        return None
+    return float((_moment_skewness(arr) / head_skew) ** 2)

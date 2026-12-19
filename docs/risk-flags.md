@@ -74,6 +74,14 @@ limit it: plan arms of similar size, prefer the heuristic route for revenue, and
 per arm (tens) treat a significant result on a revenue mean as provisional. The rates per design
 are in the [derivation note](dev/derivations/continuous-means.md), §4.6.
 
+When the arms must differ in size, `PretestEngine.calculate_tail_sample_size` plans the size at
+which each tail of Welch's test stays within a chosen share of its nominal level, from the
+metric's skewness. With equal arms the leading term of the error vanishes and it returns 0. The
+size is first order: in the calibration cells at 1:4 and 1:9 the tail error at the planned size
+reached up to 1.3 times the tolerance. A skewness estimated from a history of a heavy-tailed
+metric is too low until the history has drawn the tail, so the size is then a lower bound
+([derivation note](dev/derivations/tail-sample-size.md)).
+
 ## Lin's adjustment with arms of unequal size
 
 No code is raised for this. Since C1.13 `run_lin_adjustment` tests a binary outcome with a

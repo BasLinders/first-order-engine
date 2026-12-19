@@ -206,6 +206,7 @@ jobs:
           - test_methods_disagree
           - test_msprt
           - test_recommendation
+          - test_tail_sample_size
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

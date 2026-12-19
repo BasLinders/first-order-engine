@@ -31,8 +31,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [17_lin_score](17_lin_score.ipynb) | `run_lin_adjustment` on binary outcomes → `p_value`, `is_significant`, `ci`, `ci_relative`; `foe.stats.regression_score` (`binary_arm`, `lin_score_z`); the calibration suite's `_binary_arm` and `_score_z` | Lin's adjustment with unequal arms (C1.13) | base R only: the restricted fit by `lm` on the design with the restriction substituted, each arm's weights from its `lm` design, the binomial variance and third moment at the restricted fit plus the covariate mean's term, eq. (3) of the skewness-corrected score by `uniroot` on its decreasing branch, the limits by `uniroot`; four cells simulated with R's own draws (`rpois`, `rbinom`) | 291 |
 | [18_bayesian_priors](18_bayesian_priors.ipynb) | `foe.bayesian.priors` (`arm_priors`, `mc_standard_error`), `run_probability_analysis` → `prior_alphas`, `prior_betas`, `prob_beat_control_mc_se` | history split by arm and the Monte Carlo standard error (C1.15) | base R only: each arm's prior from its formula and its shrinkage fraction; R's Beta draws (`rbeta`) weighted with `dnorm`, the self-normalised estimate and its standard error; the standard deviation over 300 R seeds | 33 |
 | [19_bayesian_reliability](19_bayesian_reliability.ipynb) | `run_probability_analysis` → `prob_beat_control`, `prob_beat_control_mc_se`; the reliability module's small-effect world | reliability of the reported probabilities (C1.7) | base R only: experiments drawn from the joint prior with `set.seed`, `rbeta` and `rbinom` (lift prior by rejection); the exact posterior probability on a grid (checked against `integrate`); the true share per bin against its mean; the share right among reports of 95% or more in a world of small effects | 38 |
+| [20_tail_sample_size](20_tail_sample_size.ipynb) | `PretestEngine.calculate_tail_sample_size`, `sample_skewness`, `skewness_growth_ratio`, `calculate_fixed_sample_size_continuous(allocation=...)` | sample size from the tail of historical data (C1.12) | base R only: Gong et al.'s first-order coefficient written out for general arms and evaluated with `qnorm`/`dnorm`; $m_3/m_2^{3/2}$ on R's `rlnorm`/`rgamma` histories; the unequal-allocation z-test size; Welch's $t$ with `qt` on 20,000 null experiments per cell drawn by R at the planned sizes | 134 |
 
-All 4506 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 4640 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -70,7 +71,8 @@ the covariate mean's term; for C1.15 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2
 18 added and run the same way (about 10 s), notebook 15 rebuilt for the default lift prior and the
 history split (146 checks, about 45 s) and notebook 03 re-run with the default lift prior in its
 references (48 checks; its three-arm reference without a lift prior is now the weighted one). For C1.7 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 19 added and run the
-same way (38 checks, about 3 minutes).
+same way (38 checks, about 3 minutes); for C1.12 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 20 added and run
+the same way (134 checks, about 30 s).
 
 ### Tolerances
 

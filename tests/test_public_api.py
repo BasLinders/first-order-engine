@@ -191,10 +191,13 @@ ENGINE_METHODS = {
         "calculate_mde_table_continuous",
         "calculate_power_binomial",
         "calculate_power_continuous",
+        "calculate_tail_sample_size",
         "compound_per_visitor_moments",
         "get_z_alpha",
         "per_visitor_moments",
         "relative_mde",
+        "sample_skewness",
+        "skewness_growth_ratio",
     ],
 }
 

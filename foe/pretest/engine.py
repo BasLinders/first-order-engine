@@ -47,6 +47,8 @@ class PretestEngine:
     _power_two_sample = staticmethod(_core._power_two_sample)
     compound_per_visitor_moments = staticmethod(_core.compound_per_visitor_moments)
     per_visitor_moments = staticmethod(_core.per_visitor_moments)
+    sample_skewness = staticmethod(_core.sample_skewness)
+    skewness_growth_ratio = staticmethod(_core.skewness_growth_ratio)
 
     # ------------------------------------------------------------------ #
     # MDE tables
@@ -63,6 +65,7 @@ class PretestEngine:
     calculate_fixed_sample_size = staticmethod(_sample_size.calculate_fixed_sample_size)
     calculate_fixed_sample_size_continuous = staticmethod(_sample_size.calculate_fixed_sample_size_continuous)
     calculate_fixed_sample_size_rpv = staticmethod(_sample_size.calculate_fixed_sample_size_rpv)
+    calculate_tail_sample_size = staticmethod(_sample_size.calculate_tail_sample_size)
 
     # ------------------------------------------------------------------ #
     # Power
