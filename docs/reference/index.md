@@ -19,6 +19,7 @@ listed here is a breaking change.
 | [`foe.srm`](srm.md) | Sample Ratio Mismatch checks |
 | [`foe.behavioral`](behavioral.md) | Funnel and segment analysis |
 | [`foe.forecasting`](forecasting.md) | Prophet-based conversion and revenue forecasts |
+| [`foe.hypothesis`](hypothesis.md) | Tests of one rate or mean against a stated value, and of paired measurements, on existing data |
 | [`foe.viz`](viz.md) | JSON-ready chart coordinates |
 | [`foe.schemas`](schemas.md) | JSON schemas of every input and output, and JSON helpers |
 | [`foe.data`](data.md) | BigQuery/GA4 extraction (optional extra) |

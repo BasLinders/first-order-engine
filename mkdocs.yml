@@ -22,6 +22,7 @@ theme:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Tests on samples: sample-tests.md
   - Risk flags: risk-flags.md
   - Worked cases: worked-cases.md
   - Stability and JSON: stability.md
@@ -38,6 +39,7 @@ nav:
       - foe.srm: reference/srm.md
       - foe.behavioral: reference/behavioral.md
       - foe.forecasting: reference/forecasting.md
+      - foe.hypothesis: reference/hypothesis.md
       - foe.viz: reference/viz.md
       - foe.schemas: reference/schemas.md
       - foe.data: reference/data.md

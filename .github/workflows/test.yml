@@ -211,6 +211,7 @@ jobs:
           - test_msprt
           - test_recommendation
           - test_recommendation_sequential
+          - test_sample_tests
           - test_tail_sample_size
     steps:
       - name: Checkout code

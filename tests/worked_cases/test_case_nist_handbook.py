@@ -17,6 +17,7 @@ import pytest
 from _cases import half_unit, read_rows
 from foe.continuous import ContinuousMetricEngine
 from foe.core.models import ContinuousMetricConfig
+from foe.hypothesis import test_mean, test_rate
 from foe.stats.oneway import anova
 
 GROUP_COL = "experience_variant_label"
@@ -150,3 +151,47 @@ def test_two_sample_t_pooled():
     a = anova([us, japan])
     assert a.df_within == 326
     assert math.sqrt(a.f_stat) == pytest.approx(12.62059, abs=half_unit(5))
+
+
+# Section 7.2.2: particle counts on 10 semiconductor wafers, against a process mean of 50.
+WAFERS = [50, 48, 44, 56, 61, 52, 53, 55, 67, 51]
+
+
+def test_one_sample_t_wafer_counts():
+    """
+    Section 7.2.2: mean 53.7, standard deviation 6.567, t = 1.782 with 9 df, inside
+    (-2.262, 2.262), so the mean of 50 is not rejected at 5%. The counts pass the lognormal
+    check, so the case asks for the t-test, which is the handbook's.
+    """
+    r = test_mean(WAFERS, null_value=50, method="t")
+    assert r.estimate == pytest.approx(53.7, abs=half_unit(1))
+    assert float(np.std(WAFERS, ddof=1)) == pytest.approx(6.567, abs=half_unit(3))
+    assert r.statistic == pytest.approx(1.782, abs=half_unit(3))
+    assert not r.is_significant
+    assert r.p_value > 0.05
+
+
+def test_confidence_limits_for_the_mean():
+    """
+    Section 1.3.5.2, ZARR13.DAT (195 values): 95% limits 9.258242 and 9.264679. The page's
+    T = 2611.284 against 5 is not checked: the file gives 2611.2857, and the printed mean and
+    standard deviation give 2611.262.
+    """
+    x = [float(r[0]) for r in read_rows("zarr13.txt")]
+    assert len(x) == 195
+    r = test_mean(x, null_value=5.0, method="t")
+    assert r.ci[0] == pytest.approx(9.258242, abs=half_unit(6))
+    assert r.ci[1] == pytest.approx(9.264679, abs=half_unit(6))
+
+
+def test_exact_interval_for_a_proportion():
+    """
+    Section 7.2.4.1: 4 defectives of 20, exact 90% interval, roots pl = 0.071354 and
+    pu = 0.401029. The exact upper root is 0.4010281, 9e-7 below the printed one (the page's
+    root-finding tolerance); the case checks the exact value and records the difference. The
+    page's rounded interval "(0.071, 0.400)" does not match its own upper root.
+    """
+    r = test_rate(4, 20, null_value=0.2, method="exact", alpha=0.10)
+    assert r.ci[0] == pytest.approx(0.071354, abs=half_unit(6))
+    assert r.ci[1] == pytest.approx(0.4010281, abs=half_unit(7))
+    assert abs(r.ci[1] - 0.401029) == pytest.approx(9e-7, abs=1e-7)
