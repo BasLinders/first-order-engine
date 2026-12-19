@@ -20,7 +20,11 @@ Status: **implemented 2026-12-18**; decisions in §10. Settled during implementa
 - **Calibration** (`tests/calibration/test_recommendation.py`, 128 cells, about 2¾ minutes on 8
   workers and 3¾ on 4): every gated cell passes; results in §8. With three challengers the
   worse and the better challenger share one run (§8), which cut the work by about a fifth
-  without changing any claim's replicates.
+  without changing any claim's replicates. Since 2026-12-19 the cells are split over two
+  modules with shared code in `_recommendation.py`, each on its own CI runner:
+  `test_recommendation.py` (fixed, Bayesian; 96 tests, about 2 minutes on 4 workers) and
+  `test_recommendation_sequential.py` (mixture sequential, group-sequential; 32 tests, about
+  2½ minutes on 4 workers). Cell ids and seeds are unchanged, and the report is identical.
 - **Unit tests are in `tests/test_recommend.py`**: pytest cannot collect two test modules with
   the same name, and the calibration module is `test_recommendation.py`.
 - **Unit tests** `tests/test_recommend.py`: 39 tests in about 9 s.
@@ -219,7 +223,9 @@ The rationale is generated from the evidence and checked like the conclusion tex
 
 ## 8. Calibration gate
 
-Module `tests/calibration/test_recommendation.py` (marker `calibration`, own CI runner). Every
+Modules `tests/calibration/test_recommendation.py` (fixed, Bayesian) and
+`test_recommendation_sequential.py` (mixture sequential, group-sequential), shared code in
+`_recommendation.py` (marker `calibration`, one CI runner each). Every
 replicate runs `analyze(..., recommend=True)` end to end on binomial counts, so the SRM gate, the
 correction across challengers and the sign rules are all in the loop. Claims, at the usual 4
 Monte Carlo SE:

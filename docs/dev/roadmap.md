@@ -121,7 +121,7 @@ results are out of scope (not inference results), and the negative binomial rout
 ### A2. Machine-readable recommendation, opt-in ☑
 
 Done: [design note](design/recommendation.md) (decisions in §10). `analyze(recommend=True)` and
-`foe.analysis.recommend(result)`; calibration module `test_recommendation`. Always-valid and
+`foe.analysis.recommend(result)`; calibration modules `test_recommendation` and `test_recommendation_sequential`. Always-valid and
 repeated p-values as evidence wait for C1.17.
 
 - `recommendation: None | Recommendation`, default `None`.
@@ -649,6 +649,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-19 | `test/recommendation-calibration-split` | A2, C1.3 | The recommendation's calibration cells split over two modules, each on its own CI runner: `test_recommendation.py` (fixed, Bayesian) and `test_recommendation_sequential.py` (mixture sequential, group-sequential), shared code in `tests/calibration/_recommendation.py`. Cell ids, seeds and the report are unchanged (132 rows identical). On 4 workers: one module of 3¾ minutes becomes 2 and 2½ minutes (CI had taken about 7). Test-only. |
 | 2026-12-19 | `contract/plan-method-switch` | C1.19 (note) | New item and [design note](design/plan-method-switch.md), decisions open in §8. A fixed or exact plan stopped at half its sample and run as Bayesian, mSPRT or group-sequential ships (C1.2 decisions 6 and 9 together); the sequential switches do not raise `stopped_before_plan`. Null simulation through `analyze`: 2.6% of experiments ship when the plan is followed, 6.1% with a Bayesian look at half. Fix: the hold and the flag by the planned method too; Bayesian plans keep decision 9; `rule_version` "3". |
 | 2026-12-19 | `pretest/tail-sample-size` | C1.12 | Implemented: [derivation note](derivations/tail-sample-size.md) §6–§7, with what was settled in its status. `PretestEngine.calculate_tail_sample_size` (skewness supplied or from a history, `allocation`, `tail_tolerance` default 0.2, `power_plan` for the binding size, growth ratio), `sample_skewness`, `skewness_growth_ratio`; `calculate_fixed_sample_size_continuous` takes `allocation` (default unchanged) and returns `n_control`, `n_per_challenger`. Calibration `tests/calibration/test_tail_sample_size.py` (16 cells, about 2 minutes, added to the CI matrix): every tail within 1.4·ε; worst 1.27·ε at ε = 0.01 (1:9; the note's 1:4 runs held 0.01) and 1.32·ε at 0.005. Unit tests `tests/test_pretest_tail.py`; R notebook 20 (134 checks, about 30 s); `docs/risk-flags.md` heavy-tail section. Fragment `tail-sample-size.added.md`. |
 | 2026-12-19 | `methods/tail-sample-size` | C1.12 (note) | [Derivation note](derivations/tail-sample-size.md), decisions in §10. Gong et al.'s Theorem 3 read in the paper; with the history's distribution in both arms N_min⁽¹⁾ = (c(z)γ/ε)²(k − 1)²/k, zero with equal arms, the one-sample size as k grows (Kohavi et al.'s 355·γ² is the same formula at ε = 0.0045). Prototype: N_min⁽¹⁾ holds ε = 0.01 at a 1:4 split (worst +0.0094), exceeds ε = 0.005 by up to 40%; N_min⁽²⁾ misses in every cell; the plug-in skewness from a history understates the size for heavy tails (lognormal 1.5: 0.16 of the true size at 10,000 rows, 0.57 at 1,000,000). |
