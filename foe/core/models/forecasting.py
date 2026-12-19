@@ -38,6 +38,26 @@ class SeasonalityMode(str, Enum):
     MULTIPLICATIVE = "multiplicative"
 
 
+class IntervalMethod(str, Enum):
+    """
+    How the prediction intervals are computed. POSTERIOR samples the model's parameters (300
+    draws), so the intervals carry their uncertainty; MAP fits the parameters at their maximum a
+    posteriori estimate, which is faster and leaves that uncertainty out: the intervals then fall
+    short on short histories (docs/reference/forecasting.md).
+    """
+
+    POSTERIOR = "posterior"
+    MAP = "map"
+
+
+class YearlySeasonalityReason(str, Enum):
+    """Why yearly terms were or were not fitted (docs/reference/forecasting.md)."""
+
+    SHORT_HISTORY = "short_history"
+    HOLDOUT = "holdout"
+    CALLER = "caller"
+
+
 class CustomHoliday(FoeModel):
     """
     A single user-defined holiday or event row, merged with any other
@@ -113,6 +133,27 @@ class ForecastingEngineConfig(FoeModel):
     )
 
     interval_width: float = Field(default=0.95, gt=0.0, lt=1.0)
+    interval_method: IntervalMethod = Field(
+        default=IntervalMethod.POSTERIOR,
+        description=(
+            "'posterior': intervals from posterior draws of the parameters (300 draws); 'map': "
+            "from the maximum a posteriori fit, faster, and short on short histories."
+        ),
+    )
+    seed: int = Field(
+        default=0,
+        ge=0,
+        lt=2**31,
+        description="Seed of the posterior draws and the interval simulation; echoed in the result.",
+    )
+
+    yearly_seasonality: Optional[bool] = Field(
+        default=None,
+        description=(
+            "None: no yearly terms under a year of history, and from a year on the setting with "
+            "the smaller error on the last `periods` points; True or False: as given."
+        ),
+    )
 
     cv_horizon_periods: Optional[int] = Field(
         default=None,
@@ -181,6 +222,17 @@ class SingleTargetForecast(FoeModel):
         ),
     )
     cv_metrics: Optional[ForecastCVMetrics] = None
+    yearly_seasonality: Optional[bool] = Field(
+        default=None,
+        description="Whether yearly terms were fitted; None in results from earlier versions.",
+    )
+    yearly_seasonality_reason: Optional[YearlySeasonalityReason] = Field(
+        default=None,
+        description=(
+            "short_history: under a year, no yearly terms; holdout: chosen by the error on the "
+            "last `periods` points; caller: as given. None in results from earlier versions."
+        ),
+    )
     warnings: List[str] = Field(default_factory=list)
     conclusion: str = ""
 
@@ -198,6 +250,13 @@ class ForecastingResult(FoeModel):
     granularity: ForecastGranularity
     targets: Dict[str, SingleTargetForecast]
     conclusion: str
+    interval_method: Optional[IntervalMethod] = Field(
+        default=None, description="How the intervals were computed; None in earlier versions."
+    )
+    seed: Optional[int] = Field(
+        default=None,
+        description="Seed that reproduces this call when passed back as seed=; None in earlier versions.",
+    )
     schema_version: SchemaVersion = Field(
         default=SCHEMA_VERSION,
         description="Version of the result contract; see docs/stability.md.",

@@ -7,8 +7,8 @@ A fit takes under half a second on these histories, so each property runs on two
 The point forecast is deterministic and does not depend on row order. The fitter stops at its
 own tolerance, so a scale factor that is not a power of two moves the point forecast by up to
 about 1% on a short, flat history; a power of two leaves every value it fits on unchanged, and
-the scale property uses those. The intervals are drawn from unseeded random state and differ
-from call to call (roadmap C1.18).
+the scale property uses those. The intervals are drawn from random state seeded by the call's
+`seed` (roadmap C1.18, folded into C1.14), and the caller's random state is left as it was.
 """
 
 import logging
@@ -79,11 +79,31 @@ def test_seasonal_forecast_scales_with_the_series(seed, c):
         assert math.isclose(x["pred_value"] * c, y["pred_value"], rel_tol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="intervals from unseeded random state: roadmap C1.18")
 def test_the_same_call_gives_the_same_interval():
     df = _history(0)
     a, b = ForecastingEngine.fit(df, CONFIG), ForecastingEngine.fit(df, CONFIG)
     assert [p.yhat_lower for p in _points(a)] == [p.yhat_lower for p in _points(b)]
+    assert a.seed == CONFIG.seed
+
+
+def test_the_same_seasonal_call_gives_the_same_interval():
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"ds": pd.date_range("2025-01-01", periods=28),
+                       "visitors": 1000 + rng.normal(0, 30, 28),
+                       "conversions": 50 + rng.normal(0, 3, 28)})
+    a = TrafficForecastingEngine.run_seasonal_forecast(df, periods=14, seed=3)
+    b = TrafficForecastingEngine.run_seasonal_forecast(df, periods=14, seed=3)
+    assert a["forecast"] == b["forecast"] and a["seed"] == 3
+
+
+@pytest.mark.parametrize("method", ["posterior", "map"])
+def test_a_fit_leaves_the_callers_random_state_as_it_was(method):
+    np.random.seed(12345)
+    before = np.random.get_state()
+    ForecastingEngine.fit(_history(0), ForecastingEngineConfig(
+        date_col="date", conversions_col="conversions", periods=30, interval_method=method))
+    after = np.random.get_state()
+    assert before[0] == after[0] and np.array_equal(before[1], after[1]) and before[2:] == after[2:]
 
 
 # --------------------------------------------------------------------- #

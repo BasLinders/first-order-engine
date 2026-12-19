@@ -69,7 +69,8 @@ Status: **implemented 2026-12-18**; decisions in §9. Settled during implementat
   forecast by up to about 1% on a short, flat history; the scale tests use powers of two, which
   leave every value it fits on unchanged. The intervals come from unseeded random state and
   differ from call to call by up to 14% of a bound: more than a small fix, so new roadmap item
-  C1.18, with a strict expected failure in the tests.
+  C1.18, with a strict expected failure in the tests. C1.14 folded C1.18 in: the intervals are
+  seeded, and the expected failure is now a passing test.
 - **Regression tests** at the offsets of §4.1 and for the score limits:
   `tests/test_stats_proportions_oneway.py`, `tests/test_lin_score.py`,
   `tests/test_score_intervals.py`, `tests/test_bayesian.py`.

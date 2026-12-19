@@ -116,6 +116,16 @@
       ],
       "title": "ForecastPoint",
       "type": "object"
+    },
+    "YearlySeasonalityReason": {
+      "description": "Why yearly terms were or were not fitted (docs/reference/forecasting.md).",
+      "enum": [
+        "short_history",
+        "holdout",
+        "caller"
+      ],
+      "title": "YearlySeasonalityReason",
+      "type": "string"
     }
   },
   "description": "Forecast output for one target series (conversions or revenue).",
@@ -165,6 +175,31 @@
       },
       "title": "Warnings",
       "type": "array"
+    },
+    "yearly_seasonality": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Whether yearly terms were fitted; None in results from earlier versions.",
+      "title": "Yearly Seasonality"
+    },
+    "yearly_seasonality_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/YearlySeasonalityReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "short_history: under a year, no yearly terms; holdout: chosen by the error on the last `periods` points; caller: as given. None in results from earlier versions."
     }
   },
   "required": [

@@ -127,6 +127,15 @@
       "title": "ForecastPoint",
       "type": "object"
     },
+    "IntervalMethod": {
+      "description": "How the prediction intervals are computed. POSTERIOR samples the model's parameters (300\ndraws), so the intervals carry their uncertainty; MAP fits the parameters at their maximum a\nposteriori estimate, which is faster and leaves that uncertainty out: the intervals then fall\nshort on short histories (docs/reference/forecasting.md).",
+      "enum": [
+        "posterior",
+        "map"
+      ],
+      "title": "IntervalMethod",
+      "type": "string"
+    },
     "SingleTargetForecast": {
       "description": "Forecast output for one target series (conversions or revenue).",
       "properties": {
@@ -175,6 +184,31 @@
           },
           "title": "Warnings",
           "type": "array"
+        },
+        "yearly_seasonality": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Whether yearly terms were fitted; None in results from earlier versions.",
+          "title": "Yearly Seasonality"
+        },
+        "yearly_seasonality_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/YearlySeasonalityReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "short_history: under a year, no yearly terms; holdout: chosen by the error on the last `periods` points; caller: as given. None in results from earlier versions."
         }
       },
       "required": [
@@ -183,6 +217,16 @@
       ],
       "title": "SingleTargetForecast",
       "type": "object"
+    },
+    "YearlySeasonalityReason": {
+      "description": "Why yearly terms were or were not fitted (docs/reference/forecasting.md).",
+      "enum": [
+        "short_history",
+        "holdout",
+        "caller"
+      ],
+      "title": "YearlySeasonalityReason",
+      "type": "string"
     }
   },
   "description": "Standardized output of ForecastingEngine.fit(). Holds one\nSingleTargetForecast per requested target: conversions and revenue are\nfit as two independent Prophet models rather than one derived from the\nother (see foe.forecasting.engine module docstring for why).",
@@ -194,12 +238,37 @@
     "granularity": {
       "$ref": "#/$defs/ForecastGranularity"
     },
+    "interval_method": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IntervalMethod"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How the intervals were computed; None in earlier versions."
+    },
     "schema_version": {
       "const": "1",
       "default": "1",
       "description": "Version of the result contract; see docs/stability.md.",
       "title": "Schema Version",
       "type": "string"
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Seed that reproduces this call when passed back as seed=; None in earlier versions.",
+      "title": "Seed"
     },
     "targets": {
       "additionalProperties": {

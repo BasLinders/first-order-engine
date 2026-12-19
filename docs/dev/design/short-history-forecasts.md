@@ -1,6 +1,46 @@
 # Forecasts from less than two years of daily history (roadmap item C1.14)
 
-Status: **decided 2026-12-19**, implementation next; decisions in §9.
+Status: **implemented 2026-12-19**; decisions in §9. Settled during implementation:
+
+- **One rule for both routes,** in `foe/forecasting/history.py` (it does not import the model's
+  package):
+  - the history covers the days from its first to its last date, plus one period;
+  - the holdout is the last `periods` points, at most half the history;
+  - a holdout fit that fails loses the comparison.
+- **Defaults.** `interval_method` is `posterior` or `map`. `seed` defaults to 0 and lies in
+  [0, 2³¹).
+- **Optimizer of the maximum a posteriori fits.** Under 100 rows the model picks Newton's method
+  itself. On two years of monthly data with yearly terms, that took about 8 s for one fit and 22 s
+  for a cross-validation. LBFGS reaches the same fit in under 0.1 s, so every maximum a posteriori
+  fit uses it, and the cross-validation refits reuse a fit's arguments. Under 100 rows the point
+  forecast moves within the fitter's tolerance: 0.8% in one weekly example.
+- **Cross-validation with posterior intervals** runs on a separate maximum a posteriori fit of the
+  chosen setting. Cross-validation refits the model at each cutoff, and with sampling that would
+  multiply the cost.
+- **Draw shapes.** Weekly or monthly data without yearly terms has a single regression column.
+  The sampled draws for it come back as a vector, and prediction fails, so they get their column
+  back after the fit.
+- **Seeding** sets numpy's global random state around the fit and the prediction and restores it
+  afterwards. The sampler gets the seed as well.
+- **Calibration slice** (§7):
+  - four modules on four runners: `test_forecast_history.py` (30, 120 and 240 days),
+    `test_forecast_history_364.py`, and at 548 days `test_forecast_history_548.py` (no yearly
+    pattern) and `test_forecast_history_548_yearly.py` (±20%). 40 replicates a cell. On a CI
+    runner the first two take about 4 minutes; both 548-day cells together took 10.5 minutes,
+    hence their split;
+  - cross-validation is skipped in the cells, since it is not part of the claims;
+  - the coverage claim allows at most 0.05 of days outside the 95% intervals, with 4 Monte Carlo
+    standard errors from the spread of the replicates' shares.
+- **Coverage reference rows.** Cells with a yearly pattern under a year are reference rows for
+  coverage (§4.4), and so is the cell at 364 days. On a year of history the holdout keeps the
+  yearly terms in about 15% of replicates, and coverage is 0.85. With the terms always on it is
+  0.81.
+- **Measured error.** All 20 cells pass. The default call's median error is within 2 points of
+  the better fixed setting everywhere. Under four months it is 0.9–1.5 points behind: the
+  posterior point forecast on so few days moves away from the maximum a posteriori one. Coverage
+  is 0.93–0.99 without a yearly pattern. The table is in `docs/reference/forecasting.md`.
+- **Tests outside the slice** fit at the maximum a posteriori estimate where the intervals are not
+  under test, to keep the default suite short.
 
 Both forecasting routes fit yearly seasonality whatever the length of the history:
 `ForecastingEngine.fit` at every granularity, and the pre-test seasonal forecast
