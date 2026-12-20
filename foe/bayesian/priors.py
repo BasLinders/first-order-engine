@@ -7,11 +7,15 @@ caller the engine uses DEFAULT_LIFT_PRIOR, N(0, 1): independent priors on the
 arms alone favour the smaller arm under the null (roadmap C1.15). History
 enters through History, whose pseudo-observations are split between the arms
 in proportion to their visitors. Derivation: docs/dev/derivations/bayesian-priors.md.
+
+estimate_lift_prior fits a MixtureLiftPrior, a zero-centred scale mixture of
+normals on the log lift, to the user's past experiments (roadmap C1.16;
+docs/dev/derivations/lift-prior-history.md).
 """
 
 import warnings
 from dataclasses import dataclass
-from typing import Dict, Literal, Optional, Sequence, Tuple
+from typing import Dict, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from foe.stats.distributions import norm
@@ -67,6 +71,204 @@ class History:
             )
         if not 0.0 <= self.weight <= 1.0:
             raise ValueError(f"History weight must be in [0, 1], got {self.weight!r}.")
+
+
+# Scales of the mixture lift prior on the log-lift scale: 0.001 * sqrt(2)**k, k = 0..21
+# (0.001 to 1.45). Derivation note docs/dev/derivations/lift-prior-history.md, section 3.
+MIXTURE_SCALES: Tuple[float, ...] = tuple(float(0.001 * np.sqrt(2.0) ** k) for k in range(22))
+MIN_PAST_EXPERIMENTS = 10
+
+
+@dataclass(frozen=True)
+class MixtureLiftPrior:
+    """
+    A zero-centred scale mixture of normals on each challenger's log lift:
+    density sum_k weights[k] * N(0, scales[k]**2). Built by estimate_lift_prior
+    from past experiments; pass it as lift_prior= to the engine. Centred at 0,
+    so it favours neither direction (prior_prob_positive_lift is 0.5).
+
+    n_experiments and log_likelihood describe the fit (None for a mixture
+    given by hand).
+
+    Raises:
+        ValueError: If scales and weights differ in length or are empty, a
+            scale is not positive, or the weights are negative or do not sum
+            to 1 (within 1e-6).
+    """
+
+    scales: Tuple[float, ...]
+    weights: Tuple[float, ...]
+    n_experiments: Optional[int] = None
+    log_likelihood: Optional[float] = None
+
+    def __post_init__(self):
+        scales = tuple(float(s) for s in self.scales)
+        weights = tuple(float(w) for w in self.weights)
+        if not scales or len(scales) != len(weights):
+            raise ValueError("scales and weights must be non-empty and of the same length.")
+        if any(not s > 0 for s in scales):
+            raise ValueError("Every scale must be positive.")
+        if any(w < 0 for w in weights) or abs(sum(weights) - 1.0) > 1e-6:
+            raise ValueError("weights must be non-negative and sum to 1.")
+        object.__setattr__(self, "scales", scales)
+        object.__setattr__(self, "weights", weights)
+
+    @property
+    def mean_log_lift(self) -> float:
+        """0: the mixture is centred at no lift."""
+        return 0.0
+
+    @property
+    def std_log_lift(self) -> float:
+        """Standard deviation of the mixture, sqrt(sum w_k s_k**2)."""
+        return float(np.sqrt(np.dot(self.weights, np.square(self.scales))))
+
+
+AnyLiftPrior = Union[LiftPrior, MixtureLiftPrior]
+
+
+def lift_prior_logpdf(lift_prior: AnyLiftPrior, x: np.ndarray) -> np.ndarray:
+    """Log density of a lift prior at log lifts x, elementwise."""
+    x = np.asarray(x, dtype=float)
+    if isinstance(lift_prior, MixtureLiftPrior):
+        out = np.full(x.shape, -np.inf)
+        for s, w in zip(lift_prior.scales, lift_prior.weights):
+            if w > 0:
+                out = np.logaddexp(out, np.log(w) + norm.logpdf(x, 0.0, s))
+        return out
+    return norm.logpdf(x, lift_prior.mean_log_lift, lift_prior.std_log_lift)
+
+
+def _past_rows(past_experiments) -> np.ndarray:
+    rows = np.asarray(past_experiments, dtype=float)
+    if rows.ndim != 2 or rows.shape[1] != 4:
+        raise ValueError(
+            "past_experiments must be rows of (control conversions, control visitors, "
+            "challenger conversions, challenger visitors)."
+        )
+    if not np.all(np.isfinite(rows)) or np.any(rows != np.round(rows)):
+        raise ValueError("past_experiments must hold whole, finite counts.")
+    if rows.shape[0] < MIN_PAST_EXPERIMENTS:
+        raise ValueError(
+            f"estimate_lift_prior needs at least {MIN_PAST_EXPERIMENTS} past experiments, "
+            f"got {rows.shape[0]}."
+        )
+    x0, n0, x1, n1 = rows.T
+    bad = np.flatnonzero((x0 < 1) | (x1 < 1) | (x0 > n0) | (x1 > n1))
+    if bad.size:
+        raise ValueError(
+            f"Rows {bad.tolist()} need at least one conversion in each arm and no more "
+            "conversions than visitors."
+        )
+    return rows
+
+
+# Most Newton steps for one barrier weight (about 120 in all are typical).
+_BARRIER_NEWTON_STEPS = 100
+
+
+def _max_likelihood_weights(lik: np.ndarray) -> np.ndarray:
+    """
+    The mixture weights w on the simplex that maximise sum_i log(lik[i] @ w).
+
+    The function is concave in w, so a log-barrier interior-point method finds
+    its maximum (Boyd & Vandenberghe, Convex Optimization, sections 10.2 and
+    11.3): for barrier weights mu = 1, 0.1, ..., 1e-11 it maximises
+    sum_i log(lik[i] @ w) + mu * sum_k log(w_k) subject to sum_k w_k = 1 by
+    Newton's method with the equality constraint, a step that keeps w
+    positive and a backtracking line search. The barrier keeps the Hessian
+    invertible where neighbouring scales have nearly the same likelihoods.
+    Weights below 1e-12 are set to 0 at the end.
+    """
+    n_rows, n_scales = lik.shape
+    w = np.full(n_scales, 1.0 / n_scales)
+    kkt = np.zeros((n_scales + 1, n_scales + 1))
+    kkt[:n_scales, n_scales] = 1.0
+    kkt[n_scales, :n_scales] = 1.0
+
+    def objective(v: np.ndarray, mu: float) -> float:
+        return float(np.sum(np.log(lik @ v)) + mu * np.sum(np.log(v)))
+
+    mu = 1.0
+    while True:
+        for _ in range(_BARRIER_NEWTON_STEPS):
+            a = lik / (lik @ w)[:, None]
+            grad = a.sum(axis=0) + mu / w
+            kkt[:n_scales, :n_scales] = -(a.T @ a) - np.diag(mu / w ** 2)
+            rhs = np.r_[-grad, 0.0]
+            try:
+                d = np.linalg.solve(kkt, rhs)[:n_scales]
+            except np.linalg.LinAlgError:
+                d = np.linalg.lstsq(kkt, rhs, rcond=None)[0][:n_scales]
+            decrement = float(grad @ d)
+            if decrement <= 2e-12:
+                break
+            shrinking = d < 0
+            step = 1.0
+            if shrinking.any():
+                step = min(1.0, 0.99 * float(np.min(-w[shrinking] / d[shrinking])))
+            start = objective(w, mu)
+            while step > 1e-14 and objective(w + step * d, mu) < start + 0.25 * step * decrement:
+                step /= 2.0
+            w = w + step * d
+        if n_scales * mu <= 1e-10:
+            break
+        mu /= 10.0
+    w = np.where(w < 1e-12, 0.0, w)
+    return w / w.sum()
+
+
+def estimate_lift_prior(past_experiments: Sequence[Sequence[int]]) -> MixtureLiftPrior:
+    """
+    A lift prior from past experiments on the same metric: the spread of their
+    true log lifts, with each experiment's own noise taken out.
+
+    Each row is one challenger-control comparison: (control conversions,
+    control visitors, challenger conversions, challenger visitors). Its log
+    lift is y = log(x1/n1) - log(x0/n0), with variance 1/x1 - 1/n1 + 1/x0 -
+    1/n0 (delta method). The true log lifts are modelled as draws from a
+    zero-centred scale mixture of normals on the scales MIXTURE_SCALES, and
+    the weights maximise the marginal likelihood prod_i sum_k w_k N(y_i; 0,
+    s_k**2 + v_i) (Stephens 2017, eq. (2.3)), found by an interior-point
+    method. The log likelihood is concave in the weights, so the result is
+    the maximum: on simulated histories of 10 to 1,000 experiments it is
+    within 1e-7 of it.
+
+    Pass every experiment on the metric, not only the shipped or significant
+    ones, and leave out the experiment you are analysing: a selected history
+    makes the prior too wide, and the experiment's own data would count
+    twice. The rows of an experiment with several challengers share its
+    control and are taken as independent. The prior describes experiments
+    like the past ones; a different kind of change is a different world.
+    Derivation and measured reliability: docs/dev/derivations/lift-prior-history.md.
+
+    Args:
+        past_experiments: At least 10 rows of whole counts (control
+            conversions, control visitors, challenger conversions, challenger
+            visitors), one row per challenger-control comparison.
+
+    Returns:
+        The fitted MixtureLiftPrior, with n_experiments and log_likelihood.
+
+    Raises:
+        ValueError: With fewer than 10 rows, a row without a conversion in an
+            arm, more conversions than visitors, or counts that are not whole.
+    """
+    rows = _past_rows(past_experiments)
+    x0, n0, x1, n1 = rows.T
+    y = np.log(x1 / n1) - np.log(x0 / n0)
+    v = 1.0 / x1 - 1.0 / n1 + 1.0 / x0 - 1.0 / n0
+    scales = np.asarray(MIXTURE_SCALES)
+    total = scales[None, :] ** 2 + v[:, None]
+    log_lik = -0.5 * np.log(2.0 * np.pi * total) - 0.5 * y[:, None] ** 2 / total
+    shift = log_lik.max(axis=1, keepdims=True)
+    lik = np.exp(log_lik - shift)
+    w = _max_likelihood_weights(lik)
+    ll = float(np.sum(np.log(lik @ w) + shift[:, 0]))
+    return MixtureLiftPrior(
+        scales=tuple(scales.tolist()), weights=tuple(w.tolist()),
+        n_experiments=int(rows.shape[0]), log_likelihood=ll,
+    )
 
 
 _LIFT_PRIOR_STD: Dict[str, float] = {
@@ -141,7 +343,7 @@ def get_lift_prior(
     )
 
 
-def prior_prob_positive_lift(lift_prior: Optional[LiftPrior]) -> float:
+def prior_prob_positive_lift(lift_prior: Optional[AnyLiftPrior]) -> float:
     """
     P(lift > 0) implied by the lift prior alone, before seeing any data.
 
@@ -151,7 +353,8 @@ def prior_prob_positive_lift(lift_prior: Optional[LiftPrior]) -> float:
     directional belief: +10% / narrow gives ~0.83 here. Callers should
     surface this value so the prior's pull on the decision is visible.
 
-    None stands for the engine's default, DEFAULT_LIFT_PRIOR (0.5). The
+    None stands for the engine's default, DEFAULT_LIFT_PRIOR (0.5). A
+    MixtureLiftPrior is centred at 0, so it gives 0.5 too. The
     arms' shared Beta prior is symmetric in log-lift, so it does not move
     this probability.
     """

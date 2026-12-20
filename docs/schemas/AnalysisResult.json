@@ -896,6 +896,7 @@
             }
           ],
           "default": null,
+          "description": "Monte Carlo draws used: n_samples, or more under a MixtureLiftPrior, where the engine adds draws until prob_beat_control_mc_se is at most 0.005 (up to ten times n_samples).",
           "title": "N Samples"
         },
         "prior_alphas": {
@@ -2212,7 +2213,7 @@
       "type": "object"
     },
     "LiftPriorSettings": {
-      "description": "A normal prior on log-lift.",
+      "description": "The prior on each challenger's log lift: a normal one, or a zero-centred scale mixture of\nnormals (``scales`` and ``weights``, from ``estimate_lift_prior``). For a mixture,\n``mean_log_lift`` is 0 and ``std_log_lift`` is the mixture's standard deviation.",
       "properties": {
         "mean_log_lift": {
           "anyOf": [
@@ -2230,6 +2231,34 @@
           ],
           "title": "Mean Log Lift"
         },
+        "scales": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Standard deviations of the mixture's components; None: normal.",
+          "title": "Scales"
+        },
         "std_log_lift": {
           "anyOf": [
             {
@@ -2245,6 +2274,34 @@
             }
           ],
           "title": "Std Log Lift"
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Weights of the mixture's components; None: normal.",
+          "title": "Weights"
         }
       },
       "required": [
@@ -2458,7 +2515,8 @@
         "alpha_changed",
         "options_changed",
         "arms_changed",
-        "stopped_before_plan"
+        "stopped_before_plan",
+        "low_effective_sample_size"
       ],
       "title": "RiskFlag",
       "type": "string"

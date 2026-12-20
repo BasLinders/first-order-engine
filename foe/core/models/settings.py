@@ -14,7 +14,7 @@ added, as optional fields, with the roadmap item that gives them a value
 from enum import Enum
 from typing import Annotated, Any, List, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from foe.core.models.base import FoeModel
 from foe.core.models.common import AlternativeHypothesis
@@ -41,10 +41,37 @@ class BetaPriorSettings(FoeModel):
 
 
 class LiftPriorSettings(FoeModel):
-    """A normal prior on log-lift."""
+    """
+    The prior on each challenger's log lift: a normal one, or a zero-centred scale mixture of
+    normals (``scales`` and ``weights``, from ``estimate_lift_prior``). For a mixture,
+    ``mean_log_lift`` is 0 and ``std_log_lift`` is the mixture's standard deviation.
+    """
 
     mean_log_lift: float
     std_log_lift: float
+    scales: Optional[List[float]] = Field(
+        default=None, description="Standard deviations of the mixture's components; None: normal."
+    )
+    weights: Optional[List[float]] = Field(
+        default=None, description="Weights of the mixture's components; None: normal."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_mixture(cls, data: Any) -> Any:
+        """Accepts a MixtureLiftPrior's fields (scales, weights) without mean and sd."""
+        if isinstance(data, dict) and data.get("scales") is not None and "std_log_lift" not in data:
+            scales = [float(v) for v in data["scales"]]
+            weights = [float(v) for v in data.get("weights") or []]
+            if len(weights) != len(scales):
+                raise ValueError("scales and weights must have the same length.")
+            data = {
+                "mean_log_lift": 0.0,
+                "std_log_lift": sum(w * v * v for v, w in zip(scales, weights)) ** 0.5,
+                "scales": scales,
+                "weights": weights,
+            }
+        return data
 
 
 class HistorySettings(FoeModel):

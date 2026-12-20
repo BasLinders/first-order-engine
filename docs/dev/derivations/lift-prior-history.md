@@ -1,6 +1,28 @@
 # A lift prior from past experiments (roadmap item C1.16)
 
-Status: **decided 2026-12-20**, implementation next; decisions in §10.
+Status: **implemented 2026-12-20**; decisions in §10. Settled during implementation:
+
+- **Solver:** the maximum-likelihood weights are found by a log-barrier interior-point method
+  (Boyd & Vandenberghe 2004, §10.2 and Algorithm 11.1) instead of EM. R notebook 22 found EM
+  stopping up to 0.004 below the maximum log likelihood at K = 100, and certifying the maximum
+  took EM up to 200,000 iterations. The barrier method is within 1e-7 of the maximum on 600
+  simulated histories of 10–1,000 experiments, in about 10 ms a fit. The estimator is unchanged.
+- **Monte Carlo:** the top-up of decision 6 applies to `run_probability_analysis`,
+  `run_monetary_projection` and `simulate_uplift_distributions`; a result's `n_samples` is the
+  number of draws used, and the settings echo keeps the number requested.
+- **Settings:** `LiftPriorSettings` gains optional `scales` and `weights`; for a mixture,
+  `mean_log_lift` is 0 and `std_log_lift` is the mixture's standard deviation (a property of
+  `MixtureLiftPrior`). No quantiles field.
+- **New flag `low_effective_sample_size`** (diagnostic, every lift prior), below a Kish effective
+  sample size of 1,000. With a prior fitted on 10 past experiments close to a point mass and an
+  effect far outside it, all the engine's draws can lie on one side of 0: a report of 1.0 where
+  the posterior under the prior is about 0.6. The flag catches most such cases, not all. At K ≥ 30
+  the flagged reports of 0.95 or more were all right.
+- **Calibration** runs on the engine, with a closed-form screen choosing which new experiments go
+  to the engine (`tests/calibration/_lift_prior_history.py`); gate and reference cells are two
+  modules. Per-bin reliability is reference only: §5.3 measured gaps up to 0.10. Engine
+  measurements: from K = 30 the share right is 0.928–0.998 in the normal and t worlds (N(0, 0.02)
+  at K = 30: 0.928, against 0.950 in the closed-form prototype).
 
 The Bayesian engine's probabilities are calibrated under the prior it uses (C1.7,
 [calibrated statements](../design/calibrated-statements.md) §2). When a user's true effects are

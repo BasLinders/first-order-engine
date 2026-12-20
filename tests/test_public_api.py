@@ -138,6 +138,8 @@ PUBLIC_API = {
         "DEFAULT_LIFT_PRIOR",
         "History",
         "LiftPrior",
+        "MixtureLiftPrior",
+        "estimate_lift_prior",
         "get_lift_prior",
         "mc_margin",
         "prior_prob_positive_lift",

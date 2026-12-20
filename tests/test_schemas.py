@@ -90,7 +90,7 @@ def test_registry_covers_every_public_model_and_the_priors():
                    "InteractionTerm", "InteractionScreenTerm"}
     trajectories = {"SequentialTrajectory", "GroupSequentialTrajectory"}
     assert row_results | trajectories <= public_models
-    assert set(schemas.names()) == public_models | {"BetaPrior", "LiftPrior", "History"}
+    assert set(schemas.names()) == public_models | {"BetaPrior", "LiftPrior", "History", "MixtureLiftPrior"}
     assert all(issubclass(getattr(models, n), FoeModel) for n in public_models)
 
 

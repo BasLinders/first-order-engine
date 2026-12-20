@@ -1,8 +1,7 @@
 import warnings
-from typing import Dict, List, Any, Optional, Tuple
+from typing import Dict, List, Any, Optional
 
 import numpy as np
-from foe.stats.distributions import norm
 
 from foe.core.models import (
     BayesianResult,
@@ -11,16 +10,19 @@ from foe.core.models import (
     ExperimentInput,
     HistorySettings,
     LiftPriorSettings,
+    RiskFlag,
 )
 from foe.core.settings_echo import experiment_settings
 from foe.core.wording import fmt_probability
 
 from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names live here too)
     DEFAULT_LIFT_PRIOR,
+    AnyLiftPrior,
     BetaPrior,
     History,
     LiftPrior,
     LiftPriorWidth,
+    MixtureLiftPrior,
     arm_priors,
     get_beta_prior,
     get_lift_prior,
@@ -28,38 +30,21 @@ from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names 
     mc_standard_error,
     prior_prob_positive_lift,
 )
+from foe.bayesian.draws import (  # noqa: F401  (MC_SE_TARGET and MAX_DRAW_FACTOR read here too)
+    AOV_STREAM,
+    MAX_DRAW_FACTOR,
+    MC_SE_TARGET,
+    MIN_EFFECTIVE_SAMPLE_SIZE,
+    arm_streams,
+    effective_sample_size,
+    joint_lift_weights,
+    weighted_draws,
+)
 
 
 # Thresholds of the decision rules the conclusions name (calibration gate §10).
 STRONG_THRESHOLD = 0.95
 LOSER_THRESHOLD = 0.10
-
-
-# Streams of one arm: its posterior draws and its AOV draws (run_monetary_projection).
-POSTERIOR_STREAM = 0
-AOV_STREAM = 1
-
-
-def arm_streams(
-    seed: int, visitors: List[int], conversions: List[int], stream: int
-) -> List[np.random.Generator]:
-    """
-    One generator per arm, seeded from the call's seed and the arm's own data (roadmap C1.4,
-    docs/dev/design/property-tests.md section 5): SeedSequence([seed, visitors, conversions, k,
-    stream]), with k the number of earlier arms with the same visitors and conversions. An arm
-    draws the same values wherever it stands among the arms and whatever its label; arms with
-    the same data still draw independently (k), as two posteriors must.
-    """
-    seen: dict = {}
-    out = []
-    for n, x in zip(visitors, conversions):
-        key = (int(n), int(x))
-        k = seen.get(key, 0)
-        seen[key] = k + 1
-        out.append(np.random.default_rng(
-            np.random.SeedSequence([int(seed), key[0], key[1], k, int(stream)])
-        ))
-    return out
 
 
 class BayesianEngine:
@@ -70,10 +55,11 @@ class BayesianEngine:
     with log-normal AOV sampling.
 
     Priors (docs/dev/derivations/bayesian-priors.md): every arm gets the
-    same Beta prior (Beta(1, 1) by default) and every challenger a normal
-    prior on its log lift, DEFAULT_LIFT_PRIOR N(0, 1) unless the caller
-    passes one. Independent Beta priors alone favour the smaller arm under
-    the null (up to 8.4% "Likely better", P(beat control) >= 0.95, at a
+    same Beta prior (Beta(1, 1) by default) and every challenger a prior on
+    its log lift, DEFAULT_LIFT_PRIOR N(0, 1) unless the caller passes one: a
+    normal LiftPrior, or a MixtureLiftPrior fitted to past experiments by
+    estimate_lift_prior (docs/dev/derivations/lift-prior-history.md).
+    Independent Beta priors alone favour the smaller arm under the null (up to 8.4% "Likely better", P(beat control) >= 0.95, at a
     nominal 5%); with the default
     lift prior the rate is at most 5.25% on the calibration grid. History
     (``history=``) is split between the arms in proportion to their visitors,
@@ -97,67 +83,9 @@ class BayesianEngine:
         """The seed of one call: ``seed``, or one drawn from the engine's generator."""
         return int(self.rng.integers(0, 2**63 - 1)) if seed is None else int(seed)
 
-    def _sample_posteriors(
-        self,
-        visitors: List[int],
-        conversions: List[int],
-        priors: Tuple[np.ndarray, np.ndarray],
-        n_samples: int,
-        seed: int,
-    ) -> np.ndarray:
-        """
-        Returns a (num_variants, n_samples) array of Beta posterior samples
-        from each arm's (alpha, beta) prior (arm_priors), each arm from its
-        own stream (arm_streams), so an arm's draws do not depend on where it
-        stands among the arms or on its label.
-        """
-        visitors_arr = np.array(visitors, dtype=float)
-        conversions_arr = np.array(conversions, dtype=float)
-        a_post = priors[0] + conversions_arr
-        b_post = priors[1] + (visitors_arr - conversions_arr)
-        streams = arm_streams(seed, visitors, conversions, POSTERIOR_STREAM)
-        return np.stack([
-            rng.beta(a, b, size=n_samples) for rng, a, b in zip(streams, a_post, b_post)
-        ])
-
-    @staticmethod
-    def _compute_joint_lift_weights(
-        samples: np.ndarray,
-        lift_prior: Optional[LiftPrior],
-    ) -> np.ndarray:
-        """
-        Importance weights for the joint (num_variants, n_samples) posterior
-        draws under the lift prior. Weights sum to 1.
-
-        The lift prior is applied independently to every challenger's lift
-        vs control, so the joint prior is the *product* of the per-challenger
-        densities (a sum in log space). One weight vector is shared by every
-        downstream quantity (P(best), P(beat control), uplift, monetary
-        projection), so they all describe the same posterior.
-
-        lift_prior=None gives uniform weights, the posterior without a lift
-        prior; the public methods pass DEFAULT_LIFT_PRIOR instead of None.
-        """
-        n_samples = samples.shape[1]
-        if lift_prior is None or samples.shape[0] < 2:
-            return np.full(n_samples, 1.0 / n_samples)
-
-        log_lift = np.log(samples[1:]) - np.log(samples[0])
-        log_w = norm.logpdf(
-            log_lift, lift_prior.mean_log_lift, lift_prior.std_log_lift
-        ).sum(axis=0)
-        w = np.exp(log_w - log_w.max())
-        return w / w.sum()
-
-    @staticmethod
-    def _effective_sample_size(weights: np.ndarray) -> float:
-        """
-        Kish effective sample size of normalised importance weights. Equals
-        n_samples when weights are uniform; falls as the prior and the data
-        disagree. A low ESS means the weighted estimates rest on few draws
-        and carry more Monte Carlo error than n_samples suggests.
-        """
-        return float(1.0 / np.sum(weights ** 2))
+    # The draw helpers live in foe.bayesian.draws; these names keep the engine's own.
+    _compute_joint_lift_weights = staticmethod(joint_lift_weights)
+    _effective_sample_size = staticmethod(effective_sample_size)
 
     def _sample_aov(
         self, mean_aov: float, cv: float, n_samples: int, rng: np.random.Generator
@@ -245,7 +173,7 @@ class BayesianEngine:
         self,
         data: ExperimentInput,
         beta_prior: Optional[BetaPrior] = None,
-        lift_prior: Optional[LiftPrior] = None,
+        lift_prior: Optional[AnyLiftPrior] = None,
         n_samples: int = 100_000,
         seed: Optional[int] = None,
         history: Optional[History] = None,
@@ -259,7 +187,10 @@ class BayesianEngine:
         ``history`` its share of the history's pseudo-observations
         (arm_priors; reported in prior_alphas / prior_betas). Every challenger's
         log lift gets lift_prior, DEFAULT_LIFT_PRIOR N(0, 1) when None, applied
-        as importance weights. prob_beat_control_mc_se and
+        as importance weights; a MixtureLiftPrior from estimate_lift_prior
+        fits it to past experiments, and the engine then adds draws until
+        prob_beat_control_mc_se is at most 0.005 (up to ten times n_samples;
+        the result's n_samples is the number used). prob_beat_control_mc_se and
         prob_being_best_mc_se are the Monte Carlo standard errors of the
         weighted shares; mc_margin(se=...) turns one into a margin.
 
@@ -291,12 +222,13 @@ class BayesianEngine:
         num_variants = len(visitors)
 
         priors = arm_priors(beta_prior, history, visitors)
-        # (num_variants, n_samples)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_samples, seed)
+        # (num_variants, draws)
+        samples, weights = weighted_draws(
+            visitors, conversions, priors, lift_prior, n_samples, seed
+        )
         control_samples = samples[0]
-
-        weights = self._compute_joint_lift_weights(samples, lift_prior)
         ess = self._effective_sample_size(weights)
+        flags = [RiskFlag.LOW_EFFECTIVE_SAMPLE_SIZE] if ess < MIN_EFFECTIVE_SAMPLE_SIZE else []
 
         winner_indices = np.argmax(samples, axis=0)
         # Clipped: weights summing to 1 can round to 1 + 1e-15 when one arm wins every draw
@@ -340,10 +272,11 @@ class BayesianEngine:
                     prob_being_best_mc_se=mc_standard_error(
                         weights, (winner_indices == i).astype(float)
                     ),
-                    n_samples=n_samples,
+                    n_samples=int(samples.shape[1]),
                     prior_alphas=priors[0].tolist(),
                     prior_betas=priors[1].tolist(),
                     analysis_settings=settings,
+                    risk_flags=flags,
                 )
             )
 
@@ -351,14 +284,17 @@ class BayesianEngine:
 
     @staticmethod
     def _prior_settings(
-        beta_prior: BetaPrior, lift_prior: LiftPrior, history: Optional[History]
+        beta_prior: BetaPrior, lift_prior: AnyLiftPrior, history: Optional[History]
     ) -> Dict[str, Any]:
         """The priors as the settings echo records them."""
+        mixture = isinstance(lift_prior, MixtureLiftPrior)
         return {
             "beta_prior": BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
             "lift_prior": LiftPriorSettings(
                 mean_log_lift=lift_prior.mean_log_lift,
                 std_log_lift=lift_prior.std_log_lift,
+                scales=list(lift_prior.scales) if mixture else None,
+                weights=list(lift_prior.weights) if mixture else None,
             ),
             "history": (
                 HistorySettings(
@@ -375,7 +311,7 @@ class BayesianEngine:
         self,
         data: ExperimentInput,
         beta_prior: Optional[BetaPrior] = None,
-        lift_prior: Optional[LiftPrior] = None,
+        lift_prior: Optional[AnyLiftPrior] = None,
         n_samples: int = 20_000,
         history: Optional[History] = None,
     ) -> List[np.ndarray]:
@@ -391,11 +327,11 @@ class BayesianEngine:
         """
         beta_prior = beta_prior or get_beta_prior()
         priors = arm_priors(beta_prior, history, data.visitors)
-        samples = self._sample_posteriors(
-            data.visitors, data.conversions, priors, n_samples, self._call_seed(None)
+        samples, weights = weighted_draws(
+            data.visitors, data.conversions, priors, lift_prior or DEFAULT_LIFT_PRIOR,
+            n_samples, self._call_seed(None),
         )
-        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
-        idx = self.rng.choice(n_samples, size=n_samples, p=weights)
+        idx = self.rng.choice(samples.shape[1], size=n_samples, p=weights)
 
         control = samples[0]
         return [
@@ -411,7 +347,7 @@ class BayesianEngine:
         prob_best_overall: Optional[List[float]] = None,
         variant_labels: Optional[List[str]] = None,
         beta_prior: Optional[BetaPrior] = None,
-        lift_prior: Optional[LiftPrior] = None,
+        lift_prior: Optional[AnyLiftPrior] = None,
         aov_cv: float = 0.5,
         n_simulations: int = 50_000,
         history: Optional[History] = None,
@@ -499,8 +435,10 @@ class BayesianEngine:
         # (num_variants, n_simulations)
         priors = arm_priors(beta_prior, history, visitors)
         seed = self._call_seed(None)
-        samples = self._sample_posteriors(visitors, conversions, priors, n_simulations, seed)
-        weights = self._compute_joint_lift_weights(samples, lift_prior or DEFAULT_LIFT_PRIOR)
+        samples, weights = weighted_draws(
+            visitors, conversions, priors, lift_prior or DEFAULT_LIFT_PRIOR, n_simulations, seed
+        )
+        n_draws = int(samples.shape[1])
         ess = self._effective_sample_size(weights)
         winners = np.argmax(samples, axis=0)
         prob_best = np.clip(
@@ -520,7 +458,7 @@ class BayesianEngine:
             self._sample_aov(
                 biz_case.aovs[label],
                 aov_cv / np.sqrt(max(conversions[k], 1)),
-                n_simulations,
+                n_draws,
                 aov_streams[k],
             )
             for k, label in enumerate(variant_labels)
@@ -575,7 +513,11 @@ class BayesianEngine:
                 "prob_best_overall_mc_se": mc_standard_error(
                     weights, (winners == i).astype(float)
                 ),
-                "n_samples": n_simulations,
+                "n_samples": n_draws,
+                "risk_flags": (
+                    [RiskFlag.LOW_EFFECTIVE_SAMPLE_SIZE.value]
+                    if ess < MIN_EFFECTIVE_SAMPLE_SIZE else []
+                ),
             })
 
         return results
