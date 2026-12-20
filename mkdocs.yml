@@ -71,6 +71,7 @@ nav:
           - Bayesian priors and Monte Carlo margin: dev/derivations/bayesian-priors.md
           - Sample size from the tail: dev/derivations/tail-sample-size.md
           - Tests on one sample and on paired samples: dev/derivations/sample-tests.md
+          - A lift prior from past experiments: dev/derivations/lift-prior-history.md
   - Changelog: changelog.md
 
 plugins:
