@@ -1,0 +1,115 @@
+{
+  "description": "One arm's sufficient sums for a ratio metric over randomisation units.\n\nPer unit i, S_i is the numerator (e.g. its revenue) and N_i the denominator\n(e.g. its number of orders). Units without orders may be left out: they\nchange none of the sums except ``units``, and the test does not depend on\nthem (the ratio and its variance are invariant to them; see\ndocs/dev/derivations/ratio-metrics.md).",
+  "properties": {
+    "label": {
+      "description": "The arm's label.",
+      "title": "Label",
+      "type": "string"
+    },
+    "sum_cross": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of S_i times N_i.",
+      "title": "Sum Cross"
+    },
+    "sum_denominator": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of N_i.",
+      "title": "Sum Denominator"
+    },
+    "sum_denominator_sq": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of N_i squared.",
+      "title": "Sum Denominator Sq"
+    },
+    "sum_numerator": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of S_i.",
+      "title": "Sum Numerator"
+    },
+    "sum_numerator_sq": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of S_i squared.",
+      "title": "Sum Numerator Sq"
+    },
+    "units": {
+      "description": "K: the number of units with N_i > 0.",
+      "minimum": 2,
+      "title": "Units",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "label",
+    "units",
+    "sum_numerator",
+    "sum_denominator",
+    "sum_numerator_sq",
+    "sum_denominator_sq",
+    "sum_cross"
+  ],
+  "title": "RatioSums",
+  "type": "object"
+}

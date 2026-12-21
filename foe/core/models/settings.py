@@ -146,6 +146,9 @@ class AnalysisSettings(FoeModel):
     )
     approach: Optional[ContinuousApproach] = None
     unit: Optional[AnalysisUnit] = None
+    unit_col: Optional[str] = Field(
+        default=None, description="Column with the randomisation unit's id, as given."
+    )
     count_max_unique: Optional[int] = None
     count_max_unique_ratio: Optional[float] = None
     zero_inflation_threshold: Optional[float] = None

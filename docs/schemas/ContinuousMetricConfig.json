@@ -55,7 +55,7 @@
         }
       ],
       "default": null,
-      "description": "Control variant for Gamma/Negative-Binomial post-hoc pairwise comparisons (3+ groups).",
+      "description": "Control variant for the comparisons against the control (post-hoc rows with 3+ groups, mean_comparisons); required by the ratio test (unit_col, per transaction) with 3+ groups.",
       "title": "Control Label"
     },
     "count_max_unique": {
@@ -99,6 +99,19 @@
     "unit": {
       "$ref": "#/$defs/AnalysisUnit",
       "default": "per_transaction"
+    },
+    "unit_col": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Column with the randomisation unit's id (e.g. the user id). Per transaction, the metric is then the ratio of totals per arm (e.g. revenue over orders) and is tested with the delta method, which allows for several correlated orders per unit. Per visitor, rows are first summed per unit. Without it, every row is taken as an independent unit.",
+      "title": "Unit Col"
     },
     "zero_inflation_threshold": {
       "anyOf": [

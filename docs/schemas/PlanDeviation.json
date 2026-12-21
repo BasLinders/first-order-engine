@@ -17,6 +17,7 @@
         "rank_test_fallback",
         "poor_distribution_fit",
         "posthoc_not_run",
+        "orders_not_clustered",
         "separation",
         "not_converged",
         "term_not_estimable",

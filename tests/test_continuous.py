@@ -176,7 +176,9 @@ def test_heuristic_small_sample_keeps_rank_test_with_warning(engine):
     assert result.test_name == "Mann-Whitney U"
     assert result.distribution_test_name is None
     assert any("Too few rows to test normality" in w for w in result.warnings)
-    assert result.risk_flags == [RiskFlag.RANK_TEST_FALLBACK]
+    assert result.risk_flags == [
+        RiskFlag.RANK_TEST_FALLBACK, RiskFlag.ORDERS_NOT_CLUSTERED
+    ]
 
 
 def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
@@ -186,7 +188,9 @@ def test_heuristic_welch_not_computable_falls_back_to_rank_test(engine):
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="revenue"))
     assert result.test_name == "Kruskal-Wallis"
     assert any("Welch's ANOVA could not be computed" in w for w in result.warnings)
-    assert result.risk_flags == [RiskFlag.RANK_TEST_FALLBACK]
+    assert result.risk_flags == [
+        RiskFlag.RANK_TEST_FALLBACK, RiskFlag.ORDERS_NOT_CLUSTERED
+    ]
 
 
 def test_heuristic_one_constant_group_uses_welchs_limit(engine):
@@ -588,7 +592,9 @@ def test_gamma_poor_fit_warns(engine):
     ))
     assert set(result.gof_p_values) == {"A", "B"}
     assert any("fits the positive values poorly" in w for w in result.warnings)
-    assert result.risk_flags == [RiskFlag.POOR_DISTRIBUTION_FIT]
+    assert result.risk_flags == [
+        RiskFlag.POOR_DISTRIBUTION_FIT, RiskFlag.ORDERS_NOT_CLUSTERED
+    ]
 
 
 def test_monetary_conclusion_never_significant_when_range_includes_zero():

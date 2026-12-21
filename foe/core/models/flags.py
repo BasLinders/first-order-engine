@@ -46,6 +46,7 @@ class RiskFlag(str, Enum):
     RANK_TEST_FALLBACK = "rank_test_fallback"
     POOR_DISTRIBUTION_FIT = "poor_distribution_fit"
     POSTHOC_NOT_RUN = "posthoc_not_run"
+    ORDERS_NOT_CLUSTERED = "orders_not_clustered"
 
     # Diagnostic: interaction models.
     SEPARATION = "separation"

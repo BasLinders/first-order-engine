@@ -675,6 +675,19 @@
       ],
       "default": null
     },
+    "unit_col": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Column with the randomisation unit's id, as given.",
+      "title": "Unit Col"
+    },
     "zero_inflation_threshold": {
       "anyOf": [
         {

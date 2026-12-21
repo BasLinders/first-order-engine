@@ -459,6 +459,19 @@
           ],
           "default": null
         },
+        "unit_col": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column with the randomisation unit's id, as given.",
+          "title": "Unit Col"
+        },
         "zero_inflation_threshold": {
           "anyOf": [
             {
@@ -801,6 +814,7 @@
         "rank_test_fallback",
         "poor_distribution_fit",
         "posthoc_not_run",
+        "orders_not_clustered",
         "separation",
         "not_converged",
         "term_not_estimable",
