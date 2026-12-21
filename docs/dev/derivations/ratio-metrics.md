@@ -1,6 +1,6 @@
 # Ratio metrics with the delta method (roadmap item B1)
 
-Status: **draft 2026-12-21**, decisions open in §10.
+Status: **decided 2026-12-21**, implementation next; decisions in §10.
 
 Experiments randomise users (or another unit: a session, a device, an account), but many metrics
 are averaged over something smaller: average order value is revenue per *order*, a click-through
@@ -10,7 +10,7 @@ engine treats each row as an independent observation, so with repeat buyers its 
 are too small and it calls differences significant that are not there.
 
 This note measures how far off the engine is, derives the delta-method test that uses the
-randomisation unit (Deng, Knoblich & Lu 2018), and proposes how the engine takes it up.
+randomisation unit (Deng, Knoblich & Lu 2018), and sets out how the engine takes it up.
 
 ## 1. What is wrong today
 
@@ -219,9 +219,9 @@ The sufficient-sums function returns the same fields from the six numbers per ar
   cluster sizes, eq. (6) for a ratio of totals), §3.3 (comparison with mixed models; the delta
   method as the sandwich estimator after summarising into sufficient statistics).
 
-## 10. Decisions (open)
+## 10. Decisions
 
-Each lists a lead option and its alternatives.
+Each decision states what was chosen and why; the alternatives follow.
 
 1. **Input: a `unit_col` on `ContinuousMetricConfig`, plus a function on the sufficient sums.**
    The export already carries the user id, and SQL callers can send six numbers per arm.
