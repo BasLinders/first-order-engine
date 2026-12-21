@@ -72,6 +72,7 @@ nav:
           - Sample size from the tail: dev/derivations/tail-sample-size.md
           - Tests on one sample and on paired samples: dev/derivations/sample-tests.md
           - A lift prior from past experiments: dev/derivations/lift-prior-history.md
+          - Ratio metrics with the delta method: dev/derivations/ratio-metrics.md
   - Changelog: changelog.md
 
 plugins:
