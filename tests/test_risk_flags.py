@@ -310,4 +310,5 @@ def test_zero_row_notices_stay_text_only():
     assert any("excluded 10 zero-value" in w for w in per_txn.warnings)
     no_zeros = run(gamma_frame(groups=2), unit=AnalysisUnit.PER_VISITOR)
     assert any("No zero-value rows found" in w for w in no_zeros.warnings)
-    assert per_txn.risk_flags == [] and no_zeros.risk_flags == []
+    assert per_txn.risk_flags == [RiskFlag.ORDERS_NOT_CLUSTERED]
+    assert no_zeros.risk_flags == []

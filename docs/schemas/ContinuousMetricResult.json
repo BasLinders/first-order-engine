@@ -459,6 +459,19 @@
           ],
           "default": null
         },
+        "unit_col": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column with the randomisation unit's id, as given.",
+          "title": "Unit Col"
+        },
         "zero_inflation_threshold": {
           "anyOf": [
             {
@@ -704,7 +717,7 @@
       "type": "object"
     },
     "MeanComparison": {
-      "description": "One challenger's mean against the control's, with intervals for the\ndifference and the ratio of the means.\n\nReported by the lognormal test of means (``method`` \"lognormal\"): the\nestimates are the lognormal model's means (per visitor: conversion share\ntimes mean spend per buyer), and the intervals are equal-tailed\npercentiles of the generalized variables the test draws, at\n``confidence_level`` = 1 - alpha for each comparison (not adjusted for\nthe number of challengers; the post-hoc rows carry the Bonferroni\nintervals). The difference interval excludes 0 exactly when the ratio\ninterval excludes 1.",
+      "description": "One challenger's mean against the control's, with intervals for the\ndifference and the ratio of the means.\n\nReported by the lognormal test of means (``method`` \"lognormal\"): the\nestimates are the lognormal model's means (per visitor: conversion share\ntimes mean spend per buyer), and the intervals are equal-tailed\npercentiles of the generalized variables the test draws, at\n``confidence_level`` = 1 - alpha for each comparison (not adjusted for\nthe number of challengers; the post-hoc rows carry the Bonferroni\nintervals). The difference interval excludes 0 exactly when the ratio\ninterval excludes 1.\n\nAlso reported by the delta-method test of ratios of totals (``method``\n\"delta\", per transaction with ``unit_col``): the means are the ratios of\ntotals, the difference interval is the Wald interval and the ratio\ninterval Fieller's, which is (-inf, inf) when the control's ratio is not\ndistinguishable from 0. Both are at 1 - alpha, unadjusted.",
       "properties": {
         "ci_high": {
           "anyOf": [
@@ -1053,6 +1066,7 @@
         "rank_test_fallback",
         "poor_distribution_fit",
         "posthoc_not_run",
+        "orders_not_clustered",
         "separation",
         "not_converged",
         "term_not_estimable",

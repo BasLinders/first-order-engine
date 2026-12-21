@@ -111,6 +111,7 @@ first-order-engine/
 │   │   ├── exact_unconditional.py  # Exact unconditional score intervals (Boschloo)
 │   │   ├── group_sequential.py  # Group-sequential boundaries (recursive integration)
 │   │   ├── ratio.py             # Fieller and MOVER intervals for ratios
+│   │   ├── ratio_metric.py      # Ratio of totals and its delta-method variance from unit sums
 │   │   ├── regression.py        # OLS with HC3 standard errors
 │   │   ├── oneway.py            # One-way ANOVA and residuals
 │   │   ├── glm.py               # Binomial GLM (IRLS)
@@ -164,6 +165,7 @@ first-order-engine/
 │   │   ├── gamma_means.py       # Gamma route test of means (Wald), post-hoc, goodness of fit
 │   │   ├── two_part.py          # Conversion and spend-per-buyer breakdown of zero-inflated KPIs
 │   │   ├── lognormal.py         # Lognormal test of means (generalized variable)
+│   │   ├── ratio.py             # Ratio of totals per transaction with the delta method (unit_col)
 │   │   ├── negbin.py            # Count-KPI gate, NB2 fit and LRT post-hoc
 │   │   ├── outliers.py          # Outlier detection and winsorizing
 │   │   ├── monetary.py          # Business case projection
@@ -406,7 +408,7 @@ Two methods:
 - `screen_pairwise_interactions`: the screen large experimentation platforms run over overlapping tests. For every pair of tests it computes the closed-form interaction from the pair's table (summed over the other tests), with a joint Wald test per pair and Benjamini-Hochberg FDR control across all terms. It has no limit on the number of tests. With two tests it gives the same result as the factorial model.
 
 ### 5. Automated Decision Trees
-Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — **ANOVA** with Tukey HSD for normal data with equal variances, and otherwise **Welch's ANOVA** with Games-Howell, which still tests means on non-normal data. Non-normal data whose log values look normal get a **lognormal test of means** (Krishnamoorthy and Mathew's generalized variable). A rank test (Mann-Whitney / Kruskal-Wallis) is reported alongside as a distribution test, and takes over, with Dunn's post-hoc, only when there are too few rows to test normality or Welch's ANOVA can't be computed. Discrete count KPIs get Welch's test on the counts, with a **Negative Binomial** fit reported for their dispersion, and zero-inflated per-visitor KPIs get a two-part breakdown (conversion and spend per buyer). On heavy tails that are not lognormal no test of means keeps its error rate at every sample size; [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/) lists the measured rates.
+Not all data is Normal. The engine automatically evaluates data distribution (normality, variance) to choose the mathematically correct test — **ANOVA** with Tukey HSD for normal data with equal variances, and otherwise **Welch's ANOVA** with Games-Howell, which still tests means on non-normal data. Non-normal data whose log values look normal get a **lognormal test of means** (Krishnamoorthy and Mathew's generalized variable). A rank test (Mann-Whitney / Kruskal-Wallis) is reported alongside as a distribution test, and takes over, with Dunn's post-hoc, only when there are too few rows to test normality or Welch's ANOVA can't be computed. Discrete count KPIs get Welch's test on the counts, with a **Negative Binomial** fit reported for their dispersion, and zero-inflated per-visitor KPIs get a two-part breakdown (conversion and spend per buyer). Per transaction, pass the user id as `unit_col` and the engine tests the **ratio of totals** (average order value) with the **delta method**, so a buyer's repeat orders are not counted as independent evidence. On heavy tails that are not lognormal no test of means keeps its error rate at every sample size; [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/) lists the measured rates.
 
 ### 6. Advanced Test Planning
 Integrated duration calculators ensure every experiment is sized correctly for the expected MDE (Minimum Detectable Effect), with analytical and bootstrap-based power estimates.

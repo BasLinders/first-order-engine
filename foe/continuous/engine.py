@@ -16,10 +16,11 @@ from foe.core.models import (
     ContinuousMetricConfig,
     ContinuousMetricResult,
     Correction,
+    RiskFlag,
 )
 from foe.core.models.settings import echo
 from foe.core.settings_echo import peeking_flags
-from foe.core.validators import validate_continuous_data
+from foe.core.validators import validate_continuous_data, validate_unit_column
 from foe.core.wording import fmt_p_value
 from foe.continuous._types import _finite_or_none
 from foe.continuous.paths import _run_gamma_path, _run_heuristic_path
@@ -30,6 +31,7 @@ from foe.continuous import negbin as _negbin
 from foe.continuous import outliers as _outliers
 from foe.continuous import paths as _paths
 from foe.continuous import posthoc as _posthoc
+from foe.continuous import ratio as _ratio
 from foe.continuous import two_part as _two_part
 
 
@@ -98,20 +100,54 @@ def _settings(
     if control is not None and str(control) in order:
         order.remove(str(control))
         order.insert(0, str(control))
+    columns = [coded("arm", arms, order), numeric("outcome", df[config.kpi])]
+    if config.unit_col is not None:
+        units = text_labels(df[config.unit_col])
+        columns.append(coded("unit", units, sorted({u for u in units if u is not None})))
     return echo(
-        input_hash(
-            [coded("arm", arms, order), numeric("outcome", df[config.kpi])],
-            sort_rows=True,
-        ),
+        input_hash(columns, sort_rows=True),
         look_id=look_id,
         alpha=config.alpha,
         alpha_per_comparison=config.alpha,
         correction=Correction.NONE,
         approach=config.approach,
         unit=config.unit,
+        unit_col=config.unit_col,
         count_max_unique=config.count_max_unique,
         count_max_unique_ratio=config.count_max_unique_ratio,
         zero_inflation_threshold=config.zero_inflation_threshold,
+    )
+
+
+def _sum_per_unit(
+    df: pd.DataFrame, group_col: str, kpi: str, unit_col: str
+) -> tuple[pd.DataFrame, int]:
+    """One row per unit: the KPI summed (missing or non-numeric as 0), and the rows combined."""
+    work = df[[group_col, unit_col]].copy()
+    work[kpi] = pd.to_numeric(df[kpi], errors="coerce").fillna(0.0)
+    out = work.groupby([group_col, unit_col], observed=True, as_index=False)[kpi].sum()
+    return out, int(len(df) - len(out))
+
+
+def _unclustered(config: ContinuousMetricConfig) -> list[RiskFlag]:
+    if config.unit_col is None and config.unit == AnalysisUnit.PER_TRANSACTION:
+        return [RiskFlag.ORDERS_NOT_CLUSTERED]
+    return []
+
+
+def _ratio_suite(
+    work: pd.DataFrame,
+    config: ContinuousMetricConfig,
+    settings: AnalysisSettings,
+    warnings: list[str],
+    look_id: Optional[str],
+) -> ContinuousMetricResult:
+    """Per transaction with a unit column: the delta-method test of the ratio of totals."""
+    sums = _ratio.unit_sums(work, config.group_col, config.kpi, config.unit_col)
+    return _ratio.ratio_result(
+        sums, config.kpi, config.alpha, config.control_label, settings,
+        config.group_col, approach=config.approach, warnings=warnings,
+        extra_flags=peeking_flags(look_id),
     )
 
 
@@ -137,6 +173,15 @@ def run_comparison_suite(
     winsorized / outlier-removed frame if desired (see ``detect_outliers``
     and ``winsorize_series``). The unit zero-filter composes on top of
     whatever frame is supplied.
+
+    With ``config.unit_col`` (the randomisation unit, e.g. the user id), the
+    unit ids are refused when missing or shared by two variants, and enter the
+    input_hash. Per transaction, the test is then the delta-method test of the
+    ratio of totals per variant (sum of the KPI over the number of orders, with
+    a unit's orders correlated); it replaces both routes. Per visitor, the rows
+    are first summed per unit (a missing KPI counts as 0), and the requested
+    route runs on one row per unit. Without it, per transaction, every order
+    is taken as independent and risk_flags carries orders_not_clustered.
     """
     kpi = config.kpi
     group_col = config.group_col
@@ -144,16 +189,30 @@ def run_comparison_suite(
     approach = config.approach
     alpha = config.alpha
 
+    unit_col = config.unit_col
+    if unit_col is not None:
+        validate_unit_column(df, group_col, unit_col, kpi)
+
+    warnings: list[str] = []
+    settings = None
+    if unit_col is not None and unit == AnalysisUnit.PER_VISITOR:
+        settings = _settings(df, config, look_id)
+        df, n_combined = _sum_per_unit(df, group_col, kpi, unit_col)
+        if n_combined:
+            warnings.append(
+                f"Per-visitor analysis summed {n_combined} row(s) into the row of "
+                f"their unit in '{unit_col}'."
+            )
+
     # 1. Validate (raises ValueError -> 422 upstream).
     validate_continuous_data(
         df, kpi, group_col, approach=approach.value, unit=unit.value
     )
-
-    warnings: list[str] = []
-    settings = _settings(df, config, look_id)
+    if settings is None:
+        settings = _settings(df, config, look_id)
 
     # 2. Coerce / clean, then apply unit-driven zero handling.
-    work = df[[group_col, kpi]].copy()
+    work = df[[group_col, kpi] + ([unit_col] if unit_col else [])].copy()
     work[kpi] = pd.to_numeric(work[kpi], errors="coerce")
     work = work.dropna(subset=[kpi])
 
@@ -171,6 +230,10 @@ def run_comparison_suite(
                 "No zero-value rows found; per-visitor and per-transaction "
                 "analysis are equivalent for this data."
             )
+
+    if unit == AnalysisUnit.PER_TRANSACTION:
+        if unit_col is not None:
+            return _ratio_suite(work, config, settings, warnings, look_id)
 
     grouped = list(work.groupby(group_col, observed=True))
     labels = [str(name) for name, _ in grouped]
@@ -250,7 +313,7 @@ def run_comparison_suite(
         posthoc_test_name=outcome.posthoc_test_name if outcome.posthoc else None,
         conclusion=conclusion,
         warnings=warnings,
-        risk_flags=outcome.flags + peeking_flags(look_id),
+        risk_flags=outcome.flags + _unclustered(config) + peeking_flags(look_id),
         analysis_settings=settings,
         dispersion_alpha=outcome.dispersion_alpha,
         variance_mean_ratio=_finite_or_none(outcome.variance_mean_ratio),
@@ -344,9 +407,15 @@ class ContinuousMetricEngine:
     not be computed and was treated as non-significant),
     secondary_test_failed (distribution test, two-part spend test or a
     post-hoc), rank_test_fallback (a rank test replaced the test of means),
-    poor_distribution_fit (Gamma route) and posthoc_not_run (3+ groups,
-    significant, no control_label). Notices about dropped or missing zero
-    rows stay in ``warnings`` only.
+    poor_distribution_fit (Gamma route), posthoc_not_run (3+ groups,
+    significant, no control_label) and orders_not_clustered (per transaction
+    without unit_col). Notices about dropped or missing zero rows stay in
+    ``warnings`` only.
+
+    Ratio metrics: per transaction with ``unit_col`` (the randomisation
+    unit), both routes are replaced by the delta-method test of the ratio of
+    totals per variant (``ratio_test_from_sums`` gives it from six sums per
+    variant); it can add insufficient_variance and relative_interval_unbounded.
     """
 
     # ------------------------------------------------------------------ #
@@ -410,6 +479,7 @@ class ContinuousMetricEngine:
     # ------------------------------------------------------------------ #
 
     run_comparison_suite = staticmethod(run_comparison_suite)
+    ratio_test_from_sums = staticmethod(_ratio.ratio_test_from_sums)
 
     # ------------------------------------------------------------------ #
     # Path implementations

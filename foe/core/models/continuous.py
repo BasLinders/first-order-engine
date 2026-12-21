@@ -51,7 +51,11 @@ class ContinuousMetricConfig(FoeModel):
     unit: AnalysisUnit = AnalysisUnit.PER_TRANSACTION
     control_label: Optional[str] = Field(
         default=None,
-        description="Control variant for Gamma/Negative-Binomial post-hoc pairwise comparisons (3+ groups).",
+        description=(
+            "Control variant for the comparisons against the control (post-hoc "
+            "rows with 3+ groups, mean_comparisons); required by the ratio test "
+            "(unit_col, per transaction) with 3+ groups."
+        ),
     )
     alpha: float = Field(
         default=0.05,
@@ -96,6 +100,39 @@ class ContinuousMetricConfig(FoeModel):
             "Negative Binomial regression, which model the zeros themselves."
         ),
     )
+    unit_col: Optional[str] = Field(
+        default=None,
+        description=(
+            "Column with the randomisation unit's id (e.g. the user id). Per "
+            "transaction, the metric is then the ratio of totals per arm "
+            "(e.g. revenue over orders) and is tested with the delta method, "
+            "which allows for several correlated orders per unit. Per visitor, "
+            "rows are first summed per unit. Without it, every row is taken "
+            "as an independent unit."
+        ),
+    )
+
+
+class RatioSums(FoeModel):
+    """
+    One arm's sufficient sums for a ratio metric over randomisation units.
+
+    Per unit i, S_i is the numerator (e.g. its revenue) and N_i the denominator
+    (e.g. its number of orders). Units without orders may be left out: they
+    change none of the sums except ``units``, and the test does not depend on
+    them (the ratio and its variance are invariant to them; see
+    docs/dev/derivations/ratio-metrics.md).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    label: str = Field(..., description="The arm's label.")
+    units: int = Field(..., ge=2, description="K: the number of units with N_i > 0.")
+    sum_numerator: float = Field(..., description="Sum of S_i.")
+    sum_denominator: float = Field(..., gt=0.0, description="Sum of N_i.")
+    sum_numerator_sq: float = Field(..., ge=0.0, description="Sum of S_i squared.")
+    sum_denominator_sq: float = Field(..., gt=0.0, description="Sum of N_i squared.")
+    sum_cross: float = Field(..., description="Sum of S_i times N_i.")
 
 
 class PairwiseComparisonResult(FoeModel):
@@ -174,6 +211,12 @@ class MeanComparison(FoeModel):
     the number of challengers; the post-hoc rows carry the Bonferroni
     intervals). The difference interval excludes 0 exactly when the ratio
     interval excludes 1.
+
+    Also reported by the delta-method test of ratios of totals (``method``
+    "delta", per transaction with ``unit_col``): the means are the ratios of
+    totals, the difference interval is the Wald interval and the ratio
+    interval Fieller's, which is (-inf, inf) when the control's ratio is not
+    distinguishable from 0. Both are at 1 - alpha, unadjusted.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -326,10 +369,11 @@ class ContinuousMetricResult(FoeModel):
     # zero_inflation_threshold (and the KPI is not routed to Negative
     # Binomial): tests of conversion and of mean spend per buyer.
     two_part: Optional[TwoPartResult] = None
-    # Lognormal test of means only (heuristic route, non-normal data whose log
-    # values pass the check), with a control_label: each challenger vs the
-    # control with intervals for the difference and the ratio of the means.
-    # Pass it to run_business_case to project from these intervals.
+    # Lognormal test of means (heuristic route, non-normal data whose log
+    # values pass the check) and the delta-method ratio test (unit_col, per
+    # transaction), with a control_label: each challenger vs the control with
+    # intervals for the difference and the ratio of the means. Pass the
+    # lognormal rows (per visitor) to run_business_case to project from them.
     mean_comparisons: Optional[List[MeanComparison]] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)

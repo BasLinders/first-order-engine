@@ -34,8 +34,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [20_tail_sample_size](20_tail_sample_size.ipynb) | `PretestEngine.calculate_tail_sample_size`, `sample_skewness`, `skewness_growth_ratio`, `calculate_fixed_sample_size_continuous(allocation=...)` | sample size from the tail of historical data (C1.12) | base R only: Gong et al.'s first-order coefficient written out for general arms and evaluated with `qnorm`/`dnorm`; $m_3/m_2^{3/2}$ on R's `rlnorm`/`rgamma` histories; the unequal-allocation z-test size; Welch's $t$ with `qt` on 20,000 null experiments per cell drawn by R at the planned sizes | 134 |
 | [21_sample_tests](21_sample_tests.ipynb) | `foe.hypothesis`: `test_rate` (score, exact, mid-p), `test_mean` (t-test from values and from summaries; the lognormal route), `test_paired_rates` (Tango, exact, mid-p), `test_paired_means` | tests on one sample and on paired samples (C8.1) | base R only: `binom.test`, `pbinom`, `dbinom` and `qbeta` for the exact and mid-p tests and limits (mid-p limits by `uniroot`); Laud's eq. (3) solved as a quadratic, inverted with `uniroot`; `t.test` (one-sample and `paired = TRUE`); `mcnemar.test(correct = FALSE)` and `binom.test(b, b + c)`; Tango's restricted estimate and statistic written out, inverted with `uniroot`; eq. (2.5)'s generalized variable on 400,000 `rnorm`/`rchisq` draws, within Monte Carlo error | 4738 |
 | [22_lift_prior_history](22_lift_prior_history.ipynb) | `estimate_lift_prior` → `weights`, `log_likelihood`; `run_probability_analysis` under a `MixtureLiftPrior` → `prob_beat_control`, `prob_beat_control_mc_se`, `n_samples` | a lift prior estimated from past experiments (C1.16) | base R only: past experiments drawn with `set.seed`, `rnorm`, `rt` and `rbinom`; the marginal likelihood written out with `dnorm`, the optimality conditions of the concave likelihood on the simplex, `optim` (BFGS on softmax weights) never higher; the exact posterior probability on a grid with the mixture density, refined near 0 (1,600 against 3,200 points); a one-scale mixture against `dnorm` | 91 |
+| [23_ratio_metrics](23_ratio_metrics.ipynb) | `run_comparison_suite` with `unit_col` → `summary_stats` (ratio, se), `test_statistic`, `p_value`, `mean_comparisons`, `posthoc_results`; `ratio_test_from_sums`; per visitor, `summary_stats` after summing rows per unit | ratio metrics with the delta method (B1) | base R only: `lm` on the order rows with the cluster-robust sandwich written out by hand; `pnorm`, `qnorm`; Fieller's quadratic by `polyroot`; `p.adjust(method = "bonferroni")`; `aggregate`/`tapply` sums per unit; null experiments drawn by R (`rgeom`, `rpois`, `rnorm`) with R's own z decisions | 254 |
 
-All 9469 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 9723 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -77,7 +78,8 @@ same way (38 checks, about 3 minutes); for C1.12 (R 4.6.1, rpy2 3.6.9, scipy 1.1
 the same way (134 checks, about 30 s); for C8.1 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 21 added and
 run the same way (4738 checks, about 5 s), with the repository root on `PYTHONPATH` so that the kernel
 imports the working tree; for C1.16 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 22 added
-and run the same way (91 checks, about 2 minutes).
+and run the same way (91 checks, about 2 minutes); for B1 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5)
+notebook 23 added and run the same way (254 checks, about 15 s).
 
 ### Tolerances
 
@@ -181,7 +183,6 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 
 | Item | Oracle |
 |---|---|
-| B1 ratio metrics | `msm::deltamethod` |
 | C1.5 relative-lift intervals | Done in notebook 08 (base R). Log-ratio interval, when it is in scope: `DescTools::BinomRatioCI(method = "katz.log")` |
 | C1.8 group-sequential boundaries | Done in notebook 09 (base R) |
 | C1.9 skewness-corrected score | Done in notebook 10 (base R) |
@@ -195,6 +196,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C1.13 Lin's adjustment with unequal arms | Done in notebook 17 (base R); notebooks 01, 08 and 14 check the covariate mean's term |
 | C8.1 one-sample and paired tests | Done in notebook 21 (base R) |
 | C1.16 lift prior from past experiments | Done in notebook 22 (base R) |
+| B1 ratio metrics | Done in notebook 23 (base R) |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |

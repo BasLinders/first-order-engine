@@ -170,3 +170,36 @@ def validate_continuous_data(
                 "The per-visitor Gamma (two-part) model needs at least 2 positive "
                 f"values across the dataset to fit the spend component; got {total_pos}."
             )
+
+
+def validate_unit_column(df: pd.DataFrame, group_col: str, unit_col: str, kpi: str) -> None:
+    """
+    Checks a randomisation-unit column for the continuous engine.
+
+    Refuses a missing grouping, KPI or unit column, rows without a unit id, and units that
+    appear in more than one variant (a unit is randomised once, so its rows must all carry
+    one variant).
+
+    Raises:
+        ValueError: On the first failing check.
+    """
+    if group_col not in df.columns:
+        raise ValueError(f"Grouping column '{group_col}' is missing from the data.")
+    if kpi not in df.columns:
+        raise ValueError(f"KPI column '{kpi}' is missing from the data.")
+    if unit_col not in df.columns:
+        raise ValueError(f"Unit column '{unit_col}' is missing from the data.")
+    if unit_col == group_col:
+        raise ValueError("The unit column must differ from the grouping column.")
+    n_missing = int(df[unit_col].isna().sum())
+    if n_missing:
+        raise ValueError(
+            f"Unit column '{unit_col}' has {n_missing} row(s) without a unit id."
+        )
+    arms_per_unit = df.groupby(unit_col, observed=True)[group_col].nunique()
+    n_multi = int((arms_per_unit > 1).sum())
+    if n_multi:
+        raise ValueError(
+            f"{n_multi} unit(s) in '{unit_col}' appear in more than one variant; "
+            "each unit must belong to one variant."
+        )

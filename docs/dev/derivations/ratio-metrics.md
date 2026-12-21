@@ -1,6 +1,26 @@
 # Ratio metrics with the delta method (roadmap item B1)
 
-Status: **decided 2026-12-21**, implementation next; decisions in §10.
+Status: **implemented 2026-12-21**; decisions in §10. Settled during implementation:
+
+- **Where it lives:** the primitive (ratio, delta variance from the six sums, the two-arm z test
+  with Fieller's interval) in `foe/stats/ratio_metric.py`; the engine route in
+  `foe/continuous/ratio.py`; the sums as the model `RatioSums` and the function
+  `ContinuousMetricEngine.ratio_test_from_sums`.
+- **Control:** two arms need no `control_label` for the p-value (the second label against the
+  first, sorted); `mean_comparisons` (method "delta") only with one, as for the lognormal test.
+  Three or more arms without `control_label` raise `ValueError`.
+- **Zero variance:** when both arms of a comparison have zero variance, z is None and the p-value 1;
+  `insufficient_variance` when every arm has zero variance.
+- **Output:** `summary_stats` per arm holds the arm (keyed by the group column), `ratio`, `se`,
+  `units` and `orders`. The post-hoc rows carry the Bonferroni interval on the difference;
+  `mean_comparisons` the unadjusted one.
+- **Input hash:** with `unit_col`, a `unit` column: each id's position in the sorted distinct ids
+  (as strings), the list excluded. `ratio_test_from_sums` hashes the six sums, one row per arm.
+- **Measured** (calibration module `test_ratio_metrics`, 41 cells, about 30 s on 8 processes):
+  each tail 1.8–3.0% in 21 null cells (50–5,000 buyers); misses of the 95% intervals 4.4–5.7%
+  (difference) and 4.4–5.6% (Fieller) with a 5% lift; the global p-value with three or four arms
+  3.4–4.4%; the engine without `unit_col` (reference) 3.5% without a buyer effect and 35.8% with
+  σᵤ = 1 and heavy orders at 200 buyers. R notebook 23: 254 checks.
 
 Experiments randomise users (or another unit: a session, a device, an account), but many metrics
 are averaged over something smaller: average order value is revenue per *order*, a click-through

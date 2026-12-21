@@ -22,10 +22,10 @@ Each code has one fixed severity:
 | Code | Severity | Set on | When | What to do |
 |---|---|---|---|---|
 | `srm_detected` | gating | `SRMEngine.calculate_chi_squared` | the observed traffic split differs from the expected one (χ² goodness of fit, p < alpha, default 0.01) | Find and fix the cause of the mismatch before reading any metric of the test. |
-| `insufficient_variance` | diagnostic | `FrequentistResult`, `SampleTestResult` | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the score test then gives p = 1 for identical arms, and its intervals stay defined. On a `SampleTestResult`: all values (or paired differences) are equal, so the t-test has no standard error and `p_value`, `ci` and `statistic` are None | Prefer `BoschlooEngine` (exact) for counts this extreme. For a sample test, check that the values are what you meant to test. |
+| `insufficient_variance` | diagnostic | `FrequentistResult`, `SampleTestResult`, `ContinuousMetricResult` (ratio test) | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the score test then gives p = 1 for identical arms, and its intervals stay defined. On a `SampleTestResult`: all values (or paired differences) are equal, so the t-test has no standard error and `p_value`, `ci` and `statistic` are None. On the ratio test (`unit_col`): every unit has the same ratio in every arm, and the p-value is 1 | Prefer `BoschlooEngine` (exact) for counts this extreme. For a sample test, check that the values are what you meant to test. |
 | `sparse_conversions` | diagnostic | `FrequentistResult`, `GroupSequentialTrajectory`, `SampleTestResult` | an arm has fewer than 5 conversions or 5 non-conversions (for a trajectory: at its last look; for one rate: fewer than 5 events or non-events; for paired rates: fewer than 5 discordant pairs), where the normal approximation is suspect | Prefer `BoschlooEngine` for a fixed-horizon test, `method="exact"` for one rate or paired rates, or collect more data. |
 | `relative_interval_undefined` | diagnostic | Lin's adjustment | the relative lift exists but has no interval (`ci_relative` is None): Lin's standard error is undefined. `run_synthesis`'s score interval is defined whenever the control has a conversion, and `BoschlooResult`'s exact interval always | Report the absolute difference and `ci_diff`. |
-| `relative_interval_unbounded` | diagnostic | same | `ci_relative` is (-inf, inf): the control mean is too imprecise to bound a ratio (Fieller's interval of Lin's adjustment on a continuous outcome) | Report the absolute difference, or collect more control data. |
+| `relative_interval_unbounded` | diagnostic | same, and `ContinuousMetricResult` (ratio test) | `ci_relative` is (-inf, inf): the control mean is too imprecise to bound a ratio (Fieller's interval of Lin's adjustment on a continuous outcome). On the ratio test: a `mean_comparisons` row's `ratio_ci_low` and `ratio_ci_high` are -inf and inf | Report the absolute difference, or collect more control data. |
 | `control_inferred` | diagnostic | Lin's adjustment | `control_label` was omitted, so the alphabetically first label was used as the control | Pass `control_label` explicitly. |
 | `high_false_positive_risk` | diagnostic | `DecisionRiskResult` | the false-positive risk at the observed p-value (`fpr_at_p`) is above 0.20 | Treat the win as provisional: replicate it or collect more data. |
 | `fixed_horizon_peeking` | diagnostic | `FrequentistResult`, `BoschlooResult`, Lin's adjustment, `ContinuousMetricResult` | a `look_id` was given: the data are being analyzed more than once, and a fixed-horizon p-value and interval do not keep their error rate under repeated looks | Use the sequential or group-sequential engine for repeated looks, or drop `look_id` for the single pre-planned analysis. |
@@ -35,6 +35,7 @@ Each code has one fixed severity:
 | `rank_test_fallback` | diagnostic | `ContinuousMetricResult` | a rank test replaced the test of means (too few rows to test normality, or Welch's ANOVA failed). It compares typical values, not means | Do not report a winner on the mean (revenue per visitor, order value). |
 | `poor_distribution_fit` | diagnostic | `ContinuousMetricResult` | Gamma route: a variant's positive values fit the Gamma distribution poorly (Kolmogorov-Smirnov p < 0.05) | The test of means stays valid; the distribution test does not. |
 | `posthoc_not_run` | diagnostic | `ContinuousMetricResult` | the global test is significant with 3+ groups, but no `control_label` was given for the comparisons | Pass `control_label` to get per-variant comparisons. |
+| `orders_not_clustered` | diagnostic | `ContinuousMetricResult` | per transaction without `unit_col`: every order row is taken as an independent unit. Orders of one buyer are correlated, so with repeat buyers the test rejects too often (up to 35% at a nominal 5%, below) | Pass the randomisation unit's id as `unit_col` (the user id of the export); the engine then tests the ratio of totals with the delta method. |
 | `separation` | diagnostic | each term of `InteractionEngine.run_interaction_analysis` | a variant combination at 0% or 100% conversion (or fitted probabilities numerically 0 or 1): the estimates drift to infinity | Do not read the coefficients or p-values; use `screen_pairwise_interactions`. |
 | `not_converged` | diagnostic | each term of `run_interaction_analysis` | the fit stopped at the iteration cap without separation | Treat the estimates as unreliable. |
 | `term_not_estimable` | diagnostic | that term of `run_interaction_analysis` | the term's variant combinations have no data, so it was left out of the model | The term has no estimate; the others are unaffected. |
@@ -82,6 +83,44 @@ size is first order: in the calibration cells at 1:4 and 1:9 the tail error at t
 reached up to 1.3 times the tolerance. A skewness estimated from a history of a heavy-tailed
 metric is too low until the history has drawn the tail, so the size is then a lower bound
 ([derivation note](dev/derivations/tail-sample-size.md)).
+
+## Orders of the same buyer
+
+Per transaction, a revenue export has one row per order, and a buyer with several orders adds
+several rows. Their order values are correlated (big spenders place big orders), so a test that
+takes every row as independent understates the variance. Without `unit_col` the result carries
+`orders_not_clustered`. With `unit_col` (the randomisation unit, e.g. `variant_user_pseudo_id`) the
+engine tests the ratio of totals per variant, total revenue over total orders, with the delta
+method (Deng, Knoblich & Lu 2018), which takes the buyer as the unit:
+
+```python
+config = ContinuousMetricConfig(kpi="purchase_revenue", unit_col="variant_user_pseudo_id",
+                                control_label="A")
+ContinuousMetricEngine.run_comparison_suite(df, config)
+```
+
+With aggregates, `ContinuousMetricEngine.ratio_test_from_sums` takes six sums per variant
+(`RatioSums`: buyers, sum of revenue, sum of orders, and the sums of their squares and product
+over buyers) and gives the same result. Per visitor, `unit_col` sums each unit's rows first, with
+a missing value as 0.
+
+Measured at a nominal 5% with equal arms (calibration module `test_ratio_metrics`; buyers with
+mostly one order, one or two, or a long tail with a mean of 4; σᵤ the spread of the buyer effect
+on the log order value):
+
+| Test | Buyers an arm | False positives |
+|---|---|---|
+| without `unit_col`, no buyer effect (σᵤ 0) | 50–1,000 | 3.5–5.4% |
+| without `unit_col`, σᵤ 1, mostly one order | 50–1,000 | 6.5–8.4% |
+| without `unit_col`, σᵤ 1, long tail of repeat orders | 50–1,000 | 32–36% |
+| with `unit_col`, every world | 50–5,000 | each tail 1.8–3.0% (two-sided 4.0–5.5%) |
+| with `unit_col`, three or four arms vs the control (Bonferroni) | 50–1,000 | 3.4–4.4% |
+
+With a true lift of 5%, the 95% intervals miss in 4.4–5.7% of experiments (the difference) and
+4.4–5.6% (Fieller's interval for the relative lift) from 50 buyers an arm. The test needs the
+id of the unit that was randomised: a finer one (sessions while users were randomised) understates
+the variance again. The [derivation note](dev/derivations/ratio-metrics.md) has the method and the
+decisions.
 
 ## Lin's adjustment with arms of unequal size
 

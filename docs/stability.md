@@ -144,7 +144,8 @@ The data become one table of float64 values, written after a JSON header:
 |---|---|
 | `ExperimentInput` (frequentist, Boschloo, Bayesian) | `visitors`, `conversions`; one row per arm |
 | `run_lin_adjustment` | `arm`, `outcome`, `covariate` |
-| `run_comparison_suite` | `arm`, `outcome` |
+| `run_comparison_suite` | `arm`, `outcome`; with `unit_col`, then `unit`: each unit id's position in the sorted list of distinct ids (as strings), the list itself excluded |
+| `ContinuousMetricEngine.ratio_test_from_sums` | `units`, `sum_numerator`, `sum_denominator`, `sum_numerator_sq`, `sum_denominator_sq`, `sum_cross`; one row per arm, in the order given |
 | `SRMEngine.calculate_chi_squared` | `observed`; one row per arm |
 | `SRMEngine.diagnose_segments` | `arm`, then one `segment` per dimension present in the data |
 | `InteractionEngine` (both methods) | one `test` per test column, `conversions`, `visitors` |
