@@ -40,7 +40,14 @@ class BayesianResult(FoeModel):
     prob_being_best_mc_se: Optional[float] = Field(
         default=None, description="Monte Carlo standard error of prob_being_best."
     )
-    n_samples: Optional[int] = None
+    n_samples: Optional[int] = Field(
+        default=None,
+        description=(
+            "Monte Carlo draws used: n_samples, or more under a MixtureLiftPrior, where the "
+            "engine adds draws until prob_beat_control_mc_se is at most 0.005 (up to ten "
+            "times n_samples)."
+        ),
+    )
     prior_alphas: Optional[List[float]] = Field(
         default=None, description="Each arm's Beta prior alpha, history included."
     )

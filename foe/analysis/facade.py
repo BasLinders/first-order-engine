@@ -14,7 +14,7 @@ import pandas as pd
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.sensitivity import verdicts
-from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior
+from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
     AnalysisMethod,
@@ -369,6 +369,15 @@ def _looks_frame(
 #  Methods
 # --------------------------------------------------------------------- #
 
+def _lift_prior(settings) -> Optional[Union[LiftPrior, MixtureLiftPrior]]:
+    """The engine's lift prior from the options: a mixture when they carry scales."""
+    if settings is None:
+        return None
+    if settings.scales is not None:
+        return MixtureLiftPrior(scales=tuple(settings.scales), weights=tuple(settings.weights))
+    return LiftPrior(mean_log_lift=settings.mean_log_lift, std_log_lift=settings.std_log_lift)
+
+
 def _run(
     method: AnalysisMethod,
     opts: MethodOptions,
@@ -390,7 +399,7 @@ def _run(
         return BayesianEngine().run_probability_analysis(
             data,
             beta_prior=BetaPrior(**opts.beta_prior.model_dump()) if opts.beta_prior else None,
-            lift_prior=LiftPrior(**opts.lift_prior.model_dump()) if opts.lift_prior else None,
+            lift_prior=_lift_prior(opts.lift_prior),
             n_samples=opts.n_samples,
             seed=opts.seed,
             history=History(**opts.history.model_dump()) if opts.history else None,

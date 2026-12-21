@@ -64,6 +64,9 @@ class RiskFlag(str, Enum):
     ARMS_CHANGED = "arms_changed"
     STOPPED_BEFORE_PLAN = "stopped_before_plan"
 
+    # Diagnostic: Bayesian Monte Carlo.
+    LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
+
     @property
     def is_gating(self) -> bool:
         """True for gating codes: resolve them before reading the result."""

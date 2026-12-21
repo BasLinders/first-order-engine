@@ -1,0 +1,159 @@
+"""
+Posterior draws of the Bayesian engine and their lift-prior importance weights.
+
+Each arm draws from its own seeded stream (arm_streams), so an arm's draws do not depend on
+where it stands among the arms or on its label. Under a MixtureLiftPrior, weighted_draws adds
+batches of draws until the Monte Carlo error of every P(beat control) is small enough
+(docs/dev/derivations/lift-prior-history.md, decision 6).
+"""
+
+from typing import List, Optional, Tuple
+
+import numpy as np
+
+from foe.bayesian.priors import (
+    AnyLiftPrior,
+    MixtureLiftPrior,
+    lift_prior_logpdf,
+    mc_standard_error,
+)
+
+# Streams of one arm: its posterior draws and its AOV draws (run_monetary_projection).
+POSTERIOR_STREAM = 0
+AOV_STREAM = 1
+
+# Under a MixtureLiftPrior the engine adds batches of n_samples draws until every challenger's
+# prob_beat_control_mc_se is at most MC_SE_TARGET, up to MAX_DRAW_FACTOR * n_samples draws.
+MC_SE_TARGET = 0.005
+MAX_DRAW_FACTOR = 10
+
+# Below this Kish effective sample size a result carries RiskFlag.LOW_EFFECTIVE_SAMPLE_SIZE: the
+# weighted estimates rest on few draws, and when the lift prior and the data conflict (a narrow
+# prior, an effect far outside it) they can be far off while their Monte Carlo standard errors
+# look small, even 0.
+MIN_EFFECTIVE_SAMPLE_SIZE = 1_000
+
+
+def arm_streams(
+    seed: int, visitors: List[int], conversions: List[int], stream: int
+) -> List[np.random.Generator]:
+    """
+    One generator per arm, seeded from the call's seed and the arm's own data (roadmap C1.4,
+    docs/dev/design/property-tests.md section 5): SeedSequence([seed, visitors, conversions, k,
+    stream]), with k the number of earlier arms with the same visitors and conversions. An arm
+    draws the same values wherever it stands among the arms and whatever its label; arms with
+    the same data still draw independently (k), as two posteriors must.
+    """
+    seen: dict = {}
+    out = []
+    for n, x in zip(visitors, conversions):
+        key = (int(n), int(x))
+        k = seen.get(key, 0)
+        seen[key] = k + 1
+        out.append(np.random.default_rng(
+            np.random.SeedSequence([int(seed), key[0], key[1], k, int(stream)])
+        ))
+    return out
+
+
+def draw_batch(
+    streams: List[np.random.Generator],
+    visitors: List[int],
+    conversions: List[int],
+    priors: Tuple[np.ndarray, np.ndarray],
+    n_samples: int,
+) -> np.ndarray:
+    """A (num_variants, n_samples) array of Beta posterior draws, each arm from its stream."""
+    visitors_arr = np.array(visitors, dtype=float)
+    conversions_arr = np.array(conversions, dtype=float)
+    a_post = priors[0] + conversions_arr
+    b_post = priors[1] + (visitors_arr - conversions_arr)
+    return np.stack([
+        rng.beta(a, b, size=n_samples) for rng, a, b in zip(streams, a_post, b_post)
+    ])
+
+
+def joint_lift_weights(
+    samples: np.ndarray,
+    lift_prior: Optional[AnyLiftPrior],
+) -> np.ndarray:
+    """
+    Importance weights for the joint (num_variants, n_samples) posterior
+    draws under the lift prior (a normal LiftPrior or a MixtureLiftPrior).
+    Weights sum to 1.
+
+    The lift prior is applied independently to every challenger's lift
+    vs control, so the joint prior is the *product* of the per-challenger
+    densities (a sum in log space). One weight vector is shared by every
+    downstream quantity (P(best), P(beat control), uplift, monetary
+    projection), so they all describe the same posterior.
+
+    lift_prior=None gives uniform weights, the posterior without a lift
+    prior; the public methods pass DEFAULT_LIFT_PRIOR instead of None.
+    """
+    n_samples = samples.shape[1]
+    if lift_prior is None or samples.shape[0] < 2:
+        return np.full(n_samples, 1.0 / n_samples)
+    return _normalise(_log_weights(samples, lift_prior))
+
+
+def _log_weights(samples: np.ndarray, lift_prior: AnyLiftPrior) -> np.ndarray:
+    """Unnormalised log importance weights of the draws (at least two arms)."""
+    log_lift = np.log(samples[1:]) - np.log(samples[0])
+    return lift_prior_logpdf(lift_prior, log_lift).sum(axis=0)
+
+
+def _normalise(log_w: np.ndarray) -> np.ndarray:
+    w = np.exp(log_w - log_w.max())
+    return w / w.sum()
+
+
+def effective_sample_size(weights: np.ndarray) -> float:
+    """
+    Kish effective sample size of normalised importance weights. Equals
+    n_samples when weights are uniform; falls as the prior and the data
+    disagree. A low ESS means the weighted estimates rest on few draws
+    and carry more Monte Carlo error than n_samples suggests.
+    """
+    return float(1.0 / np.sum(weights ** 2))
+
+
+def _worst_beat_se(samples: np.ndarray, weights: np.ndarray) -> float:
+    """The largest Monte Carlo standard error of a challenger's P(beat control)."""
+    return max(
+        mc_standard_error(weights, (samples[i] > samples[0]).astype(float))
+        for i in range(1, samples.shape[0])
+    )
+
+
+def weighted_draws(
+    visitors: List[int],
+    conversions: List[int],
+    priors: Tuple[np.ndarray, np.ndarray],
+    lift_prior: AnyLiftPrior,
+    n_samples: int,
+    seed: int,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Posterior draws and their normalised lift-prior weights. Under a
+    MixtureLiftPrior, batches of n_samples more draws (continuing each
+    arm's stream) are added until every challenger's P(beat control)
+    has a Monte Carlo standard error of at most MC_SE_TARGET, or the
+    draws reach MAX_DRAW_FACTOR * n_samples: a prior fitted to small
+    past effects can leave few draws with weight. The result is the same
+    for the same seed and data.
+    """
+    streams = arm_streams(seed, visitors, conversions, POSTERIOR_STREAM)
+    samples = draw_batch(streams, visitors, conversions, priors, n_samples)
+    if not isinstance(lift_prior, MixtureLiftPrior) or samples.shape[0] < 2:
+        return samples, joint_lift_weights(samples, lift_prior)
+    # Each batch's log weights are computed once; only the normalisation changes.
+    batches, log_ws = [samples], [_log_weights(samples, lift_prior)]
+    weights = _normalise(log_ws[0])
+    while (len(batches) < MAX_DRAW_FACTOR
+           and _worst_beat_se(samples, weights) > MC_SE_TARGET):
+        batches.append(draw_batch(streams, visitors, conversions, priors, n_samples))
+        log_ws.append(_log_weights(batches[-1], lift_prior))
+        samples = np.concatenate(batches, axis=1)
+        weights = _normalise(np.concatenate(log_ws))
+    return samples, weights

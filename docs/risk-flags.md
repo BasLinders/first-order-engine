@@ -46,6 +46,7 @@ Each code has one fixed severity:
 | `options_changed` | diagnostic | same | an option of the method differs from the plan's (alternative, priors, τ, cap, spending function, reduction factor, draws); `plan_check.deviations` names each | A one-sided test chosen after seeing the direction doubles the false-positive rate: report the planned options, or say why they changed. |
 | `arms_changed` | diagnostic | same | variants were added, dropped or reordered (another control), or `expected_split` differs from the plan's | Dropping arms after the data inflates false positives, and a split changed after an SRM can hide it: analyse the planned arms and split, or say why they changed. |
 | `stopped_before_plan` | diagnostic | same (a fixed, exact or Bayesian plan, whatever method was used) | the arms together have fewer visitors than the plan's `planned_visitors` | Stopping a fixed-horizon test early inflates false positives, and so does switching to another method at that point. Keep collecting data; when the plan's method or the method used is fixed or exact, the recommendation is `continue_collecting_data`. |
+| `low_effective_sample_size` | diagnostic | `BayesianResult`, the rows of `run_monetary_projection` | the Kish effective sample size of the weighted posterior draws is below 1,000: the data lie far outside what the lift prior allows, so few draws carry the weight. The probabilities are then not the posterior under the prior, and their Monte Carlo standard errors understate the error (they can be 0) | Read the effect from the data (a frequentist interval) and check the lift prior: with a prior from `estimate_lift_prior`, a large effect can be real (at 30 or more past experiments, the flagged reports of 0.95 or more were all right in the calibration module) or the history can be too short to describe it. A wider prior or more past experiments removes the flag. |
 
 ## What no flag can catch: heavy tails in tests of means
 
@@ -138,9 +139,61 @@ from N(0, τ) on the log scale, analysed with the default N(0, 1) prior:
 | about ±5% (0.05) | 50,000 | 98% |
 | about ±15% (0.15) | 5,000 | 96% |
 
-The narrow prior (σ 0.10) at τ 0.02 and 50,000 visitors: 90%. A prior as narrow as the real spread
-of your experiments' effects would repair this; estimating it from past experiments is a roadmap
-item (C1.16). The [design note](dev/design/calibrated-statements.md) has the method.
+The narrow prior (σ 0.10) at τ 0.02 and 50,000 visitors: 90%. A prior as wide as the real spread
+of your experiments' effects repairs most of this; `estimate_lift_prior` fits one from past
+experiments (below). The [design note](dev/design/calibrated-statements.md) has the method.
+
+#### A lift prior from past experiments
+
+`estimate_lift_prior(past_experiments)` takes one row of counts per past challenger-control
+comparison on the same metric, (control conversions, control visitors, challenger conversions,
+challenger visitors), at least 10 rows, and returns a `MixtureLiftPrior`: a zero-centred mixture
+of normals on 22 fixed scales (0.001 to about 1.45 on the log lift), with the weights that make
+the past experiments most likely once each one's own noise is taken out. Pass it as `lift_prior=`
+(or in `BayesianOptions`). It favours neither direction (`prior_prob_positive_lift` is 0.5).
+
+```python
+from foe.bayesian import BayesianEngine, estimate_lift_prior
+
+prior = estimate_lift_prior(past)          # rows of (x0, n0, x1, n1)
+BayesianEngine().run_probability_analysis(data, lift_prior=prior)
+```
+
+Measured by the engine at 50,000 visitors an arm (calibration modules `test_lift_prior_history`
+and `test_lift_prior_history_reference`): the share of reports of 95% or more that are right, and
+in parentheses how many experiments in 1,000 get one. The default N(0, 1) prior's share is in the
+last column (derivation note, §5.1).
+
+| True log lifts | 10 past experiments | 30 | 100 | Default prior |
+|---|---|---|---|---|
+| N(0, 0.02) | 0.887 (6.4) | 0.928 (4.8) | 0.950 (3.2) | 0.85 |
+| N(0, 0.05) | 0.984 (77) | 0.988 (96) | 0.988 (106) | 0.965 |
+| N(0, 0.15) | 0.997 (332) | 0.992 (338) | 0.998 (342) | 0.994 |
+| 0.005 · t, 1.3 degrees of freedom (fat tails) | 0.895 (8.9) | 0.950 (7.1) | 0.981 (5.7) | 0.75 |
+| 0.02 · t, 2.3 degrees of freedom | 0.970 (27) | 0.978 (28) | 0.979 (26) | 0.905 |
+| shifted: N(−0.01, 0.02), mostly harmful | 0.821 (4.1) | 0.837 (2.4) | 0.854 (2.5) | 0.72 |
+| spike: 70% exactly 0, 30% N(0, 0.05) | 0.779 (16) | 0.879 (14) | 0.910 (11) | 0.565 |
+
+From 30 past experiments the share wrong is at most 0.05 within Monte Carlo error in the normal
+and t worlds (gate cells; N(0, 0.02) at 30 measures 0.072 ± 0.012). Limits:
+
+- **Fewer than 30 past experiments** describe the spread poorly: the fit can put nearly all its
+  weight on the smallest scale, and an experiment far outside it gets a probability that is not the
+  posterior under the prior (often 0 or 1). The result then usually carries
+  `low_effective_sample_size`, but not always.
+- **Mostly harmful or mostly null changes** (the shifted and spike worlds): the prior is centred at
+  0 and its reports stay right in only 0.78–0.91. No estimated centre held up under fat tails
+  (derivation note, §5.5).
+- **Pass every past experiment**, not only the shipped or significant ones, and leave out the one
+  you are analysing. Rows of an experiment with several challengers are taken as independent.
+- **A different kind of change** (pricing after years of layout tests) is a different world; the
+  history does not describe it.
+- **Monte Carlo:** under a `MixtureLiftPrior` the engine adds batches of `n_samples` draws until
+  `prob_beat_control_mc_se` is at most 0.005, up to ten times `n_samples`; `n_samples` in the
+  result is the number used. Calls can take up to ten times longer.
+
+The derivation, the alternatives measured and the decisions are in the
+[derivation note](dev/derivations/lift-prior-history.md).
 
 Each probability comes with its Monte Carlo standard error (`prob_beat_control_mc_se`,
 `prob_being_best_mc_se`); `mc_margin(se=...)` turns it into a margin, which covers the exact value

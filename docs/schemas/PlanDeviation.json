@@ -27,7 +27,8 @@
         "alpha_changed",
         "options_changed",
         "arms_changed",
-        "stopped_before_plan"
+        "stopped_before_plan",
+        "low_effective_sample_size"
       ],
       "title": "RiskFlag",
       "type": "string"

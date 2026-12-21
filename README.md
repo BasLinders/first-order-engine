@@ -103,10 +103,11 @@ first-order-engine/
 │   │   ├── version.py           # __version__
 │   │   └── priors.py            # get_informed_beta_prior (deprecated; use history=)
 │   ├── stats/                   # Native statistics on NumPy and SciPy's numerical primitives
-│   │   ├── distributions.py     # norm, chi2, f, beta, gamma
+│   │   ├── distributions.py     # norm, chi2, f, beta, gamma, t, binom
 │   │   ├── proportions.py       # Wilson and Newcombe intervals
 │   │   ├── score.py             # Skewness-corrected score test and intervals (Laud 2017)
 │   │   ├── regression_score.py  # Skewness-corrected score for Lin's adjustment on binary outcomes
+│   │   ├── sample_tests.py      # One-sample and paired tests (score, exact, mid-p, Tango, lognormal)
 │   │   ├── exact_unconditional.py  # Exact unconditional score intervals (Boschloo)
 │   │   ├── group_sequential.py  # Group-sequential boundaries (recursive integration)
 │   │   ├── ratio.py             # Fieller and MOVER intervals for ratios
@@ -130,7 +131,10 @@ first-order-engine/
 │   │   └── boschloo.py          # BoschlooEngine (exact test)
 │   ├── bayesian/                # Import from foe.bayesian
 │   │   ├── engine.py            # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
-│   │   └── priors.py            # Beta and lift priors, history, Monte Carlo errors
+│   │   ├── draws.py             # Seeded posterior draws, lift-prior weights, draw top-up
+│   │   └── priors.py            # Beta and lift priors, lift prior from past experiments, history
+│   ├── hypothesis/              # Import from foe.hypothesis
+│   │   └── sample.py            # test_rate, test_mean, test_paired_rates, test_paired_means
 │   ├── sequential/              # Import from foe.sequential
 │   │   ├── engine.py            # SequentialEngine (LLR bounds, trajectory processing)
 │   │   └── gsd_engine.py        # GSDEngine (group-sequential designs)
@@ -186,6 +190,7 @@ first-order-engine/
 │   ├── reference/               # API reference pages (generated from docstrings)
 │   ├── schemas/                 # Committed JSON schema of every public type
 │   ├── risk-flags.md            # Every risk-flag code, its trigger and what to do
+│   ├── sample-tests.md          # Tests on one sample and on paired samples, measured error rates
 │   ├── stability.md             # What each release may change; JSON encoding
 │   ├── changelog.md             # The changelog on the documentation site
 │   └── dev/                     # Roadmap, design notes and derivations
@@ -210,9 +215,11 @@ first-order-engine/
 │   ├── 06_sequential_msprt.ipynb          # SequentialEngine vs integrated mixture LR
 │   ├── 07_interaction_glm.ipynb           # InteractionEngine vs binomial glm
 │   ├── 08_relative_lift_intervals.ipynb   # Relative-lift intervals vs a numerical test inversion
-│   └── 09–19_*.ipynb                      # Group-sequential boundaries, score statistics, the
+│   └── 09–22_*.ipynb                      # Group-sequential boundaries, score statistics, the
 │                                          # calibration slices' exact rates, Boschloo intervals,
-│                                          # Lin's score and the Bayesian priors (see its README)
+│                                          # Lin's score, the Bayesian priors and reliability, tail
+│                                          # sample sizes, sample tests and the lift prior from
+│                                          # past experiments (see its README)
 │
 └── tests/                       # pytest suite: one test_<area>.py per engine or module,
     │                            # plus the public-API pin, the dependency boundary,
@@ -277,6 +284,36 @@ print([f.value for f in result.risk_flags])   # e.g. ["srm_detected"] gates the 
 print(result.comparisons[0].conclusion)
 arrays = result.to_arrays()                    # one NumPy array per numeric field
 print(result.recommendation.action.value)      # e.g. "ship", with variants and evidence
+```
+
+**A lift prior from your past experiments.** The probabilities are only as good as the lift prior.
+`estimate_lift_prior` fits one to your past experiments on the same metric (rows of counts;
+pass them all, not only the winners):
+
+```python
+import numpy as np
+from foe.bayesian import estimate_lift_prior
+
+# One row per past challenger-control comparison: (control conversions, control visitors,
+# challenger conversions, challenger visitors). Simulated here: 40 past experiments of 20,000
+# visitors an arm whose true lifts spread about ±10%.
+rng = np.random.default_rng(7)
+n = np.full(40, 20_000)
+past = np.column_stack([rng.binomial(n, 0.10), n,
+                        rng.binomial(n, 0.10 * np.exp(rng.normal(0, 0.10, 40))), n])
+prior = estimate_lift_prior(past)    # at least 10 rows; 30 or more describe the spread well
+for r in BayesianEngine().run_probability_analysis(data, lift_prior=prior):
+    print(f"{r.variant_label}: {r.prob_beat_control:.1%} probability of beating the control")
+```
+
+**A test on existing data**, outside an experiment (`foe.hypothesis`: one rate, one mean, paired
+rates, paired means):
+
+```python
+from foe.hypothesis import test_rate
+
+r = test_rate(events=48, n=1200, null_value=0.05)   # is this rate different from 5%?
+print(r.conclusion)
 ```
 
 **Installation**, pinned to a release:

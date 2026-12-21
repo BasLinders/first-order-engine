@@ -1,0 +1,81 @@
+{
+  "description": "A zero-centred scale mixture of normals on each challenger's log lift:\ndensity sum_k weights[k] * N(0, scales[k]**2). Built by estimate_lift_prior\nfrom past experiments; pass it as lift_prior= to the engine. Centred at 0,\nso it favours neither direction (prior_prob_positive_lift is 0.5).\n\nn_experiments and log_likelihood describe the fit (None for a mixture\ngiven by hand).\n\nRaises:\n    ValueError: If scales and weights differ in length or are empty, a\n        scale is not positive, or the weights are negative or do not sum\n        to 1 (within 1e-6).",
+  "properties": {
+    "log_likelihood": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Log Likelihood"
+    },
+    "n_experiments": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "N Experiments"
+    },
+    "scales": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Scales",
+      "type": "array"
+    },
+    "weights": {
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ],
+            "type": "string"
+          }
+        ]
+      },
+      "title": "Weights",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scales",
+    "weights"
+  ],
+  "title": "MixtureLiftPrior",
+  "type": "object"
+}

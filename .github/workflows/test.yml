@@ -206,6 +206,8 @@ jobs:
           - test_forecast_history_548
           - test_forecast_history_548_yearly
           - test_gsd
+          - test_lift_prior_history
+          - test_lift_prior_history_reference
           - test_lin_adjustment
           - test_methods_disagree
           - test_msprt
