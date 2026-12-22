@@ -188,7 +188,10 @@ class BayesianEngine:
         (arm_priors; reported in prior_alphas / prior_betas). Every challenger's
         log lift gets lift_prior, DEFAULT_LIFT_PRIOR N(0, 1) when None, applied
         as importance weights; a MixtureLiftPrior from estimate_lift_prior
-        fits it to past experiments, and the engine then adds draws until
+        fits it to past experiments. Under a MixtureLiftPrior the draws come
+        from a Laplace mixture centred on the posterior, mixed with the Beta
+        posteriors and reweighted (foe.bayesian.conflict), so they hold when
+        the data lie far outside the prior; the engine adds draws until
         prob_beat_control_mc_se is at most 0.005 (up to ten times n_samples;
         the result's n_samples is the number used). prob_beat_control_mc_se and
         prob_being_best_mc_se are the Monte Carlo standard errors of the
@@ -196,7 +199,9 @@ class BayesianEngine:
 
         Every call draws from its own generators, one per arm, seeded with
         ``seed`` and the arm's visitors and conversions (``arm_streams``), so
-        reordering or renaming arms changes no arm's draws; without a seed,
+        reordering or renaming arms changes no arm's draws (under a
+        MixtureLiftPrior one generator draws all arms, the challengers in a
+        canonical order, so the results do not change); without a seed,
         one is first drawn from the engine's generator (so an engine created
         with a seed stays deterministic over a sequence of calls).
         analysis_settings.seed holds the seed used: passing it back as

@@ -47,7 +47,7 @@ Each code has one fixed severity:
 | `options_changed` | diagnostic | same | an option of the method differs from the plan's (alternative, priors, τ, cap, spending function, reduction factor, draws); `plan_check.deviations` names each | A one-sided test chosen after seeing the direction doubles the false-positive rate: report the planned options, or say why they changed. |
 | `arms_changed` | diagnostic | same | variants were added, dropped or reordered (another control), or `expected_split` differs from the plan's | Dropping arms after the data inflates false positives, and a split changed after an SRM can hide it: analyse the planned arms and split, or say why they changed. |
 | `stopped_before_plan` | diagnostic | same (a fixed, exact or Bayesian plan, whatever method was used) | the arms together have fewer visitors than the plan's `planned_visitors` | Stopping a fixed-horizon test early inflates false positives, and so does switching to another method at that point. Keep collecting data; when the plan's method or the method used is fixed or exact, the recommendation is `continue_collecting_data`. |
-| `low_effective_sample_size` | diagnostic | `BayesianResult`, the rows of `run_monetary_projection` | the Kish effective sample size of the weighted posterior draws is below 1,000: the data lie far outside what the lift prior allows, so few draws carry the weight. The probabilities are then not the posterior under the prior, and their Monte Carlo standard errors understate the error (they can be 0) | Read the effect from the data (a frequentist interval) and check the lift prior: with a prior from `estimate_lift_prior`, a large effect can be real (at 30 or more past experiments, the flagged reports of 0.95 or more were all right in the calibration module) or the history can be too short to describe it. A wider prior or more past experiments removes the flag. |
+| `low_effective_sample_size` | diagnostic | `BayesianResult`, the rows of `run_monetary_projection` | the Kish effective sample size of the weighted posterior draws is below 1,000, so few draws carry the weight and the Monte Carlo standard errors can understate the error. With a normal `LiftPrior` it means the data lie far outside what the prior allows. With a `MixtureLiftPrior` the draws follow the posterior even under such conflict, and the flag is rare: in the calibration modules at most 1.3% of the reports of 0.95 or more carried it. It can appear with a hand-built mixture of many scales and three or more challengers | Read the effect from the data (a frequentist interval) and check the lift prior: with a prior from `estimate_lift_prior`, a large effect can be real or the history can be too short to describe it. For a normal prior, a wider prior removes the flag; for a mixture, more `n_samples` or fewer scales. |
 
 ## What no flag can catch: heavy tails in tests of means
 
@@ -205,21 +205,21 @@ last column (derivation note, §5.1).
 
 | True log lifts | 10 past experiments | 30 | 100 | Default prior |
 |---|---|---|---|---|
-| N(0, 0.02) | 0.887 (6.4) | 0.928 (4.8) | 0.950 (3.2) | 0.85 |
-| N(0, 0.05) | 0.984 (77) | 0.988 (96) | 0.988 (106) | 0.965 |
+| N(0, 0.02) | 0.886 (6.3) | 0.931 (4.8) | 0.941 (3.1) | 0.85 |
+| N(0, 0.05) | 0.981 (77) | 0.988 (96) | 0.987 (106) | 0.965 |
 | N(0, 0.15) | 0.997 (332) | 0.992 (338) | 0.998 (342) | 0.994 |
-| 0.005 · t, 1.3 degrees of freedom (fat tails) | 0.895 (8.9) | 0.950 (7.1) | 0.981 (5.7) | 0.75 |
-| 0.02 · t, 2.3 degrees of freedom | 0.970 (27) | 0.978 (28) | 0.979 (26) | 0.905 |
-| shifted: N(−0.01, 0.02), mostly harmful | 0.821 (4.1) | 0.837 (2.4) | 0.854 (2.5) | 0.72 |
-| spike: 70% exactly 0, 30% N(0, 0.05) | 0.779 (16) | 0.879 (14) | 0.910 (11) | 0.565 |
+| 0.005 · t, 1.3 degrees of freedom (fat tails) | 0.899 (8.8) | 0.950 (6.8) | 0.982 (5.5) | 0.75 |
+| 0.02 · t, 2.3 degrees of freedom | 0.969 (27) | 0.976 (27) | 0.980 (26) | 0.905 |
+| shifted: N(−0.01, 0.02), mostly harmful | 0.811 (4.1) | 0.834 (2.4) | 0.843 (2.5) | 0.72 |
+| spike: 70% exactly 0, 30% N(0, 0.05) | 0.776 (16) | 0.881 (13) | 0.913 (11) | 0.565 |
 
 From 30 past experiments the share wrong is at most 0.05 within Monte Carlo error in the normal
-and t worlds (gate cells; N(0, 0.02) at 30 measures 0.072 ± 0.012). Limits:
+and t worlds (gate cells; N(0, 0.02) at 30 measures 0.069 ± 0.010). Limits:
 
 - **Fewer than 30 past experiments** describe the spread poorly: the fit can put nearly all its
-  weight on the smallest scale, and an experiment far outside it gets a probability that is not the
-  posterior under the prior (often 0 or 1). The result then usually carries
-  `low_effective_sample_size`, but not always.
+  weight on the smallest scale. The engine still returns the posterior under that prior, but the
+  prior itself is too narrow: an experiment far outside it is shrunk hard towards 0, and at 10
+  past experiments 10–11% of the reports of 95% or more were wrong in the normal and t worlds.
 - **Mostly harmful or mostly null changes** (the shifted and spike worlds): the prior is centred at
   0 and its reports stay right in only 0.78–0.91. No estimated centre held up under fat tails
   (derivation note, §5.5).
@@ -227,9 +227,16 @@ and t worlds (gate cells; N(0, 0.02) at 30 measures 0.072 ± 0.012). Limits:
   you are analysing. Rows of an experiment with several challengers are taken as independent.
 - **A different kind of change** (pricing after years of layout tests) is a different world; the
   history does not describe it.
-- **Monte Carlo:** under a `MixtureLiftPrior` the engine adds batches of `n_samples` draws until
-  `prob_beat_control_mc_se` is at most 0.005, up to ten times `n_samples`; `n_samples` in the
-  result is the number used. Calls can take up to ten times longer.
+- **Monte Carlo:** under a `MixtureLiftPrior` the draws come from a mixture of normal
+  approximations to the posterior, one per combination of the prior's scales, mixed with 10% of
+  the plain Beta posteriors and reweighted to the exact posterior. The probabilities match exact
+  quadrature within Monte Carlo error even when the data lie far outside the prior (calibration
+  module `test_lift_prior_conflict`: 1,080 experiments, largest error 3.2 standard errors), and
+  they do not depend on the order of the arms. The engine adds batches of `n_samples` draws while
+  `prob_beat_control_mc_se` is above 0.005, up to ten times `n_samples`; `n_samples` in the result
+  is the number used. With a fitted prior one batch is nearly always enough. A hand-built mixture
+  of many scales with four or five arms can take 20 seconds and still carry
+  `low_effective_sample_size`.
 
 The derivation, the alternatives measured and the decisions are in the
 [derivation note](dev/derivations/lift-prior-history.md).

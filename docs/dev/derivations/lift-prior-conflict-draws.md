@@ -1,6 +1,20 @@
 # Posterior draws when the lift prior and the data conflict (roadmap item C1.20)
 
-Status: **decided 2026-12-21**, implementation next; decisions in §10.
+Status: **implemented 2026-12-22**; decisions in §10. Settled during implementation: the
+combinations are built one challenger at a time, refitted by Newton at each stage and pruned by
+posterior mass before the next (a beam), so the 256 cap holds while they are built; the mixture
+needs every arm's Beta posterior to have b > 1 (a proper mode on the log rate), and otherwise the
+engine keeps today's draws; the reference quadrature had to work in log space with windows
+centred on the product of prior and likelihood, because windows set from each factor alone can
+miss the mass (found by the new calibration module, where the engine was right); the conflict
+module `test_lift_prior_conflict` passes (54 cells, 1,080 experiments against exact quadrature,
+largest error 3.2 standard errors, none beyond 4), and the C1.16 modules pass with the screen
+check gated in every cell (no unflagged report below the screen; the share wrong of reports of
+0.95 or more moved within Monte Carlo error) and now take about 2.5 minutes each; R notebook 22
+re-run with a part D for conflict, 145 checks (largest gap 3.4 standard errors under conflict);
+a hand-built flat mixture of 22 scales with four or five arms keeps few effective draws (8,343
+after the top-up to a million draws with four arms, 373 with five, 19–24 s) and is flagged, a
+limit stated in the risk-flags guide.
 
 The Bayesian engine draws each arm's conversion rate from its Beta posterior and weights the draws
 by the lift prior (C1.15, [Bayesian priors](bayesian-priors.md) §3.3). That works while the lift
