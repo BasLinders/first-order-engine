@@ -2,15 +2,18 @@
 Posterior draws of the Bayesian engine and their lift-prior importance weights.
 
 Each arm draws from its own seeded stream (arm_streams), so an arm's draws do not depend on
-where it stands among the arms or on its label. Under a MixtureLiftPrior, weighted_draws adds
-batches of draws until the Monte Carlo error of every P(beat control) is small enough
-(docs/dev/derivations/lift-prior-history.md, decision 6).
+where it stands among the arms or on its label. Under a MixtureLiftPrior, weighted_draws draws
+from a proposal centred on the posterior (foe.bayesian.conflict; docs/dev/derivations/
+lift-prior-conflict-draws.md), on the challengers in a canonical order so that results still do
+not depend on the order or the labels, and adds batches of draws until the Monte Carlo error of
+every P(beat control) is small enough (docs/dev/derivations/lift-prior-history.md, decision 6).
 """
 
 from typing import List, Optional, Tuple
 
 import numpy as np
 
+from foe.bayesian import conflict
 from foe.bayesian.priors import (
     AnyLiftPrior,
     MixtureLiftPrior,
@@ -21,6 +24,8 @@ from foe.bayesian.priors import (
 # Streams of one arm: its posterior draws and its AOV draws (run_monetary_projection).
 POSTERIOR_STREAM = 0
 AOV_STREAM = 1
+# The single stream of the draws under a MixtureLiftPrior (all arms together).
+CONFLICT_STREAM = 2
 
 # Under a MixtureLiftPrior the engine adds batches of n_samples draws until every challenger's
 # prob_beat_control_mc_se is at most MC_SE_TARGET, up to MAX_DRAW_FACTOR * n_samples draws.
@@ -136,13 +141,21 @@ def weighted_draws(
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Posterior draws and their normalised lift-prior weights. Under a
-    MixtureLiftPrior, batches of n_samples more draws (continuing each
-    arm's stream) are added until every challenger's P(beat control)
+    MixtureLiftPrior the draws come from the proposal of
+    foe.bayesian.conflict (Beta-posterior draws when an arm's posterior has
+    b <= 1), and batches of n_samples more draws (continuing the stream)
+    are added until every challenger's P(beat control)
     has a Monte Carlo standard error of at most MC_SE_TARGET, or the
     draws reach MAX_DRAW_FACTOR * n_samples: a prior fitted to small
     past effects can leave few draws with weight. The result is the same
     for the same seed and data.
     """
+    if isinstance(lift_prior, MixtureLiftPrior) and len(visitors) >= 2:
+        a_post = priors[0] + np.asarray(conversions, dtype=float)
+        b_post = priors[1] + np.asarray(visitors, dtype=float) - np.asarray(conversions, dtype=float)
+        if conflict.applicable(a_post, b_post):
+            return _conflict_draws(visitors, conversions, a_post, b_post, lift_prior,
+                                   n_samples, seed)
     streams = arm_streams(seed, visitors, conversions, POSTERIOR_STREAM)
     samples = draw_batch(streams, visitors, conversions, priors, n_samples)
     if not isinstance(lift_prior, MixtureLiftPrior) or samples.shape[0] < 2:
@@ -154,6 +167,32 @@ def weighted_draws(
            and _worst_beat_se(samples, weights) > MC_SE_TARGET):
         batches.append(draw_batch(streams, visitors, conversions, priors, n_samples))
         log_ws.append(_log_weights(batches[-1], lift_prior))
+        samples = np.concatenate(batches, axis=1)
+        weights = _normalise(np.concatenate(log_ws))
+    return samples, weights
+
+
+def _conflict_draws(visitors, conversions, a_post, b_post, lift_prior, n_samples, seed):
+    """
+    Draws under a MixtureLiftPrior from the defensive Laplace-mixture proposal, run on the
+    challengers in canonical order (conflict.canonical_order) with one stream seeded from the
+    seed and the arms' data in that order, then put back in the caller's order. Batches are
+    added as in weighted_draws; every batch has the same proposal, so their log weights combine.
+    """
+    order = conflict.canonical_order(visitors, conversions)
+    a, b = a_post[order], b_post[order]
+    keys = [int(v) for i in order for v in (visitors[i], conversions[i])]
+    rng = np.random.default_rng(np.random.SeedSequence([int(seed), *keys, CONFLICT_STREAM]))
+    mix = conflict.laplace_mixture(a, b, lift_prior)
+    inverse = np.argsort(order)
+    samples, log_w = conflict.draw(rng, a, b, lift_prior, mix, n_samples)
+    batches, log_ws = [samples[inverse]], [log_w]
+    samples, weights = batches[0], _normalise(log_w)
+    while (len(batches) < MAX_DRAW_FACTOR
+           and _worst_beat_se(samples, weights) > MC_SE_TARGET):
+        more, log_w = conflict.draw(rng, a, b, lift_prior, mix, n_samples)
+        batches.append(more[inverse])
+        log_ws.append(log_w)
         samples = np.concatenate(batches, axis=1)
         weights = _normalise(np.concatenate(log_ws))
     return samples, weights

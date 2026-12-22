@@ -6,6 +6,7 @@ facade and JSON paths.
 """
 
 import json
+import math
 
 import numpy as np
 import pytest
@@ -176,9 +177,10 @@ def test_one_scale_mixture_agrees_with_the_normal_prior_in_the_engine():
                                      n_samples=20_000, seed=4)[0]
     normal = e.run_probability_analysis(DATA, lift_prior=LiftPrior(0.0, 0.2),
                                         n_samples=20_000, seed=4)[0]
-    # A wide prior needs no extra draws, so the two use the same draws.
-    assert mix.n_samples == normal.n_samples == 20_000
-    assert mix.prob_beat_control == pytest.approx(normal.prob_beat_control, abs=1e-12)
+    # The mixture draws from its own proposal (C1.20): the same posterior, other draws.
+    assert normal.n_samples == 20_000
+    se = math.hypot(mix.prob_beat_control_mc_se, normal.prob_beat_control_mc_se)
+    assert abs(mix.prob_beat_control - normal.prob_beat_control) <= 4 * se
 
 
 def test_narrow_mixture_adds_draws_until_the_error_is_small():
@@ -191,10 +193,11 @@ def test_narrow_mixture_adds_draws_until_the_error_is_small():
 
 
 def test_draws_stop_at_the_cap():
+    # 5,000 draws cannot bring the standard error of a probability near 0.5 to 0.005.
     prior = MixtureLiftPrior(scales=(0.001,), weights=(1.0,))
     r = BayesianEngine().run_probability_analysis(DATA, lift_prior=prior,
-                                                  n_samples=2_000, seed=4)[0]
-    assert r.n_samples == MAX_DRAW_FACTOR * 2_000
+                                                  n_samples=500, seed=4)[0]
+    assert r.n_samples == MAX_DRAW_FACTOR * 500
 
 
 def test_top_up_is_seeded():

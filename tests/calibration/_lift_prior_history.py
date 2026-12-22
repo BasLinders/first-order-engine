@@ -16,7 +16,7 @@ approximation to the likelihood. The engine runs on a random sample of at most E
 experiments with a screen value of SCREEN or more, which gives an unbiased share right among
 the engine's reports. A second sample of UNSCREENED experiments runs without the screen: it
 gives the per-bin reliability rows and counts the reports the screen left out that carry no
-`low_effective_sample_size` flag: none in a gate cell.
+`low_effective_sample_size` flag: none in any cell (gated everywhere since C1.20).
 
 Design: docs/dev/derivations/lift-prior-history.md, sections 5 and 8.
 """
@@ -200,12 +200,10 @@ def check_bins(report, world, k):
 
 
 def check_screen(report, world, k):
-    """Reports in the unscreened sample that the screen left out, without the low-ESS flag.
-
-    In a gate cell there must be none. In a reference cell they are recorded: with a prior
-    fitted on 10 past experiments close to a point mass and an effect far outside it, all of
-    the engine's draws can lie on one side of 0 (a report of 1.0 where the posterior under the
-    prior is near 0.5), and the effective sample size does not always fall below 1,000.
+    """Reports in the unscreened sample that the screen left out, without the low-ESS flag:
+    none in any cell. (Before C1.20, a prior fitted on 10 past experiments close to a point mass
+    and an effect far outside it could put all of the engine's draws on one side of 0, a report
+    of 1.0 where the posterior under the prior is near 0.5; such cells were not gated.)
     """
     q, flagged, _, screen = _get(world, k)["free"].T
     missed = int(((q >= 0.95) & (screen < SCREEN) & (flagged == 0)).sum())
@@ -213,5 +211,4 @@ def check_screen(report, world, k):
         ENGINE, "unflagged_reports_below_screen", REFERENCE, 0.0, float(missed), len(q),
         _seed(world, k), cell_id(ENGINE, "unflagged_reports_below_screen", world=world, k=k),
     ))
-    if _gated(world, k):
-        assert missed == 0, f"{missed} reports below the screen in {world}, K={k}"
+    assert missed == 0, f"{missed} reports below the screen in {world}, K={k}"
