@@ -753,6 +753,71 @@
     "SequentialLook": {
       "description": "One look (date) of a mixture sequential test (mSPRT).",
       "properties": {
+        "always_valid_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Always-valid p-value: min(1, min over looks so far of exp(-llr)), unadjusted; compare it with analysis_settings.alpha_per_comparison. None in results saved before it existed.",
+          "title": "Always Valid P Value"
+        },
+        "ci_diff_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper end of the always-valid interval for the difference.",
+          "title": "Ci Diff High"
+        },
+        "ci_diff_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower end of the always-valid confidence interval for the difference (challenger rate minus control rate, or minus baseline_cr), at level 1 - alpha_per_comparison; the intersection of the looks so far.",
+          "title": "Ci Diff Low"
+        },
         "control_conversions": {
           "anyOf": [
             {

@@ -1275,7 +1275,9 @@
         "diff_ci_high",
         "llr",
         "z_score",
-        "status"
+        "status",
+        "always_valid_p_value",
+        "repeated_p_value"
       ],
       "title": "EvidenceKind",
       "type": "string"
@@ -1586,6 +1588,90 @@
           "description": "Cumulative alpha spent by the last look.",
           "title": "Alpha Spent"
         },
+        "ci_diff_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper end of the repeated interval for the difference; 1 when open.",
+          "title": "Ci Diff High"
+        },
+        "ci_diff_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower end of the repeated confidence interval for the difference (challenger rate minus control rate, or minus baseline_cr) at this look's boundary; -1 for the open side of a one-sided test, and before any alpha is spent.",
+          "title": "Ci Diff Low"
+        },
+        "ci_relative_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper end of the repeated interval for the relative lift; inf when open.",
+          "title": "Ci Relative High"
+        },
+        "ci_relative_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower end of the repeated interval for the relative lift (challenger rate / control rate - 1, or / baseline_cr - 1); -1 when open.",
+          "title": "Ci Relative Low"
+        },
         "control_conversions": {
           "anyOf": [
             {
@@ -1771,6 +1857,29 @@
           "minItems": 1,
           "title": "Looks",
           "type": "array"
+        },
+        "repeated_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Repeated p-value at the look the result rests on: the stopping look, or else the last look evaluated; the smallest level at which that look rejects. Unadjusted: compare it with analysis_settings.alpha_per_comparison. None in results saved before it existed.",
+          "title": "Repeated P Value"
         },
         "risk_flags": {
           "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
@@ -1979,6 +2088,71 @@
     "SequentialLook": {
       "description": "One look (date) of a mixture sequential test (mSPRT).",
       "properties": {
+        "always_valid_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Always-valid p-value: min(1, min over looks so far of exp(-llr)), unadjusted; compare it with analysis_settings.alpha_per_comparison. None in results saved before it existed.",
+          "title": "Always Valid P Value"
+        },
+        "ci_diff_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Upper end of the always-valid interval for the difference.",
+          "title": "Ci Diff High"
+        },
+        "ci_diff_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lower end of the always-valid confidence interval for the difference (challenger rate minus control rate, or minus baseline_cr), at level 1 - alpha_per_comparison; the intersection of the looks so far.",
+          "title": "Ci Diff Low"
+        },
         "control_conversions": {
           "anyOf": [
             {

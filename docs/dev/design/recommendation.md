@@ -105,6 +105,7 @@ VariantRecommendation
 Evidence
   kind: EvidenceKind                  p_value | probability_beats_control | relative_ci_low
                                       | diff_ci_low | diff_ci_high | llr | z_score | status
+                                      | always_valid_p_value | repeated_p_value
   value: float | None                 copied from the comparison, never recomputed;
                                       None for kind status
   status: str | None                  the look's status, for kind status
@@ -119,8 +120,13 @@ closed enum in the JSON schema (§10, decision 1). `RecommendedAction` and `Evid
 like `RiskFlag`; their codes follow the same stability rule (new codes in a minor release,
 renamed or removed codes only in a major).
 
-`always_valid_p_value` and `repeated_p_value` from the roadmap are not evidence kinds yet: neither
-engine computes them. They are new numbers and need their own derivation note and oracle, roadmap item C1.17 (§10, decision 7).
+`always_valid_p_value` and `repeated_p_value` joined `EvidenceKind` with roadmap item C1.17 (§10,
+decision 7; [derivation note](../derivations/sequential-p-values.md)). The mSPRT's evidence then
+also carries the look's always-valid interval (`diff_ci_low`, `diff_ci_high`), and the
+group-sequential test's its repeated interval (`diff_ci_low`, `diff_ci_high`, `relative_ci_low`).
+Both p-values are unadjusted and compared with `alpha_per_comparison`. The actions are unchanged:
+they still follow the LLR or z against the boundary, with which the p-values and intervals agree.
+A result that predates these fields keeps its old evidence.
 
 ## 4. Rules per challenger
 

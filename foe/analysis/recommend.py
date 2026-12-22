@@ -326,42 +326,70 @@ def _sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
     at = f"{path}.looks[{j}]"
     status = SequentialStatus(look.status)
     evidence = [Evidence(kind=EvidenceKind.STATUS, status=status.value, field=f"{at}.status")]
+    extra, p = _interval_evidence(
+        at, look, EvidenceKind.ALWAYS_VALID_P_VALUE, "always_valid_p_value",
+        look.always_valid_p_value, c.analysis_settings.alpha_per_comparison, relative=False,
+    )
     when = f"on {look.measurement_date}"
     if status in (SequentialStatus.WINNER, SequentialStatus.SIGNIFICANT_LOSS):
         evidence.append(Evidence(kind=EvidenceKind.LLR, value=look.llr,
                                  threshold=look.upper_bound, field=f"{at}.llr"))
+        llr = f"(LLR {look.llr:.3g} >= {look.upper_bound:.3g}{p})"
         if status == SequentialStatus.WINNER:
             return VariantRecommendation(variant=name, action=_A.SHIP, harm_shown=False,
-                                         evidence=evidence), (
-                f"{name}: crossed the boundary with a higher rate {when} "
-                f"(LLR {look.llr:.3g} >= {look.upper_bound:.3g})."
+                                         evidence=evidence + extra), (
+                f"{name}: crossed the boundary with a higher rate {when} {llr}."
             )
         return VariantRecommendation(variant=name, action=_A.STOP_AND_ROLLBACK,
-                                     harm_shown=True, evidence=evidence), (
-            f"{name}: crossed the boundary with a lower rate {when} "
-            f"(LLR {look.llr:.3g} >= {look.upper_bound:.3g}); harm shown."
+                                     harm_shown=True, evidence=evidence + extra), (
+            f"{name}: crossed the boundary with a lower rate {when} {llr}; harm shown."
         )
     if status == SequentialStatus.LOSER:
         evidence.append(Evidence(kind=EvidenceKind.LLR, value=look.llr,
                                  threshold=look.lower_bound, field=f"{at}.llr"))
         return VariantRecommendation(variant=name, action=_A.DO_NOT_SHIP, harm_shown=False,
-                                     evidence=evidence), (
+                                     evidence=evidence + extra), (
             f"{name}: reached the futility boundary {when} "
-            f"(LLR {look.llr:.3g} <= {look.lower_bound:.3g}); no benefit was shown, which "
+            f"(LLR {look.llr:.3g} <= {look.lower_bound:.3g}{p}); no benefit was shown, which "
             "does not rule out a smaller effect."
         )
     evidence.append(Evidence(kind=EvidenceKind.LLR, value=look.llr,
                              threshold=look.upper_bound, field=f"{at}.llr"))
+    note = f" ({p[2:]})" if p else ""
     if status == SequentialStatus.CAP_REACHED:
         return VariantRecommendation(variant=name, action=_A.DO_NOT_SHIP, harm_shown=False,
-                                     evidence=evidence), (
-            f"{name}: reached the visitor cap {when} without crossing a boundary; no "
+                                     evidence=evidence + extra), (
+            f"{name}: reached the visitor cap {when} without crossing a boundary{note}; no "
             "benefit was shown."
         )
     return VariantRecommendation(variant=name, action=_A.CONTINUE_COLLECTING_DATA,
-                                 harm_shown=False, evidence=evidence), (
-        f"{name}: no boundary crossed by {look.measurement_date}; keep collecting data."
+                                 harm_shown=False, evidence=evidence + extra), (
+        f"{name}: no boundary crossed by {look.measurement_date}{note}; keep collecting data."
     )
+
+
+def _interval_evidence(at, look, kind, name, p_value, level, relative: bool, p_field=None):
+    """
+    The sequential p-value and the interval's ends as evidence (roadmap C1.17), and the
+    p-value for the rationale as "; <name with spaces> p = ..." ("" when the result predates
+    them).
+    """
+    if p_value is None:
+        return [], ""
+    field = p_field or f"{at}.{name}"
+    out = [Evidence(kind=kind, value=p_value, threshold=level, field=field)]
+    if look.ci_diff_low is not None:
+        out += [
+            Evidence(kind=EvidenceKind.DIFF_CI_LOW, value=look.ci_diff_low,
+                     field=f"{at}.ci_diff_low"),
+            Evidence(kind=EvidenceKind.DIFF_CI_HIGH, value=look.ci_diff_high,
+                     field=f"{at}.ci_diff_high"),
+        ]
+    if relative and getattr(look, "ci_relative_low", None) is not None:
+        out.append(Evidence(kind=EvidenceKind.RELATIVE_CI_LOW, value=look.ci_relative_low,
+                            field=f"{at}.ci_relative_low"))
+    label = name.replace("_p_value", "").replace("_", "-")
+    return out, f"; {label} {fmt_p_value(p_value)}"
 
 
 def _group_sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
@@ -378,8 +406,14 @@ def _group_sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, s
         Evidence(kind=EvidenceKind.Z_SCORE, value=look.z_score, threshold=look.z_bound,
                  field=f"{at}.z_score"),
     ]
+    extra, p = _interval_evidence(
+        at, look, EvidenceKind.REPEATED_P_VALUE, "repeated_p_value", c.repeated_p_value,
+        c.analysis_settings.alpha_per_comparison, relative=True,
+        p_field=f"{path}.repeated_p_value",
+    )
+    evidence += extra
     when = f"on {look.measurement_date}"
-    z = f"z {look.z_score:.3g}, boundary {look.z_bound:.3g}"
+    z = f"z {look.z_score:.3g}, boundary {look.z_bound:.3g}{p}"
     if status == GroupSequentialStatus.SIGNIFICANT:
         if look.z_score > 0:
             return VariantRecommendation(variant=name, action=_A.SHIP, harm_shown=False,

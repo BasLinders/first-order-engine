@@ -49,6 +49,27 @@ class SequentialLook(FoeModel):
     power: float = Field(..., description="Approximate power at this look (optimistic).")
     est_beta: float = Field(..., description="1 - power.")
     status: SequentialStatus
+    always_valid_p_value: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Always-valid p-value: min(1, min over looks so far of exp(-llr)), unadjusted; "
+            "compare it with analysis_settings.alpha_per_comparison. None in results saved "
+            "before it existed."
+        ),
+    )
+    ci_diff_low: Optional[float] = Field(
+        default=None,
+        description=(
+            "Lower end of the always-valid confidence interval for the difference (challenger "
+            "rate minus control rate, or minus baseline_cr), at level 1 - "
+            "alpha_per_comparison; the intersection of the looks so far."
+        ),
+    )
+    ci_diff_high: Optional[float] = Field(
+        default=None, description="Upper end of the always-valid interval for the difference."
+    )
 
 
 class GroupSequentialLook(FoeModel):
@@ -80,6 +101,29 @@ class GroupSequentialLook(FoeModel):
         ),
     )
     status: GroupSequentialStatus
+    ci_diff_low: Optional[float] = Field(
+        default=None,
+        description=(
+            "Lower end of the repeated confidence interval for the difference (challenger rate "
+            "minus control rate, or minus baseline_cr) at this look's boundary; -1 for the open "
+            "side of a one-sided test, and before any alpha is spent."
+        ),
+    )
+    ci_diff_high: Optional[float] = Field(
+        default=None,
+        description="Upper end of the repeated interval for the difference; 1 when open.",
+    )
+    ci_relative_low: Optional[float] = Field(
+        default=None,
+        description=(
+            "Lower end of the repeated interval for the relative lift (challenger rate / "
+            "control rate - 1, or / baseline_cr - 1); -1 when open."
+        ),
+    )
+    ci_relative_high: Optional[float] = Field(
+        default=None,
+        description="Upper end of the repeated interval for the relative lift; inf when open.",
+    )
 
 
 class _Trajectory(FoeModel):
@@ -109,10 +153,10 @@ class _Trajectory(FoeModel):
                 out[name] = np.array(
                     [v.value if hasattr(v, "value") else v for v in values], dtype=object
                 )
-            elif name.startswith("control_") and values[0] is None:
-                out[name] = np.full(len(values), np.nan)
             else:
-                out[name] = np.asarray(values, dtype=float)
+                out[name] = np.array(
+                    [np.nan if v is None else v for v in values], dtype=float
+                )
         return out
 
     def to_frame(self) -> pd.DataFrame:
@@ -133,6 +177,17 @@ class GroupSequentialTrajectory(_Trajectory):
     """One challenger of ``GSDEngine.process_test_trajectory``."""
 
     looks: List[GroupSequentialLook] = Field(..., min_length=1)
+    repeated_p_value: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Repeated p-value at the look the result rests on: the stopping look, or else the "
+            "last look evaluated; the smallest level at which that look rejects. Unadjusted: "
+            "compare it with analysis_settings.alpha_per_comparison. None in results saved "
+            "before it existed."
+        ),
+    )
 
 
 __all__ = [

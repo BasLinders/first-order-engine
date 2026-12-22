@@ -13,6 +13,16 @@ Claims (docs/dev/design/calibration-gate.md, section 4):
 - futility error at the MDE, at most beta: with a true difference equal to the MDE (sqrt(tau)),
   the share whose first boundary crossing is the futility boundary.
 
+- always-valid p-value (roadmap C1.17), at most its level: under the null, the share of
+  trajectories in which any challenger's p-value falls to s / K or below at some look, for
+  s = 0.001, 0.01, 0.1 and 0.2 (s = alpha is the false-positive claim). p <= s / K exactly when
+  the LLR reaches log(K / s), so the rows are read from the simulated LLR;
+- always-valid interval (C1.17), simultaneous non-coverage at most alpha: the share of
+  trajectories whose interval excludes the true difference at some look, at a true relative
+  lift of 0 and 20%. The interval excludes theta at a look only if some look so far has
+  LLR(theta) >= log(1 / alpha) (the running intersection, or the look's own interval once the
+  intersection is empty), so the rows are read from the LLR at the true difference.
+
 Reference rows, recorded but not gated: the futility rate at a quarter of the MDE, and a
 fixed-horizon two-proportion z-test checked at every look (peeking).
 """
@@ -27,6 +37,7 @@ from _cells import AT_MOST, REFERENCE, cell_id, evaluate, seed_for
 from foe.sequential.engine import SequentialEngine
 from foe.sequential.engine import TestType as SequentialTestType
 from foe.stats.distributions import norm
+from foe.stats.mixture_sequential import mixture_interval_difference, mixture_llr_difference
 
 pytestmark = pytest.mark.calibration
 
@@ -46,6 +57,9 @@ TWO_SAMPLE_GRID = list(
     itertools.product(BASE_RATES, DAILY, DAYS, MDE_RELATIVE, RATIOS, CHALLENGERS)
 )
 SMALL_GRID = list(itertools.product(BASE_RATES, DAILY, DAYS, MDE_RELATIVE))
+LEVELS = (0.001, 0.01, 0.1, 0.2)  # always-valid p-value levels besides alpha
+LIFTS = (0.0, 0.2)  # true relative lift in the interval cells
+INTERVAL_GRID = list(itertools.product(BASE_RATES, DAILY, DAYS, MDE_RELATIVE, LIFTS))
 
 
 def _cumulative(rng, daily, p, days, shape=()):
@@ -101,6 +115,7 @@ def test_false_positives_two_sample(calibration_report, p0, daily, days, mde_rel
     )
     crossed = (llr >= upper).any(axis=(1, 2)).mean()
     _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
+    _levels(calibration_report, llr.max(axis=(1, 2)), k, dict(design="two_sample", **grid), seed)
     if k == 1:
         ref = cell_id(ENGINE, "peeking_fixed_horizon_z", design="two_sample", **grid)
         peeked = (np.abs(z) >= norm.ppf(1 - ALPHA / 2)).any(axis=1).mean()
@@ -122,6 +137,31 @@ def test_false_positives_one_sample(calibration_report, p0, daily, days, mde_rel
     upper, _ = SequentialEngine.calculate_boundaries(ALPHA, BETA, 1)
     crossed = (llr >= upper).any(axis=1).mean()
     _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
+    _levels(calibration_report, llr.max(axis=1), 1, dict(design="one_sample", **grid), seed)
+
+
+def _levels(report, max_llr, k, grid, seed):
+    """Always-valid p-value rows: P(min over looks and challengers of p <= s / k) <= s."""
+    for s in LEVELS:
+        cid = cell_id(ENGINE, "always_valid_p_value_level", level=s, **grid)
+        share = (np.minimum(1.0, np.exp(-max_llr)) <= s / k).mean()
+        _record(report, "always_valid_p_value_level", AT_MOST, s, share, cid, seed)
+
+
+@pytest.mark.parametrize("p0,daily,days,mde_rel,lift", INTERVAL_GRID)
+def test_always_valid_interval_coverage(calibration_report, p0, daily, days, mde_rel, lift):
+    grid = dict(p0=p0, daily=daily, days=days, mde_rel=mde_rel, lift=lift)
+    cid = cell_id(ENGINE, "always_valid_interval_noncoverage", design="two_sample", **grid)
+    seed = seed_for(cid)
+    rng = np.random.default_rng(seed)
+    theta = lift * p0
+    n = np.broadcast_to(np.arange(1, days + 1) * float(daily), (REPS, days))
+    x_c = _cumulative(rng, daily, p0, days)
+    x_v = _cumulative(rng, daily, p0 + theta, days)
+    llr = mixture_llr_difference(x_v, n, x_c, n, theta, (mde_rel * p0) ** 2)
+    missed = (llr >= np.log(1.0 / ALPHA)).any(axis=1).mean()
+    _record(calibration_report, "always_valid_interval_noncoverage", AT_MOST, ALPHA, missed,
+            cid, seed)
 
 
 @pytest.mark.parametrize("p0,daily,days,mde_rel", SMALL_GRID)
@@ -177,3 +217,35 @@ def test_simulation_matches_the_engine():
             assert look.status == expected
             statuses.add(expected)
     assert {"winner", "continue"} <= statuses
+
+
+def test_intervals_match_the_engine():
+    """The engine's interval excludes theta exactly when some look so far has LLR(theta) at or
+    above the boundary, while the running intersection is not empty (the bulk rule above)."""
+    rng = np.random.default_rng(1217)
+    days, daily, p0, tau = 25, 600, 0.05, 1e-4
+    n = np.arange(1, days + 1) * daily
+    dates = pd.date_range("2026-01-01", periods=days)
+    thetas = np.linspace(-0.03, 0.04, 29)
+    for r in range(4):
+        x_c = np.cumsum(rng.binomial(daily, p0, days))
+        x_v = np.cumsum(rng.binomial(daily, p0 + 0.006 * r, days))
+        df = pd.DataFrame({
+            "measurement_date": list(dates) * 2,
+            "variant_name": ["Control"] * days + ["B"] * days,
+            "visitors": np.r_[n, n],
+            "conversions": np.r_[x_c, x_v],
+        })
+        (traj,) = SequentialEngine().process_test_trajectory(
+            df, SequentialTestType.MULTI_SAMPLE, tau=tau, alpha=ALPHA, beta=BETA
+        )
+        bound = traj.looks[0].upper_bound
+        llr = mixture_llr_difference(x_v[:, None], n[:, None], x_c[:, None], n[:, None],
+                                     thetas[None, :], tau)
+        ever = np.maximum.accumulate(llr, axis=0) >= bound
+        for i, look in enumerate(traj.looks):
+            own = mixture_interval_difference(x_v[i], n[i], x_c[i], n[i], tau, bound)
+            outside = (thetas <= look.ci_diff_low) | (thetas >= look.ci_diff_high)
+            if (look.ci_diff_low, look.ci_diff_high) == own and i and ever[i].all():
+                continue  # the empty-intersection fallback
+            np.testing.assert_array_equal(outside, ever[i])

@@ -1,6 +1,19 @@
 # Sequential p-values and confidence intervals (roadmap item C1.17)
 
-Status: **decided 2026-12-22**, implementation next; decisions in §10.
+Status: **implemented 2026-12-23**; decisions in §10. Settled during implementation: the search
+for the repeated p-value starts at the look's nominal p-value, which the repeated p-value never
+undercuts, so 56 looks take 0.34 s rather than 2.2 s; a p-value found by the search within its
+tolerance of the level is moved to the side of the level the test's status gives, so the two
+always agree; the restricted rates and the score for the difference got vectorised forms
+(`foe/stats/score.py`), equal to the scalar ones, for the interval searches and the calibration.
+Calibration: the always-valid p-value at most 0.0007, 0.0043, 0.046 and 0.099 at levels 0.001,
+0.01, 0.1 and 0.2, its interval's non-coverage at most 0.021 (72 cells); the repeated p-value at
+most 0.00045, 0.0045, 0.079 and 0.144, the repeated interval's non-coverage at most 0.053 (96
+cells, 1.9 standard errors above 0.05); `test_gsd` now takes about 6 minutes. The R oracle
+(notebooks 06 and 09, 309 and 227 checks) integrates the mixture likelihood ratio and inverts it
+by root finding; its boundary recursion leaves out looks whose spent increment is below 1e-15,
+whose boundary is infinite (exact, by independent increments), and searches the repeated p-value
+from 1e-5 up, because its half-line quadrature drifts at levels near 1e-10.
 
 The mixture sequential test (mSPRT, `SequentialEngine`) reports its log mixture likelihood ratio
 (LLR) against a boundary, and the group-sequential test (`GSDEngine`) its z-score against a

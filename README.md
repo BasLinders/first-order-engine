@@ -397,6 +397,8 @@ Two ways to look at a running test more than once:
 - **Always valid (mSPRT):** a mixture likelihood ratio that may be checked after every visitor, with no planned sample size. Its false-positive guarantee is approximate, because the binomial variance is plugged in; the calibration suite measured at most 2.3% at a nominal 5%. The futility boundary, from $\beta$, is FOE's own addition and has no error guarantee for effects below the MDE.
 - **Group-sequential (alpha spending):** O'Brien–Fleming-type or Pocock-type boundaries for a planned number of visitors. Each look spends only its increment of alpha, given that no earlier look crossed (Lan–DeMets), so the planned alpha holds over all looks.
 
+Both report p-values and confidence intervals that stay valid after repeated looks, so the fixed-horizon numbers of the counts so far are not needed (and would be wrong). The mSPRT gives an always-valid p-value and interval for the difference at every look; the group-sequential test gives a repeated p-value per challenger and a repeated interval at every look, for the difference and the relative lift. Each p-value is at or below its level exactly when the test crosses, and each interval then excludes 0. The calibration suite measured the p-values' false-positive rates at or below their levels from 0.001 to 0.2, and the intervals' non-coverage over all looks at most 2.1% (mSPRT) and 5.3% (group-sequential) at a nominal 5%.
+
 ### 3. Automated SRM Detection
 Sample Ratio Mismatch (SRM) is the "silent killer" of experiments. The engine monitors traffic distributions using Chi-Squared goodness-of-fit tests to flag data quality issues before they corrupt results. A mismatch raises the gating risk flag `srm_detected`.
 
