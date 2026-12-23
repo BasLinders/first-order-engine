@@ -1,7 +1,8 @@
 """
 Calibration cells of the recommendation (`foe.analysis.recommend`), roadmap A2: the mixture
-sequential and group-sequential methods. Claims, scenarios and designs are described in
-`_recommendation.py`; the fixed and Bayesian cells are in `test_recommendation.py`.
+sequential method (mSPRT). Claims, scenarios and designs are described in `_recommendation.py`;
+the fixed and Bayesian cells are in `test_recommendation.py`, the group-sequential cells in
+`test_recommendation_group_sequential.py`.
 """
 
 import pytest
@@ -17,7 +18,7 @@ from _recommendation import (
 
 pytestmark = pytest.mark.calibration
 
-METHODS = ("sequential", "group_sequential")
+METHODS = ("sequential",)
 ALL = cells(METHODS)
 
 

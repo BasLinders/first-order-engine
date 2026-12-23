@@ -1,7 +1,8 @@
 """
 Calibration cells of the recommendation (`foe.analysis.recommend`), roadmap A2: the fixed and
 Bayesian methods. Claims, scenarios and designs are described in `_recommendation.py`; the
-mixture sequential and group-sequential cells are in `test_recommendation_sequential.py`.
+mixture sequential cells are in `test_recommendation_sequential.py`, the group-sequential cells in
+`test_recommendation_group_sequential.py`.
 """
 
 import pytest
