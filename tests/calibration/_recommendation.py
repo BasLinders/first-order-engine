@@ -1,8 +1,9 @@
 """
 Shared code of the recommendation's calibration cells (`foe.analysis.recommend`), roadmap A2.
-The cells are split over two modules so that CI runs them on two runners:
-`test_recommendation.py` (fixed, Bayesian) and `test_recommendation_sequential.py` (mixture
-sequential, group-sequential). Cell ids and seeds do not depend on the module.
+The cells are split over three modules so that CI runs them on three runners:
+`test_recommendation.py` (fixed, Bayesian), `test_recommendation_sequential.py` (mixture
+sequential) and `test_recommendation_group_sequential.py` (group-sequential). Cell ids and seeds
+do not depend on the module.
 
 Every replicate runs `analyze(..., recommend=True)` end to end on simulated counts, so the cells
 check the decision rules as a caller meets them: the SRM gate, the correction across

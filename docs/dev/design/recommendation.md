@@ -25,6 +25,11 @@ Status: **implemented 2026-12-18**; decisions in §10. Settled during implementa
   `test_recommendation.py` (fixed, Bayesian; 96 tests, about 2 minutes on 4 workers) and
   `test_recommendation_sequential.py` (mixture sequential, group-sequential; 32 tests, about
   2½ minutes on 4 workers). Cell ids and seeds are unchanged, and the report is identical.
+  Since 2026-12-23 the sequential module is split again, ahead of C1.17, which makes each
+  sequential analysis 5 to 15 times slower (the always-valid interval and the repeated p-value
+  at every look): `test_recommendation_sequential.py` (mixture sequential; 16 tests) and
+  `test_recommendation_group_sequential.py` (group-sequential; 16 tests), each on its own CI
+  runner. The report is again identical.
 - **Unit tests are in `tests/test_recommend.py`**: pytest cannot collect two test modules with
   the same name, and the calibration module is `test_recommendation.py`.
 - **Unit tests** `tests/test_recommend.py`: 39 tests in about 9 s.
@@ -223,8 +228,9 @@ The rationale is generated from the evidence and checked like the conclusion tex
 
 ## 8. Calibration gate
 
-Modules `tests/calibration/test_recommendation.py` (fixed, Bayesian) and
-`test_recommendation_sequential.py` (mixture sequential, group-sequential), shared code in
+Modules `tests/calibration/test_recommendation.py` (fixed, Bayesian),
+`test_recommendation_sequential.py` (mixture sequential) and
+`test_recommendation_group_sequential.py` (group-sequential), shared code in
 `_recommendation.py` (marker `calibration`, one CI runner each). Every
 replicate runs `analyze(..., recommend=True)` end to end on binomial counts, so the SRM gate, the
 correction across challengers and the sign rules are all in the loop. Claims, at the usual 4
