@@ -41,6 +41,8 @@ class EvidenceKind(str, Enum):
     LLR = "llr"
     Z_SCORE = "z_score"
     STATUS = "status"
+    ALWAYS_VALID_P_VALUE = "always_valid_p_value"
+    REPEATED_P_VALUE = "repeated_p_value"
 
 
 class Evidence(FoeModel):

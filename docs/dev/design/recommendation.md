@@ -25,9 +25,9 @@ Status: **implemented 2026-12-18**; decisions in §10. Settled during implementa
   `test_recommendation.py` (fixed, Bayesian; 96 tests, about 2 minutes on 4 workers) and
   `test_recommendation_sequential.py` (mixture sequential, group-sequential; 32 tests, about
   2½ minutes on 4 workers). Cell ids and seeds are unchanged, and the report is identical.
-  Since 2026-12-23 the sequential module is split again, ahead of C1.17, which makes each
-  sequential analysis 5 to 15 times slower (the always-valid interval and the repeated p-value
-  at every look): `test_recommendation_sequential.py` (mixture sequential; 16 tests) and
+  Since 2026-12-23 the sequential module is split again, after C1.17 made each sequential
+  analysis 5 to 15 times slower (the always-valid interval and the repeated p-value at every
+  look): `test_recommendation_sequential.py` (mixture sequential; 16 tests) and
   `test_recommendation_group_sequential.py` (group-sequential; 16 tests), each on its own CI
   runner. The report is again identical.
 - **Unit tests are in `tests/test_recommend.py`**: pytest cannot collect two test modules with
@@ -110,6 +110,7 @@ VariantRecommendation
 Evidence
   kind: EvidenceKind                  p_value | probability_beats_control | relative_ci_low
                                       | diff_ci_low | diff_ci_high | llr | z_score | status
+                                      | always_valid_p_value | repeated_p_value
   value: float | None                 copied from the comparison, never recomputed;
                                       None for kind status
   status: str | None                  the look's status, for kind status
@@ -124,8 +125,13 @@ closed enum in the JSON schema (§10, decision 1). `RecommendedAction` and `Evid
 like `RiskFlag`; their codes follow the same stability rule (new codes in a minor release,
 renamed or removed codes only in a major).
 
-`always_valid_p_value` and `repeated_p_value` from the roadmap are not evidence kinds yet: neither
-engine computes them. They are new numbers and need their own derivation note and oracle, roadmap item C1.17 (§10, decision 7).
+`always_valid_p_value` and `repeated_p_value` joined `EvidenceKind` with roadmap item C1.17 (§10,
+decision 7; [derivation note](../derivations/sequential-p-values.md)). The mSPRT's evidence then
+also carries the look's always-valid interval (`diff_ci_low`, `diff_ci_high`), and the
+group-sequential test's its repeated interval (`diff_ci_low`, `diff_ci_high`, `relative_ci_low`).
+Both p-values are unadjusted and compared with `alpha_per_comparison`. The actions are unchanged:
+they still follow the LLR or z against the boundary, with which the p-values and intervals agree.
+A result that predates these fields keeps its old evidence.
 
 ## 4. Rules per challenger
 
