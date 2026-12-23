@@ -21,11 +21,7 @@ FOE_ROOT = Path(__file__).resolve().parent.parent / "foe"
 MAX_LINES = 600
 
 # Path relative to foe/ -> highest allowed line count, with a reason.
-ALLOWED_OVERSIZE = {
-    # One cohesive class: OAuth, BigQuery client, execution and the
-    # extraction recipes that tie them together.
-    "data/engine.py": 660,
-}
+ALLOWED_OVERSIZE: dict = {}
 
 
 def _line_count(path: Path) -> int:
