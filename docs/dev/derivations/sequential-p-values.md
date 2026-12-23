@@ -114,7 +114,8 @@ baseline b, which at θ = 0 is the engine's variance.
 (rates 0.01–0.5, 20–20,000 visitors an arm, two values of τ), it fell or rose monotonically
 everywhere it was above 0. The 13 exceptions all lay next to the minimum, at LLR below 0. The
 boundary log(m/α) is above 0, so each look's set {LLR < log(m/α)} is an interval around Δ̂. Its
-ends are found by root search outward from Δ̂.
+ends are found by bisection outward from Δ̂, every look of a trajectory at once, to a bracket of
+width 10⁻¹⁴. The bracket's inner end is reported, so the interval stays inside {LLR < log(m/α)}.
 
 **Empty intersection.** The running intersection is empty only when every θ was excluded at some
 look. Under the model that has probability at most α/m, and it signals an effect that changed

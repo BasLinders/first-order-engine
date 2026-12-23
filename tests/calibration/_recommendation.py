@@ -64,7 +64,7 @@ SEQ = list(itertools.product((0.05,), (200, 2_000), (1, 3)))
 SEQ_REPS = 2_000
 SEQ_DAYS = 14
 SEQ_MDE = 0.30
-COST = {"fixed": 1, "bayesian": 3, "sequential": 4, "group_sequential": 12}  # ms per analysis
+COST = {"fixed": 1, "bayesian": 3, "sequential": 8, "group_sequential": 30}  # ms per arm and analysis
 DAY0 = dt.date(2026, 1, 1)
 SHIP = RecommendedAction.SHIP
 

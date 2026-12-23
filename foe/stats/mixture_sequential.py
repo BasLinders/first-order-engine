@@ -17,17 +17,17 @@ exactly when the test crosses. For one rate against a baseline b the variance is
 Derivation and evidence: docs/dev/derivations/sequential-p-values.md, section 2.
 """
 
-import math
 from typing import Tuple
 
 import numpy as np
-from scipy.optimize import brentq
 
 from foe.stats.score import difference_restricted_rates
 
 # A limit is searched no closer than this to the end of its range (where a rate is 0 or 1).
 _EDGE = 1e-12
 _XTOL = 1e-14
+# Bisection halves a bracket of width at most 2 to _XTOL in 48 steps.
+_ITERATIONS = 60
 
 
 def mixture_llr(diff, variance, tau: float) -> np.ndarray:
@@ -74,57 +74,94 @@ def mixture_llr_rate(x, n, baseline: float, theta, tau: float) -> np.ndarray:
     return np.where(ok, llr, 0.0)
 
 
-def _limit(f, bound: float, start: float, end: float) -> float:
+def _limits(f, args, bound: float, start: np.ndarray, end: np.ndarray) -> np.ndarray:
     """
-    The theta between start and end with f(theta) = bound, where f(start) < bound: the end
-    itself when f stays below bound up to it. f rises from start towards end wherever it is
-    above 0 (section 2.2 of the note), and bound > 0.
+    Elementwise, the theta between start and end with f(theta, *args) = bound, where
+    f(start) < bound: the end itself when f stays below bound up to it. f rises from start
+    towards end wherever it is above 0 (section 2.2 of the note), and bound > 0, so
+    {theta : f(theta) >= bound} on that side is one stretch from the limit to the end.
+
+    Bisection on every element at once, to a bracket of width _XTOL. The inner end of the
+    bracket is returned, where f < bound: the interval stays inside {f < bound}, so it excludes
+    a point exactly when the test's statistic there has reached the bound.
     """
-    edge = end - math.copysign(_EDGE, end - start)
-    if (edge - start) * (end - start) <= 0 or f(edge) < bound:
-        return end
-    return brentq(lambda t: f(t) - bound, min(start, edge), max(start, edge), xtol=_XTOL)
+    start, end = np.broadcast_arrays(np.asarray(start, dtype=float), np.asarray(end, dtype=float))
+    edge = end - np.copysign(_EDGE, end - start)
+    search = ((edge - start) * (end - start) > 0) & (f(edge, *args) >= bound)
+    inner, outer = start.copy(), edge.copy()
+    for _ in range(_ITERATIONS):
+        if not search.any() or np.max(np.abs(outer - inner)[search]) <= _XTOL:
+            break
+        mid = 0.5 * (inner + outer)
+        above = f(mid, *args) >= bound
+        outer = np.where(search & above, mid, outer)
+        inner = np.where(search & ~above, mid, inner)
+    return np.where(search, inner, end)
+
+
+def mixture_intervals_difference(
+    x_var, n_var, x_ctrl, n_ctrl, tau: float, bound: float
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    {theta : LLR(theta) < bound} for the difference p_var - p_ctrl, elementwise (one element per
+    look), searched outward from the observed difference; within [-1, 1]. ``bound`` is the
+    test's upper boundary log(m / alpha), above 0. An empty arm gives (-1, 1).
+    """
+    x_var, n_var, x_ctrl, n_ctrl = np.broadcast_arrays(
+        *(np.atleast_1d(np.asarray(a, dtype=float)) for a in (x_var, n_var, x_ctrl, n_ctrl))
+    )
+    ok = (n_var > 0) & (n_ctrl > 0)
+    d = np.where(ok, x_var / np.where(ok, n_var, 1.0) - x_ctrl / np.where(ok, n_ctrl, 1.0), 0.0)
+
+    def f(t, xv, nv, xc, nc):
+        return mixture_llr_difference(xv, nv, xc, nc, t, tau)
+
+    args = (x_var, n_var, x_ctrl, n_ctrl)
+    return (_limits(f, args, bound, d, np.full_like(d, -1.0)),
+            _limits(f, args, bound, d, np.full_like(d, 1.0)))
+
+
+def mixture_intervals_rate(
+    x, n, baseline: float, tau: float, bound: float
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    {theta : LLR(theta) < bound} for p - baseline, elementwise (one element per look), searched
+    outward from the observed difference; within [-baseline, 1 - baseline]. n = 0 gives that
+    whole range.
+    """
+    x, n = np.broadcast_arrays(*(np.atleast_1d(np.asarray(a, dtype=float)) for a in (x, n)))
+    ok = n > 0
+    d = np.where(ok, x / np.where(ok, n, 1.0) - baseline, 0.0)
+
+    def f(t, xs, ns):
+        return mixture_llr_rate(xs, ns, baseline, t, tau)
+
+    args = (x, n)
+    return (_limits(f, args, bound, d, np.full_like(d, -baseline)),
+            _limits(f, args, bound, d, np.full_like(d, 1.0 - baseline)))
 
 
 def mixture_interval_difference(
     x_var: float, n_var: float, x_ctrl: float, n_ctrl: float, tau: float, bound: float
 ) -> Tuple[float, float]:
-    """
-    {theta : LLR(theta) < bound} for the difference p_var - p_ctrl at one look, searched
-    outward from the observed difference; within [-1, 1]. ``bound`` is the test's upper
-    boundary log(m / alpha), above 0. An empty arm gives (-1, 1).
-    """
-    if not (n_var > 0 and n_ctrl > 0):
-        return -1.0, 1.0
-    d = x_var / n_var - x_ctrl / n_ctrl
-
-    def f(t: float) -> float:
-        return float(mixture_llr_difference(x_var, n_var, x_ctrl, n_ctrl, t, tau))
-
-    return _limit(f, bound, d, -1.0), _limit(f, bound, d, 1.0)
+    """``mixture_intervals_difference`` at one look."""
+    low, high = mixture_intervals_difference(x_var, n_var, x_ctrl, n_ctrl, tau, bound)
+    return float(low[0]), float(high[0])
 
 
 def mixture_interval_rate(
     x: float, n: float, baseline: float, tau: float, bound: float
 ) -> Tuple[float, float]:
-    """
-    {theta : LLR(theta) < bound} for p - baseline at one look, searched outward from the
-    observed difference; within [-baseline, 1 - baseline]. n = 0 gives that whole range.
-    """
-    lo, hi = -baseline, 1.0 - baseline
-    if not n > 0:
-        return lo, hi
-    d = x / n - baseline
-
-    def f(t: float) -> float:
-        return float(mixture_llr_rate(x, n, baseline, t, tau))
-
-    return _limit(f, bound, d, lo), _limit(f, bound, d, hi)
+    """``mixture_intervals_rate`` at one look."""
+    low, high = mixture_intervals_rate(x, n, baseline, tau, bound)
+    return float(low[0]), float(high[0])
 
 
 __all__ = [
     "mixture_interval_difference",
     "mixture_interval_rate",
+    "mixture_intervals_difference",
+    "mixture_intervals_rate",
     "mixture_llr",
     "mixture_llr_difference",
     "mixture_llr_rate",
