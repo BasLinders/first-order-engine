@@ -1,0 +1,1356 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "AnalysisMethod": {
+      "description": "The method ``analyze()`` runs after the SRM check.",
+      "enum": [
+        "fixed",
+        "exact",
+        "bayesian",
+        "sequential",
+        "group_sequential"
+      ],
+      "title": "AnalysisMethod",
+      "type": "string"
+    },
+    "AnalysisSettings": {
+      "description": "How a result was computed: the settings as used, a fingerprint of the\ndata, the caller's look identifier and the FOE version. ``None`` marks a\nsetting the method does not use. See docs/stability.md.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Significance level as given, before correction.",
+          "title": "Alpha"
+        },
+        "alpha_per_comparison": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Level each comparison was decided at, after correction.",
+          "title": "Alpha Per Comparison"
+        },
+        "alternative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlternativeHypothesis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "approach": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContinuousApproach"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "baseline_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fixed baseline rate of a one-sample sequential test.",
+          "title": "Baseline Rate"
+        },
+        "beta_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BetaPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How alpha_per_comparison follows from alpha."
+        },
+        "count_max_unique": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Max Unique"
+        },
+        "count_max_unique_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Max Unique Ratio"
+        },
+        "expected_ratio": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected allocation weights, as given.",
+          "title": "Expected Ratio"
+        },
+        "foe_version": {
+          "description": "FOE release that computed the result.",
+          "title": "Foe Version",
+          "type": "string"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistorySettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "History given as prior information, as given."
+        },
+        "input_hash": {
+          "description": "SHA-256 of the data analysed, variant labels and column names excluded (64 lowercase hex digits). Format in docs/stability.md.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "lift_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiftPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lift prior used: the caller's, or the default N(0, 1) on log lift. None in results from FOE versions without a default."
+        },
+        "look_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The caller's identifier for this look at the data, echoed unchanged. On a fixed-horizon result it adds fixed_horizon_peeking.",
+          "title": "Look Id"
+        },
+        "max_visitors": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planned visitors (units, for a mean or ratio metric): the cap, or the group-sequential horizon.",
+          "title": "Max Visitors"
+        },
+        "mde": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum detectable effect of a sequential test of a mean or ratio metric, an absolute difference in the metric's unit; tau = mde².",
+          "title": "Mde"
+        },
+        "metric_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a sequential test of sums compared: a mean per unit or a ratio."
+        },
+        "n_samples": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Monte Carlo draws.",
+          "title": "N Samples"
+        },
+        "plan_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SHA-256 of the analysis plan analyze() was given; None without a plan.",
+          "title": "Plan Hash"
+        },
+        "power": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planned power at the pre-specified MDE.",
+          "title": "Power"
+        },
+        "prior_probability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "P(H1): prior probability of a real effect.",
+          "title": "Prior Probability"
+        },
+        "reduction_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Variance factor φ applied to the arm variances.",
+          "title": "Reduction Factor"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seed that reproduces this call when passed back as seed=.",
+          "title": "Seed"
+        },
+        "sensitivity_methods": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AnalysisMethod"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Methods analyze() ran as sensitivity checks next to the primary, in order; None outside analyze() or when none were asked for.",
+          "title": "Sensitivity Methods"
+        },
+        "spending_function": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GSDSpendingMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lan-DeMets spending function of a group-sequential test."
+        },
+        "srm_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Level of the sample ratio mismatch check that analyze() runs first.",
+          "title": "Srm Alpha"
+        },
+        "tau": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mixing variance of the mixture sequential test (MDE²).",
+          "title": "Tau"
+        },
+        "type_ii_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type II error that sets the sequential futility boundary.",
+          "title": "Type Ii Error"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unit_col": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column with the randomisation unit's id, as given.",
+          "title": "Unit Col"
+        },
+        "zero_inflation_threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zero Inflation Threshold"
+        }
+      },
+      "required": [
+        "input_hash",
+        "foe_version"
+      ],
+      "title": "AnalysisSettings",
+      "type": "object"
+    },
+    "AnalysisUnit": {
+      "description": "The unit one row of the metric represents. Determines zero handling and,\nfor the Gamma family, which likelihood model is used.\n\nPER_VISITOR\n    Rows are visitors; non-buyers count as 0 and are kept. Captures both\n    conversion-rate and spend effects. The Gamma path uses a two-part\n    (hurdle) model: Bernoulli(convert) x Gamma(spend | convert).\nPER_TRANSACTION\n    Rows are orders; zero-value rows are excluded. Measures order value\n    among buyers only. The Gamma path uses a single Gamma per variant.",
+      "enum": [
+        "per_visitor",
+        "per_transaction"
+      ],
+      "title": "AnalysisUnit",
+      "type": "string"
+    },
+    "BetaPriorSettings": {
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Alpha"
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Beta"
+        }
+      },
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "title": "BetaPriorSettings",
+      "type": "object"
+    },
+    "ContinuousApproach": {
+      "description": "Which analysis path the engine should take.",
+      "enum": [
+        "heuristic",
+        "gamma"
+      ],
+      "title": "ContinuousApproach",
+      "type": "string"
+    },
+    "Correction": {
+      "description": "How ``alpha_per_comparison`` follows from ``alpha``.",
+      "enum": [
+        "none",
+        "sidak",
+        "bonferroni",
+        "benjamini_hochberg"
+      ],
+      "title": "Correction",
+      "type": "string"
+    },
+    "GSDSpendingMethod": {
+      "description": "Lan-DeMets spending function of a group-sequential test.",
+      "enum": [
+        "pocock",
+        "obrien_fleming"
+      ],
+      "title": "GSDSpendingMethod",
+      "type": "string"
+    },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
+    },
+    "LiftPriorSettings": {
+      "description": "The prior on each challenger's log lift: a normal one, or a zero-centred scale mixture of\nnormals (``scales`` and ``weights``, from ``estimate_lift_prior``). For a mixture,\n``mean_log_lift`` is 0 and ``std_log_lift`` is the mixture's standard deviation.",
+      "properties": {
+        "mean_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Log Lift"
+        },
+        "scales": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Standard deviations of the mixture's components; None: normal.",
+          "title": "Scales"
+        },
+        "std_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Std Log Lift"
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Weights of the mixture's components; None: normal.",
+          "title": "Weights"
+        }
+      },
+      "required": [
+        "mean_log_lift",
+        "std_log_lift"
+      ],
+      "title": "LiftPriorSettings",
+      "type": "object"
+    },
+    "MetricKind": {
+      "description": "What a sequential test of sums compares: a mean per unit, or a ratio of totals.",
+      "enum": [
+        "mean",
+        "ratio"
+      ],
+      "title": "MetricKind",
+      "type": "string"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "fixed_horizon_peeking",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "orders_not_clustered",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied",
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan",
+        "low_effective_sample_size"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    },
+    "SequentialMeanLook": {
+      "description": "One look (date) of a mixture sequential test (mSPRT) of a mean or ratio metric.",
+      "properties": {
+        "always_valid_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Always-valid p-value: min(1, min over looks so far of exp(-llr)), unadjusted; compare it with analysis_settings.alpha_per_comparison.",
+          "title": "Always Valid P Value"
+        },
+        "ci_diff_high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper end of the always-valid interval for the difference; inf when open.",
+          "title": "Ci Diff High"
+        },
+        "ci_diff_low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower end of the always-valid interval for the difference in means (or ratios) at level 1 - alpha_per_comparison, the intersection of the looks so far; -inf before any look with a variance.",
+          "title": "Ci Diff Low"
+        },
+        "control_estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The control's mean or ratio; None when not defined.",
+          "title": "Control Estimate"
+        },
+        "control_sum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Control Sum"
+        },
+        "control_sum_cross": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Sum Cross"
+        },
+        "control_sum_denominator": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Sum Denominator"
+        },
+        "control_sum_denominator_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Control Sum Denominator Sq"
+        },
+        "control_sum_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Control Sum Sq"
+        },
+        "control_units": {
+          "description": "Cumulative units of the control.",
+          "title": "Control Units",
+          "type": "integer"
+        },
+        "est_beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "1 - power.",
+          "title": "Est Beta"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The challenger's mean per unit (sum / units) or ratio (sum / sum_denominator); None without units or with a zero denominator.",
+          "title": "Estimate"
+        },
+        "llr": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Log of the mixture likelihood ratio; 0 without variance.",
+          "title": "Llr"
+        },
+        "lower_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Futility boundary on the LLR.",
+          "title": "Lower Bound"
+        },
+        "measurement_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The caller's measurement_date, as given. An ISO date string reads back from JSON as a date, and an ISO timestamp as a datetime.",
+          "title": "Measurement Date"
+        },
+        "observed_diff": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "estimate - control_estimate; 0 when either is not defined.",
+          "title": "Observed Diff"
+        },
+        "power": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Approximate power at this look (optimistic).",
+          "title": "Power"
+        },
+        "status": {
+          "$ref": "#/$defs/SequentialStatus"
+        },
+        "sum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Sum over the challenger's units of their value to date.",
+          "title": "Sum"
+        },
+        "sum_cross": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ratio: sum of value times denominator. None for a mean per unit.",
+          "title": "Sum Cross"
+        },
+        "sum_denominator": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ratio: sum of the units' denominators (orders). None for a mean per unit.",
+          "title": "Sum Denominator"
+        },
+        "sum_denominator_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ratio: sum of the squared denominators. None for a mean per unit.",
+          "title": "Sum Denominator Sq"
+        },
+        "sum_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Sum of the squares of the units' values to date (not of daily values).",
+          "title": "Sum Sq"
+        },
+        "units": {
+          "description": "Cumulative units (visitors, or buyers) of the challenger.",
+          "title": "Units",
+          "type": "integer"
+        },
+        "upper_bound": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Success boundary on the LLR (Bonferroni).",
+          "title": "Upper Bound"
+        },
+        "variance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Variance of observed_diff: Welch's s²/n per arm, or the delta-method variance of each ratio, summed. None when an arm has fewer than 2 units or no denominator.",
+          "title": "Variance"
+        }
+      },
+      "required": [
+        "measurement_date",
+        "units",
+        "sum",
+        "sum_sq",
+        "control_units",
+        "control_sum",
+        "control_sum_sq",
+        "observed_diff",
+        "llr",
+        "upper_bound",
+        "lower_bound",
+        "power",
+        "est_beta",
+        "status",
+        "always_valid_p_value",
+        "ci_diff_low",
+        "ci_diff_high"
+      ],
+      "title": "SequentialMeanLook",
+      "type": "object"
+    },
+    "SequentialStatus": {
+      "description": "Decision of the mixture sequential test (mSPRT) at one look.",
+      "enum": [
+        "winner",
+        "significant_loss",
+        "loser",
+        "continue",
+        "cap_reached"
+      ],
+      "title": "SequentialStatus",
+      "type": "string"
+    }
+  },
+  "description": "One challenger of ``SequentialEngine.process_mean_trajectory``.",
+  "properties": {
+    "analysis_settings": {
+      "$ref": "#/$defs/AnalysisSettings",
+      "description": "How this result was computed (AnalysisSettings)."
+    },
+    "baseline_cr": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Fixed baseline rate of a one-sample test.",
+      "title": "Baseline Cr"
+    },
+    "control_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "description": "The control the challenger is compared with.",
+      "title": "Control Name"
+    },
+    "looks": {
+      "items": {
+        "$ref": "#/$defs/SequentialMeanLook"
+      },
+      "minItems": 1,
+      "title": "Looks",
+      "type": "array"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Result contract version; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "variant_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        }
+      ],
+      "title": "Variant Name"
+    }
+  },
+  "required": [
+    "variant_name",
+    "control_name",
+    "analysis_settings",
+    "looks"
+  ],
+  "title": "SequentialMeanTrajectory",
+  "type": "object"
+}

@@ -284,3 +284,24 @@ def test_trajectory_settings_and_counts():
     assert traj.control_name == "Control" and traj.final is traj.looks[-1]
     assert [look.control_visitors for look in traj.looks] == [1000, 2000, 3000]
     assert [look.conversions for look in traj.looks] == [60, 120, 180]
+
+
+def test_a_last_look_that_spends_all_alpha_left_has_boundary_zero():
+    """At alpha = 1 the last look may need to spend more than its continuation region holds
+    within the integration error; its boundary is then 0 rather than a failed root search. The
+    repeated p-value evaluates alpha = 1 on every trajectory."""
+
+    spent = [2 * obrien_fleming_spent(t, 0.5) for t in (0.02, 1.0)]
+    c = boundaries([0.5, 25.0], spent, 2)
+    assert c[-1] >= 0.0 and np.isfinite(c[-1])
+
+    df = pd.DataFrame([
+        dict(measurement_date=0, variant_name="Control", visitors=1, conversions=0),
+        dict(measurement_date=0, variant_name="B", visitors=1, conversions=1),
+        dict(measurement_date=1, variant_name="Control", visitors=50, conversions=5),
+        dict(measurement_date=1, variant_name="B", visitors=50, conversions=5),
+    ])
+    (g,) = GSDEngine().process_test_trajectory(
+        df, SeqTestType.MULTI_SAMPLE, alpha=0.05, max_visitors=100
+    )
+    assert g.repeated_p_value == 1.0 and g.final.status == "cap_reached"

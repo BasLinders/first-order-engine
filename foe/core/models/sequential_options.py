@@ -29,4 +29,11 @@ class GroupSequentialStatus(str, Enum):
     CAP_REACHED = "cap_reached"
 
 
-__all__ = ["GSDSpendingMethod", "GroupSequentialStatus", "SequentialStatus"]
+class MetricKind(str, Enum):
+    """What a sequential test of sums compares: a mean per unit, or a ratio of totals."""
+
+    MEAN = "mean"
+    RATIO = "ratio"
+
+
+__all__ = ["GSDSpendingMethod", "GroupSequentialStatus", "MetricKind", "SequentialStatus"]

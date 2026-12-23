@@ -14,6 +14,10 @@ they are the pooled rate, so LLR(0) is the test's own statistic and the interval
 exactly when the test crosses. For one rate against a baseline b the variance is
 (b + theta)(1 - b - theta) / n.
 
+For a mean or a ratio metric the variance is a plug-in that does not depend on theta, so each
+look's set is the closed-form interval of ``mixture_intervals_plugin``
+(docs/dev/derivations/sequential-means.md, section 3.3).
+
 Derivation and evidence: docs/dev/derivations/sequential-p-values.md, section 2.
 """
 
@@ -141,6 +145,30 @@ def mixture_intervals_rate(
             _limits(f, args, bound, d, np.full_like(d, 1.0 - baseline)))
 
 
+def mixture_intervals_plugin(diff, variance, tau: float, bound: float):
+    """
+    {theta : LLR(theta) < bound} at every look when the variance V does not depend on theta
+    (a mean or a ratio metric, docs/dev/derivations/sequential-means.md, section 3.3):
+    diff +- sqrt(2 V (V + tau) / tau * (bound + log(sqrt((V + tau) / V)))), as arrays (low, high).
+
+    The interval excludes 0 exactly when ``mixture_llr(diff, variance, tau) >= bound``; at a tie
+    within rounding the half-width is moved by one unit in the last place so that the two agree.
+    V <= 0 or not finite gives the whole line (-inf, inf).
+    """
+    diff, variance = np.broadcast_arrays(
+        np.atleast_1d(np.asarray(diff, dtype=float)),
+        np.atleast_1d(np.asarray(variance, dtype=float)),
+    )
+    ok = np.isfinite(variance) & (variance > 0)
+    v = np.where(ok, variance, 1.0)
+    half = np.sqrt(2.0 * v * (v + tau) / tau * (bound + 0.5 * np.log((v + tau) / v)))
+    crossed = mixture_llr(diff, variance, tau) >= bound
+    gap = np.abs(diff)
+    half = np.where(crossed & (half >= gap), np.nextafter(gap, 0.0), half)
+    half = np.where(~crossed & (half <= gap), np.nextafter(gap, np.inf), half)
+    return (np.where(ok, diff - half, -np.inf), np.where(ok, diff + half, np.inf))
+
+
 def mixture_interval_difference(
     x_var: float, n_var: float, x_ctrl: float, n_ctrl: float, tau: float, bound: float
 ) -> Tuple[float, float]:
@@ -161,6 +189,7 @@ __all__ = [
     "mixture_interval_difference",
     "mixture_interval_rate",
     "mixture_intervals_difference",
+    "mixture_intervals_plugin",
     "mixture_intervals_rate",
     "mixture_llr",
     "mixture_llr_difference",

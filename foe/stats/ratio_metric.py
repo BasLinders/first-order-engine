@@ -13,7 +13,9 @@ which needs only K and five sums: sum S, sum N, sum S^2, sum N^2 and sum S N.
 
 import math
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Tuple
+
+import numpy as np
 
 from foe.stats.distributions import norm
 from foe.stats.ratio import RatioInterval, fieller_interval
@@ -61,6 +63,33 @@ def ratio_estimate(
     nbar = sum_denominator / k
     variance = ss / ((k - 1) * k * nbar * nbar)
     return RatioEstimate(ratio=r, variance=variance, units=k, denominator=float(sum_denominator))
+
+
+def ratio_estimates(
+    units, sum_numerator, sum_denominator, sum_numerator_sq, sum_denominator_sq, sum_cross
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    ``ratio_estimate`` elementwise over arrays of sums, without raising: (ratio, variance,
+    defined, estimable). ``defined``: at least 1 unit and a positive sum_denominator, so the
+    ratio exists (else ratio is nan). ``estimable``: also at least 2 units, so the variance
+    exists (else variance is nan). A mean per unit is the ratio with sum_denominator =
+    sum_denominator_sq = units and sum_cross = sum_numerator; its variance is then s^2 / units.
+    """
+    k, s, n, ss, nn, sn = (
+        np.asarray(a, dtype=float)
+        for a in (units, sum_numerator, sum_denominator, sum_numerator_sq,
+                  sum_denominator_sq, sum_cross)
+    )
+    defined = (k >= 1) & (n > 0)
+    estimable = defined & (k >= 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(defined, s / np.where(defined, n, 1.0), np.nan)
+        dev = np.maximum(ss - 2.0 * r * sn + r * r * nn, 0.0)
+        nbar = n / np.where(defined, k, 1.0)
+        variance = np.where(
+            estimable, dev / np.where(estimable, (k - 1.0) * k * nbar * nbar, 1.0), np.nan
+        )
+    return r, variance, defined, estimable
 
 
 @dataclass(frozen=True)
@@ -111,4 +140,10 @@ def compare_ratios(
     )
 
 
-__all__ = ["RatioComparison", "RatioEstimate", "compare_ratios", "ratio_estimate"]
+__all__ = [
+    "RatioComparison",
+    "RatioEstimate",
+    "compare_ratios",
+    "ratio_estimate",
+    "ratio_estimates",
+]

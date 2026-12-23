@@ -123,9 +123,14 @@ class ErrorSpendingBoundary:
         if increment <= MIN_INCREMENT:
             c = math.inf
         elif self._info is None:
-            c = float(special.ndtri(1.0 - increment / self.sides))
+            # The upper-tail quantile: 1 - increment loses digits for an early look's tiny spend.
+            c = float(-special.ndtri(increment / self.sides))
         else:
-            c = brentq(lambda v: self._exit(v, root, sd) - increment, 0.0, 40.0, xtol=1e-12)
+            # At c = 0 every path still running exits. When that is no more than the increment
+            # (alpha near 1 at the last look, within the integration error), the look rejects
+            # whatever the statistic.
+            short = lambda v: self._exit(v, root, sd) - increment  # noqa: E731
+            c = 0.0 if short(0.0) <= 0 else brentq(short, 0.0, 40.0, xtol=1e-12)
 
         # Sub-density of the score on the continuation region, for the next look.
         hi = min(c, TRUNCATION) * root

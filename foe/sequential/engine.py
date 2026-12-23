@@ -1,19 +1,22 @@
 import numpy as np
 import pandas as pd
-from foe.core.input_hash import Column, input_hash, numeric
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.settings import Correction, echo
-from foe.core.models.trajectory import SequentialLook, SequentialTrajectory
+from foe.core.models.trajectory import (
+    SequentialLook,
+    SequentialMeanTrajectory,
+    SequentialTrajectory,
+)
 from foe.stats.distributions import norm
 from foe.sequential.inference import always_valid
-from typing import Any, Dict, List, Optional, Tuple, Union
-from enum import Enum
-
-
-# Inherit from str to ensure clean JSON serialization over APIs
-class TestType(str, Enum):
-    ONE_SAMPLE = "one_sample"
-    MULTI_SAMPLE = "multi_sample"
+from foe.sequential.means import msprt_mean_trajectories
+from foe.sequential.frames import (
+    TestType,
+    challenger_frames,
+    look_counts,
+    trajectory_hash,
+)
+from typing import Dict, List, Optional, Tuple, Union
 
 
 class SequentialEngine:
@@ -491,91 +494,79 @@ class SequentialEngine:
             ))
         return results
 
+    def process_mean_trajectory(
+        self,
+        df: pd.DataFrame,
+        mde: float,
+        alpha: float,
+        beta: float,
+        num_variants: Optional[int] = None,
+        max_units: Optional[int] = None,
+        control_group_name: str = "Control",
+        look_id: Optional[str] = None,
+    ) -> List[SequentialMeanTrajectory]:
+        """
+        Mixture sequential test (mSPRT) of a mean or ratio metric at every date, from
+        cumulative sums (roadmap B2, docs/dev/derivations/sequential-means.md).
 
-_COUNT_COLUMNS = ("visitors", "conversions", "control_visitors", "control_conversions")
+        Expects one row per date and arm with columns measurement_date, variant_name and, per
+        arm, cumulative sums over its units' totals to date:
 
+        - mean per unit (revenue per visitor): ``units``, ``sum`` and ``sum_sq``, the sum of
+          each unit's squared total to date. A visitor who buys on two days adds
+          (y1 + y2)², not y1² + y2²: a table that adds each day's squares understates the
+          variance whenever units return.
+        - ratio of totals (revenue per order, units are buyers): also ``sum_denominator``,
+          ``sum_denominator_sq`` and ``sum_cross`` (value times denominator per unit), as
+          for ``ContinuousMetricEngine.ratio_test_from_sums``.
 
-def challenger_frames(
-    df: pd.DataFrame,
-    test_type: "TestType",
-    control_group_name: str,
-    baseline_cr: Optional[float],
-) -> List[Tuple[Any, pd.DataFrame]]:
-    """
-    The cumulative counts of each challenger, one row per date in date order: columns
-    measurement_date, visitors, conversions and, in a two-sample test, control_visitors and
-    control_conversions (dates the challenger or control has not reached yet are filled
-    forward, then with 0). Challengers in order of first appearance.
+        Each challenger is compared with the control. The statistic is the mixture likelihood
+        ratio with Welch's variance s²_var/n_var + s²_ctrl/n_ctrl (each ratio's delta-method
+        variance for a ratio), recomputed at every look; tau = ``mde``², with ``mde`` an
+        absolute difference in the metric's unit fixed before the test. The guarantee is
+        asymptotic: false positives stay at or below alpha with equal arms. With unequal arms
+        and heavy tails they do not: up to 28% at a nominal 5% with the heavier tail in an
+        arm a quarter of the other's size and 200 visitors a day (note section 7.1). Equal
+        splits are recommended for revenue tests.
 
-    Raises:
-        ValueError: If df is empty, a two-sample df has no control rows, or a one-sample
-            test has no baseline_cr.
-    """
-    if df.empty:
-        raise ValueError("df is empty: a trajectory needs at least one date.")
-    test_type = TestType(test_type)
-    if test_type == TestType.ONE_SAMPLE and baseline_cr is None:
-        raise ValueError("baseline_cr must be provided for One-Sample tests.")
-    df = df.groupby(["variant_name", "measurement_date"]).last().reset_index()
-    df = df.sort_values("measurement_date", kind="stable")
-    variants = [v for v in df["variant_name"].unique() if v != control_group_name]
-    if not variants:
-        raise ValueError("df has no challenger: every row is the control.")
+        Args:
+            df: The cumulative sums, as above. Dates an arm has not reached yet repeat its
+                previous sums (0 before its first date).
+            mde: Minimum detectable effect, an absolute difference in the metric's unit.
+            alpha: Family-wise significance level.
+            beta: Type II error; the futility boundary is log(beta).
+            num_variants: Challengers in the Bonferroni correction; default the number in df.
+            max_units: Planned units of the challenger; looks at or past it with no boundary
+                crossed are cap_reached.
+            control_group_name: The control's variant_name.
+            look_id: Echoed in analysis_settings.
 
-    frames = []
-    if test_type == TestType.MULTI_SAMPLE:
-        if control_group_name not in df["variant_name"].values:
-            raise ValueError(
-                f"Control {control_group_name!r} not found in variant_name."
-            )
-        ctrl = df[df["variant_name"] == control_group_name].set_index("measurement_date")
-        ctrl = ctrl[["visitors", "conversions"]].rename(
-            columns={"visitors": "control_visitors", "conversions": "control_conversions"}
+        Returns:
+            trajectories (list[SequentialMeanTrajectory]): One per challenger, in order of
+                first appearance, with one look per date (date order). Each look has the sums,
+                the arms' estimates (mean or ratio), observed_diff and its variance, and llr,
+                upper_bound (log(num_variants / alpha)), lower_bound (log(beta)), power and
+                est_beta (fixed-horizon approximation, optimistic), status (as in
+                ``process_test_trajectory``, with units in place of visitors),
+                always_valid_p_value (the running minimum of exp(-llr)) and ci_diff_low,
+                ci_diff_high: the always-valid interval at level 1 - alpha / num_variants, in
+                closed form and intersected over the looks so far; it excludes 0 exactly when
+                a look so far crossed. A look with fewer than 2 units or no denominator in an
+                arm, or no variance in both, has llr 0 and the interval (-inf, inf).
+
+                risk_flags: insufficient_variance when no look has a variance.
+
+                analysis_settings: alpha, alpha_per_comparison, correction, alternative
+                (two-sided), tau, mde, metric_kind ("mean" or "ratio"), type_ii_error,
+                max_visitors (max_units) and input_hash (challenger and look index with the
+                sums, in date order).
+
+        Raises:
+            ValueError: If mde is not positive, a column is missing or only some denominator
+                columns are given, units are not whole numbers or decrease between dates, df
+                has no challenger or no control rows, or num_variants is below the number of
+                challengers.
+        """
+        return msprt_mean_trajectories(
+            self, df, mde, alpha, beta, num_variants, max_units, control_group_name, look_id
         )
-        for variant in variants:
-            var = df[df["variant_name"] == variant].set_index("measurement_date")
-            merged = var[["visitors", "conversions"]].join(ctrl, how="outer")
-            merged = merged.sort_index().ffill().fillna(0).reset_index()
-            frames.append((variant, merged))
-    else:
-        for variant in variants:
-            merged = df[df["variant_name"] == variant][
-                ["measurement_date", "visitors", "conversions"]
-            ].reset_index(drop=True)
-            frames.append((variant, merged))
-    return frames
-
-
-def trajectory_hash(frames: List[Tuple[Any, pd.DataFrame]]) -> str:
-    """
-    input_hash of a trajectory call: one row per challenger and look (challenger index,
-    look index, the cumulative counts), in challenger and date order. Labels and dates are
-    excluded; their order is kept.
-    """
-    arm, look = [], []
-    counts: Dict[str, List[float]] = {c: [] for c in _COUNT_COLUMNS}
-    for k, (_, frame) in enumerate(frames):
-        arm += [k] * len(frame)
-        look += list(range(len(frame)))
-        for c in _COUNT_COLUMNS:
-            counts[c] += (frame[c].tolist() if c in frame else [np.nan] * len(frame))
-    columns: List[Column] = [numeric("arm", arm), numeric("look", look)]
-    columns += [numeric(c, counts[c]) for c in _COUNT_COLUMNS]
-    return input_hash(columns, sort_rows=False)
-
-
-def look_counts(frame: pd.DataFrame) -> List[Dict[str, Any]]:
-    """The date and counts of each row, as look fields."""
-    two_sample = "control_visitors" in frame
-    out = []
-    for row in frame.to_dict("records"):
-        look = {
-            "measurement_date": row["measurement_date"],
-            "visitors": row["visitors"],
-            "conversions": row["conversions"],
-        }
-        if two_sample:
-            look["control_visitors"] = row["control_visitors"]
-            look["control_conversions"] = row["control_conversions"]
-        out.append(look)
-    return out

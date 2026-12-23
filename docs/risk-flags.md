@@ -22,7 +22,7 @@ Each code has one fixed severity:
 | Code | Severity | Set on | When | What to do |
 |---|---|---|---|---|
 | `srm_detected` | gating | `SRMEngine.calculate_chi_squared` | the observed traffic split differs from the expected one (χ² goodness of fit, p < alpha, default 0.01) | Find and fix the cause of the mismatch before reading any metric of the test. |
-| `insufficient_variance` | diagnostic | `FrequentistResult`, `SampleTestResult`, `ContinuousMetricResult` (ratio test) | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the score test then gives p = 1 for identical arms, and its intervals stay defined. On a `SampleTestResult`: all values (or paired differences) are equal, so the t-test has no standard error and `p_value`, `ci` and `statistic` are None. On the ratio test (`unit_col`): every unit has the same ratio in every arm, and the p-value is 1 | Prefer `BoschlooEngine` (exact) for counts this extreme. For a sample test, check that the values are what you meant to test. |
+| `insufficient_variance` | diagnostic | `FrequentistResult`, `SampleTestResult`, `ContinuousMetricResult` (ratio test), `SequentialMeanTrajectory`, `GroupSequentialMeanTrajectory` | both arms at 0% or 100% conversion, so the unpooled standard error is 0; the score test then gives p = 1 for identical arms, and its intervals stay defined. On a `SampleTestResult`: all values (or paired differences) are equal, so the t-test has no standard error and `p_value`, `ci` and `statistic` are None. On the ratio test (`unit_col`): every unit has the same ratio in every arm, and the p-value is 1. On a sequential test of a mean or ratio: no look has a variance (fewer than 2 units, no orders, or the same value for every unit in both arms), so no look could cross | Prefer `BoschlooEngine` (exact) for counts this extreme. For a sample test, check that the values are what you meant to test. |
 | `sparse_conversions` | diagnostic | `FrequentistResult`, `GroupSequentialTrajectory`, `SampleTestResult` | an arm has fewer than 5 conversions or 5 non-conversions (for a trajectory: at its last look; for one rate: fewer than 5 events or non-events; for paired rates: fewer than 5 discordant pairs), where the normal approximation is suspect | Prefer `BoschlooEngine` for a fixed-horizon test, `method="exact"` for one rate or paired rates, or collect more data. |
 | `relative_interval_undefined` | diagnostic | Lin's adjustment | the relative lift exists but has no interval (`ci_relative` is None): Lin's standard error is undefined. `run_synthesis`'s score interval is defined whenever the control has a conversion, and `BoschlooResult`'s exact interval always | Report the absolute difference and `ci_diff`. |
 | `relative_interval_unbounded` | diagnostic | same, and `ContinuousMetricResult` (ratio test) | `ci_relative` is (-inf, inf): the control mean is too imprecise to bound a ratio (Fieller's interval of Lin's adjustment on a continuous outcome). On the ratio test: a `mean_comparisons` row's `ratio_ci_low` and `ratio_ci_high` are -inf and inf | Report the absolute difference, or collect more control data. |
@@ -69,12 +69,32 @@ rest is measured by the calibration suite, at a nominal 5%, with equal means:
 | Lomax | Gamma | up to 16.5% |
 | lognormal (σ 1 and 1.5), covariate-adjusted, arms of equal size | `run_lin_adjustment` | at most 5.0% |
 | lognormal (σ 1 and 1.5), covariate-adjusted, arms 1 : 4 or 4 : 1 | `run_lin_adjustment` | up to 7.6% with 200 control rows, 7.7% with 1,000 |
+| per visitor, daily looks, equal arms and equal tails (lognormal σ up to 1.5, Lomax up to 0.4) | `SequentialEngine.process_mean_trajectory` (mSPRT) | at most 2.4% |
+| per visitor, daily looks, equal arms, the arms' tails differ (σ 0.75 and 1.5) | mSPRT | up to 7.6% |
+| per visitor, daily looks, the challenger a quarter of the control, equal tails | mSPRT | up to 6.3% |
+| per visitor, daily looks, a quarter of the control and the heavier tail in it | mSPRT | 27.3% at 200 control visitors a day, 19.5% at 2,000, 9.9% at 10,000 |
+| per visitor, daily looks, equal arms and equal tails | `GSDEngine.process_mean_trajectory` | 3.9%–5.4% |
+| per visitor, daily looks, equal arms, the arms' tails differ | group-sequential | up to 10.6% |
+| per visitor, daily looks, a quarter of the control, equal tails | group-sequential | 10.4% at 200 a day, 7.6% at 2,000, 6.5% at 10,000 |
+| per visitor, daily looks, a quarter of the control and the heavier tail in it | group-sequential | 26.2% at 200 a day, 13.2% at 2,000, 8.1% at 10,000 |
+| revenue per order (ratio of totals), daily looks, equal buyers per arm | mSPRT; group-sequential | each side at most 0.9%; each side 1.9%–2.9% |
+| revenue per order, a quarter of the buyers in the challenger | mSPRT; group-sequential | one side up to 7.0% at 10 buyers a day (2.5% at 200); one side 13.0% at 10, 8.1% at 50, 5.7% at 200 |
 
 The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the
 Gamma route also errs with equal arms when they are small and the tail is heavy. To
 limit it: plan arms of similar size, prefer the heuristic route for revenue, and with few buyers
 per arm (tens) treat a significant result on a revenue mean as provisional. The rates per design
 are in the [derivation note](dev/derivations/continuous-means.md), §4.6.
+
+A sequential test looks at every day's sample, so it tests the smallest samples, where the skew
+is largest, and it errs more than the fixed-horizon test of the same data. The sequential rows
+above use Welch's variance (the delta-method variance for a ratio) with an MDE of 10% or 30% of
+the mean; a larger MDE gives the mSPRT more false positives. With equal arms both tests keep
+their level, and their intervals cover: the mSPRT's always-valid interval misses the true
+difference at some look in at most 2.0% of experiments, the group-sequential test's repeated
+intervals in 3.5%–5.3% (difference and relative lift), at a true lift of 10% per visitor. Plan revenue
+tests with equal splits. The rates per design are in the
+[derivation note](dev/derivations/sequential-means.md), §7.
 
 When the arms must differ in size, `PretestEngine.calculate_tail_sample_size` plans the size at
 which each tail of Welch's test stays within a chosen share of its nominal level, from the

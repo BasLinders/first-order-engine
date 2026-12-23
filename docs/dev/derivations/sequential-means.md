@@ -1,7 +1,42 @@
 # Means and ratio metrics: sequential tests, regression adjustment and a Bayesian model (roadmap item B2)
 
-Status: **decisions 1–8 made 2026-12-23; 9–12 open** (§12). Each open decision lists the lead option
-first.
+Status: **sequential tests of means and ratio metrics implemented 2026-12-24**; regression
+adjustment (§5) and the Bayesian model (§6) to follow; decisions in §12. Settled during
+implementation of the sequential tests:
+
+- **Where it lives:** the per-arm estimate and variance from the sums in
+  `foe/stats/ratio_metric.py` (`ratio_estimates`, B1's estimate over arrays; a mean is the ratio
+  with every denominator 1); the closed-form interval in `foe/stats/mixture_sequential.py`
+  (`mixture_intervals_plugin`); the engines' code in `foe/sequential/means.py`, behind
+  `SequentialEngine.process_mean_trajectory` and `GSDEngine.process_mean_trajectory`. The frame
+  helpers moved to `foe/sequential/frames.py` and take any set of cumulative columns.
+- **Metric kind from the columns:** the three denominator columns make a ratio, none a mean;
+  some but not all raise `ValueError`.
+- **Arguments:** `mde` (τ = mde²) for the mSPRT; `num_variants` defaults to the number of
+  challengers in the frame and may not be smaller; `max_units` in place of `max_visitors`, echoed
+  as `max_visitors`. Two-sample only: a one-sample test of a mean against a fixed value is not
+  part of B2.
+- **Looks without a variance:** `variance` and the arm's `estimate` are None when not defined
+  (fewer than 2 units, no denominator), `observed_diff` 0 when an estimate is missing, LLR and z
+  0, and the intervals (−inf, inf).
+- **Status and interval agree at ties:** where rounding would put 0 inside the closed-form
+  interval of a look that crossed, or outside the interval of one that did not, the half-width is
+  moved by one unit in the last place (both tests).
+- **Relative lift:** Fieller's interval at c_k with the two arms' variances and no covariance;
+  unbounded, (−inf, inf), when the control's estimate is not distinguishable from 0 at c_k.
+- **Two group-sequential fixes found on the way:** the first look's boundary used
+  Φ⁻¹(1 − spent/sides), which loses digits when a look spends about 10⁻¹⁴ (7.6759 for 7.6761);
+  it now uses the upper-tail quantile. And at α = 1, which the repeated p-value's search
+  evaluates, the last look could need to spend more than its continuation region holds within
+  the integration error; its boundary is then 0 rather than a failed root search.
+- **Measured** (calibration modules `test_msprt_means`, `test_gsd_means`, `test_sequential_ratio`,
+  10,000 trajectories a design, each about 2 minutes on 4 processes): the rates of §7.1 and §7.3
+  within Monte Carlo error. With equal arms and equal tails, the mSPRT at most 2.4% and the
+  group-sequential test 3.9–5.4%. Interval non-coverage at a 10% lift 0–2.0% (always-valid) and
+  3.5–5.3% (repeated, difference and relative lift); for ratios at a 5% lift 0–1.8% and
+  4.0–5.4%. Strict expected failures: 14 mSPRT and 23 group-sequential cells per visitor, all
+  with unequal arms or unequal tails, and 21 ratio cells, all on the side of a negative
+  difference with a quarter of the buyers in the challenger (§7.3). R notebook 24: 596 checks.
 
 The mixture sequential test (mSPRT, `SequentialEngine`), the group-sequential test (`GSDEngine`)
 and the Bayesian engine (`BayesianEngine`) take conversion counts only. Revenue per visitor, items
@@ -347,7 +382,12 @@ and 28 days, τ for a 10% MDE, 2,000 experiments a cell (standard error about 0.
 | single, σᵤ 0, 1:4 | 3.0 / 2.0 / 2.4% | 10.0 / 6.8 / 6.2% | 7.0 / 5.8 / 5.3% |
 
 The same pattern: equal arms hold. With a 1:4 split and few buyers, the delta-method statistic is
-skewed, as Welch's is, and the group-sequential test exceeds the fixed-horizon test's rate.
+skewed, as Welch's is, and the group-sequential test exceeds the fixed-horizon test's rate. The
+calibration module splits the crossings by side (10,000 trajectories a design): nearly all of the
+excess is on the side of a negative difference, where the smaller arm's ratio falls short of its
+mean while its few buyers have not yet drawn the tail. With a quarter of the buyers, that side
+reaches 13.0% (group-sequential) and 7.0% (mSPRT) at 10 buyers a day against α/2 = 2.5%; with
+equal arms each side stays at most 2.9%.
 
 ### 7.4 Regression adjustment
 
@@ -468,24 +508,32 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
   `process_test_trajectory` (stated in a test). The Bayesian route "normal" with κ₀ = 0, ν₀ = −1
   reproduces t_{n−1}(ȳ, s²/n). The hurdle route's draws of μ + σ²/2 match the lognormal test's
   generalized variable for the same seed stream. Edge cases of §8.
-- **Calibration modules** (CI matrix, each under about 3 minutes on 8 processes, timed on one design
-  before the full run):
+- **Calibration modules** (CI matrix, each about 2 minutes on 4 processes; the largest design,
+  2,000 visitors a day for 56 days, takes 3 s for 10,000 trajectories):
   - `test_msprt_means` and `test_gsd_means`: the grid of §7.1 at 10,000 experiments. Gate: false
-    positives at most α within 4 standard errors. Cells with unequal arms and unequal tails, and
-    the heavy-tail cells above tolerance with a 1:4 split, are strict expected failures in
-    `HEAVY_TAILS`, as in C1.11. Coverage of the always-valid and repeated intervals at a 10% lift,
-    simultaneous over looks, on the equal-tail cells.
-  - `test_sequential_ratio`: the cells of §7.3 with B1's tail check per side.
+    positives at most α within 4 standard errors. Cells more than 5 standard errors over the
+    tolerance are strict expected failures in `HEAVY_TAILS`, and cells within 5 standard errors
+    of it non-strict ones in `NEAR_TOLERANCE`, as in C1.11. Coverage of the always-valid and
+    repeated intervals (difference and relative lift) at a 10% lift, simultaneous over looks, on
+    the equal-tail cells with equal arms at 200 and 2,000 visitors a day. Reference rows: each side
+    of the false crossings, Welch's fixed-horizon z checked at every look, and Pocock-type
+    spending.
+  - `test_sequential_ratio`: the cells of §7.3 with B1's tail check per side (each side at most
+    α/2), for both tests, and the three intervals at a 5% lift.
+  - Each module checks that its bulk simulation scores trajectories as the engine does.
   - `test_sequential_adjusted`: the cells of §7.4 and the slope-change null.
   - `test_bayesian_means`: each tail of §7.5 at most 5% within 4 standard errors, per route on the
     data the route is taken for; the model on the values with unequal arms as strict expected
     failures. Reliability with the lift prior the world is drawn from (gate, as C1.7), and with the
     default prior as reference rows.
-- **R oracle**, new notebook 24 (base R): Welch's variance, the delta variance, the adjusted estimate
-  and its variance with the population term, and the mixture LLR from the sums, on stored data sets.
-  The posterior parameters of §6.1 are checked against the formulas written out independently, and
-  P(beat control) by numerical integration of the two t densities. The group-sequential boundaries
-  already have an oracle (C1.8).
+- **R oracle**, notebook 24 (base R): Welch's variance from R's per-visitor values, the delta
+  variance from a cluster-robust `lm`, the mixture LLR by numerical integration and its inversion
+  by `uniroot` intersected over the looks, the first group-sequential boundary from the spending
+  function, the repeated intervals with Fieller's by `polyroot`, and decisions on R's own null
+  trajectories (596 checks). To follow in the same notebook: the adjusted estimate and its
+  variance with the population term; the posterior parameters of §6.1 against the formulas
+  written out independently, and P(beat control) by numerical integration of the two t
+  densities. The later group-sequential boundaries have their oracle in notebook 09 (C1.8).
 
 ## 11. Sources
 
@@ -524,8 +572,7 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
 
 ## 12. Decisions
 
-Decisions 1–8 are made; each states what was chosen and why, then the alternative. Decisions 9–12
-are open; each lists the lead option first.
+Each decision states what was chosen and why, then the alternative.
 
 1. **Scope: all of B2 in one item**: the sequential tests for means and ratio metrics, regression
    adjustment in them, and the Bayesian model for means. The three parts share the sums, the
@@ -561,21 +608,21 @@ are open; each lists the lead option first.
 8. **Release:** an `added` fragment in the stage-4 release; new models and schemas, nothing renamed;
    `analyze()` unchanged (§9). Alternative: wait to release until A4 takes continuous metrics.
 9. **Regression adjustment: Lin's interacted estimator with the population term, one covariate, for
-   means per unit** (§5). Lead, because it is C1.13's estimator, the source's model (Lindon et al.,
-   Lemma 6.1), and the population term is needed when slopes differ (§7.4). Alternatives:
+   means per unit** (§5). It is C1.13's estimator and the source's model (Lindon et al., Lemma
+   6.1), and the population term is needed when slopes differ (§7.4). Alternatives:
    - CUPED's single pooled slope, θ = Cov(W, Y)/Var(W) over both arms: simpler, but with a
      challenger that changes the slope its variance needs the same correction, and it differs from
      FOE's fixed-horizon adjustment;
    - several covariates now, with all cross sums in the input: belongs with B5;
    - a covariate for ratio metrics too.
-10. **Bayesian routes as in C1.11** (§6.2). Lead: the hurdle model on the logs when every arm's
-    positive values pass the lognormality check, the model on the values otherwise, with the route
-    reported. On lognormal data the hurdle model holds where the model on the values reaches 19.7%
-    (§7.5), and the route rule is the one FOE's fixed-horizon test already uses. Alternatives:
+10. **Bayesian routes as in C1.11** (§6.2): the hurdle model on the logs when every arm's positive
+    values pass the lognormality check, the model on the values otherwise, with the route reported.
+    On lognormal data the hurdle model holds where the model on the values reaches 19.7% (§7.5),
+    and the route rule is the one FOE's fixed-horizon test already uses. Alternatives:
     - the model on the values only: what the roadmap entry names, but it inherits Welch's skew with
       unequal arms;
     - the hurdle model only: its mean is wrong on data that are not lognormal.
-11. **Bayesian priors** (§6.3). Lead: the reference prior per arm by default, an optional
+11. **Bayesian priors** (§6.3): the reference prior per arm by default, an optional
     `NormalInverseGammaPrior` shared by the arms, the existing `beta_prior` for the share of buyers,
     and the existing lift priors on the log of the mean ratio. A shared informative prior favours
     the smaller arm, as a shared Beta prior does (C1.15); the docs say so, and a history split
@@ -583,7 +630,7 @@ are open; each lists the lead option first.
     - no lift prior for means: the reported probabilities then rest on the arm priors alone, and
       C1.7's reliability gap has no remedy;
     - a history split now, which needs past experiments' sums in the input.
-12. **Bayesian placement and validation** (§9, §10). Lead: `run_mean_analysis` on rows and
+12. **Bayesian placement and validation** (§9, §10): `run_mean_analysis` on rows and
     `run_mean_analysis_from_sums` in `BayesianEngine`, returning `BayesianResult` with `route`; the
     calibration module `test_bayesian_means` gates both tails per route and reliability under the
     lift prior the world is drawn from. Alternative: a separate engine class for means.
