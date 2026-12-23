@@ -5,6 +5,200 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.7.0 (2026-12-23)
+
+A minor release: no public field, function or flag code is removed or renamed, and
+`schema_version` stays "1". Three things to act on:
+
+- **Revenue per transaction: pass `unit_col`.** Without it, every order is taken as independent,
+  and with repeat buyers the test rejects in up to 35% of experiments at a nominal 5%. Such results
+  now carry the diagnostic flag `orders_not_clustered`; their numbers are unchanged.
+- **Forecasts change for the same call:** yearly terms are chosen from the history, and intervals
+  come from 300 posterior draws (seeded). A fit takes seconds instead of a fraction of one;
+  `interval_method="map"` keeps the faster, narrower intervals.
+- **A fixed or exact plan stopped early is held under any method:** a switched method no longer
+  ships before `planned_visitors` (recommendation rule version "3").
+
+New: the delta-method test of ratio metrics (`unit_col`), a lift prior fitted to past experiments
+(`estimate_lift_prior`), one-sample and paired tests (`foe.hypothesis`), and a sample size from the
+tail of historical data (`PretestEngine.calculate_tail_sample_size`).
+
+### Changed: per-transaction results without a unit column carry orders_not_clustered
+
+`run_comparison_suite` per transaction without `unit_col` now adds the new diagnostic flag
+`orders_not_clustered` to `risk_flags`: it takes every order row as an independent unit, which
+holds only when buyers' orders are unrelated. The p-values and every other number are unchanged.
+Code that expects an empty `risk_flags` on such results sees the new code; with repeat buyers its
+p-values and intervals are too narrow, so pass `unit_col` to get the test that allows for them.
+
+### Changed: an early stop of a fixed or exact plan is held whatever method is used
+
+With an analysis plan whose method is fixed or exact, an analysis before `planned_visitors`
+now recommends `continue_collecting_data` for every challenger, also when the call uses another
+method (Bayesian, mixture sequential or group-sequential). Before, only a fixed or exact
+analysis was held, so a plan stopped early and run with another method could ship. In a null
+simulation (3% base rate, 20,000 planned visitors per arm) a Bayesian look at half the sample,
+with the planned test run otherwise, shipped 6.1% of experiments against 2.6% when the plan
+was followed.
+
+- `stopped_before_plan` is now also raised on a mixture sequential or group-sequential result
+  when the plan is fixed, exact or Bayesian and the visitors are fewer than planned.
+- The hold covers a harmful challenger too: `stop_and_rollback` from a switched method becomes
+  `continue_collecting_data`. The rationale keeps the used method's reading, harm included;
+  rolling back stays your decision.
+- A Bayesian plan keeps the action of the method used, unless that method is fixed or exact.
+- Results without a plan, and results that follow their plan, get the same actions as before.
+- `rule_version` is "3".
+
+### Changed: forecasts choose their yearly terms from the history, and intervals are sampled and seeded
+
+Both forecasting routes, `ForecastingEngine.fit` and
+`TrafficForecastingEngine.run_seasonal_forecast`, give other forecasts for the same call.
+
+- **Yearly terms by the history.** Under a year of history (fewer than 364 days covered, at any
+  granularity) no yearly terms are fitted, and a warning says that a yearly pattern would be read
+  as trend. From a year on, the model is fitted with and without them on the history less its
+  last `periods` points, and the better setting on those points is kept. With yearly terms always
+  on, a 30-day daily history gave forecasts off by 280–376% of the level. With the rule the error
+  is 5.7–6.6%.
+- **You can choose:** `yearly_seasonality` (None: the rule; True or False: as given) on
+  `ForecastingEngineConfig` and `run_seasonal_forecast`. True under a year adds a warning.
+- **The result says what was fitted:** `yearly_seasonality` and `yearly_seasonality_reason`
+  (`short_history`, `holdout`, `caller`) on each `SingleTargetForecast`, and the same keys in
+  the pre-test dictionary, per series.
+- **Intervals from posterior draws** (300) by default. The maximum a posteriori intervals covered
+  40% of days at 14 days of history and 80% at 30. The sampled ones cover 93–99% on histories
+  without a yearly pattern. `interval_method="map"` keeps the faster intervals. A sampled fit takes
+  about 0.5 s on 30 days and 3–5 s on a year or more.
+- **Seeded:** `seed` (default 0) on both routes, echoed with `interval_method` in the result.
+  The same call gives the same intervals, and the caller's numpy random state is left unchanged.
+- The monthly warning about fewer than 24 periods is replaced by the warning under a year.
+- New optional fields only; `schema_version` is unchanged.
+
+Details: `docs/reference/forecasting.md`.
+
+### Added: a lift prior estimated from past experiments
+
+`estimate_lift_prior(past_experiments)` fits the Bayesian engine's lift prior to past experiments
+on the same metric. It takes one row of counts per challenger-control comparison (control
+conversions, control visitors, challenger conversions, challenger visitors), at least 10 rows,
+and returns a `MixtureLiftPrior`: a zero-centred mixture of normals on 22 fixed scales, weighted
+to make the past experiments most likely once each one's own noise is taken out. Pass it as
+`lift_prior=` to `run_probability_analysis`, `run_monetary_projection` or
+`simulate_uplift_distributions`, or in `BayesianOptions` to `analyze()`.
+
+- With the default N(0, 1) prior, reports of "Likely better" (95% or more) are right in only
+  0.75–0.91 of experiments when true effects are a few percent or fat-tailed. Under a prior fitted
+  on 30 or more past experiments they are right in 0.93–0.98 in those worlds (measured at 50,000
+  visitors an arm; tables in `docs/risk-flags.md`).
+- Under a `MixtureLiftPrior` the posterior draws come from a mixture of normal approximations to
+  the posterior, one per combination of the prior's scales, mixed with 10% of the plain Beta
+  posteriors and reweighted. The probabilities match the exact posterior within Monte Carlo error
+  even when the data lie far outside the prior (with the Beta posteriors alone they were off by up
+  to 0.69), and they no longer depend on the order of the arms.
+- The engine adds draws while `prob_beat_control_mc_se` is above 0.005, up to ten times
+  `n_samples`; with a fitted prior one batch is nearly always enough. The result's `n_samples` is
+  the number of draws used. Nothing changes for calls with a normal `LiftPrior` or none.
+- `LiftPriorSettings` (the settings echo and `BayesianOptions.lift_prior`) gains optional
+  `scales` and `weights`. For a mixture, `mean_log_lift` is 0 and `std_log_lift` is the
+  mixture's standard deviation. New schema `MixtureLiftPrior.json`.
+- New diagnostic flag `low_effective_sample_size` on `BayesianResult` and the rows of
+  `run_monetary_projection`, for every lift prior. It is set when fewer than 1,000 effective draws
+  carry the weight, so the probabilities' standard errors cannot be trusted. With a normal
+  `LiftPrior` it means the data lie far outside the prior; with a fitted `MixtureLiftPrior` it is
+  rare.
+- New names in `foe.bayesian`: `estimate_lift_prior`, `MixtureLiftPrior`, `MIXTURE_SCALES`,
+  `MIN_PAST_EXPERIMENTS`.
+
+### Added: ratio metrics per transaction with the delta method
+
+`ContinuousMetricConfig` gains `unit_col`, the column with the randomisation unit's id (the user
+id of the experiment export). Per transaction, `run_comparison_suite` then tests the ratio of
+totals per variant (total revenue over total orders, i.e. average order value) with the delta
+method, which takes the buyer as the unit: a buyer's orders are correlated, and the order-level
+tests take them as independent. Without it, with repeat buyers whose spending differs, the
+order-level tests rejected in up to 35% of experiments at a nominal 5%; with it, each tail stays
+within 1.8–3.0% from 50 buyers a variant (tables in `docs/risk-flags.md`).
+
+- The result's `test_name` is "Delta-method test of ratio of totals". `summary_stats` holds per
+  variant the ratio, its standard error, the units with orders and the orders.
+- Two variants: a z test of the difference. With `control_label`, `mean_comparisons` (method
+  "delta") holds the difference with its interval and Fieller's interval for the relative lift;
+  `relative_interval_unbounded` when that interval is the whole line.
+- Three or more variants need `control_label`: each is tested against the control with a
+  Bonferroni adjustment (`posthoc_results`), and the global p-value is the smallest adjusted one.
+- The ratio test replaces both routes per transaction, also with `approach="gamma"`.
+- Per visitor, `unit_col` sums each unit's rows first (a missing value counts as 0), and the
+  chosen route runs on one row per unit.
+- Rows without a unit id, a unit in two variants, or fewer than 2 units with orders in a variant
+  are refused with a `ValueError`. `insufficient_variance` when every unit has the same ratio.
+- `ContinuousMetricEngine.ratio_test_from_sums` gives the same test from six sums per variant
+  (`RatioSums`, new schema `RatioSums.json`), without the rows.
+- `analysis_settings` echoes `unit_col`, and the input hash covers the unit ids when it is set.
+
+### Added: hypothesis tests on one sample and on paired samples
+
+A new package, `foe.hypothesis`, tests hypotheses about existing data, outside an experiment. Each
+function returns a `SampleTestResult` with the estimate, the interval, the p-value, the statistic,
+flags, diagnostics and a one-paragraph conclusion, in JSON and NumPy forms.
+
+- **`test_rate`**: one rate against a stated p₀. By default it uses Laud's corrected score test and
+  the interval that inverts it. From 5 expected events each tail is at 0.025 on average (nominal
+  0.025). `method="exact"` (Clopper–Pearson) never rejects more than nominal; `method="mid-p"`
+  is also available. Fewer than 5 events or non-events raises `sparse_conversions`.
+- **`test_mean`**: one mean against a stated μ₀. It uses the generalized lognormal test when the
+  log values pass a normality check; zeros count as units without a value (per visitor). Other
+  data get the t-test, and `method="t"` asks for it. On lognormal data the t-test rejects "below
+  μ₀" in 16% of samples of 10 values (nominal 2.5%). The lognormal route rejects in 2.5–4.1%.
+- **`test_paired_rates`**: the difference between two measurements' rates on the same units, by
+  Tango's score test and interval (McNemar's test at a difference of 0). The exact conditional
+  and mid-p tests of no difference are available with `method=`. It takes the discordant counts,
+  the 2 × 2 table or the two 0/1 columns.
+- **`test_paired_means`**: the t-test on the differences of two measurements.
+- Summaries are accepted where the method allows: events and n, or n, mean and sd.
+- On right-skewed data that is not lognormal, no test of a mean holds its level. The new guide,
+  `docs/sample-tests.md`, gives the measured error rates.
+- New result model `SampleTestResult` with enums `SampleEstimand` and `SampleTestMethod`; new
+  schema `SampleTestResult.json`. No new flag codes.
+
+### Added: sample size from the tail of historical data
+
+`PretestEngine.calculate_tail_sample_size` plans the smallest experiment at which each tail of
+Welch's test of means stays near its nominal level on a skewed metric (revenue, order value).
+When the arms differ in size, the skewness of the metric makes one tail reject too often and the
+other too rarely. The size comes from the first-order Edgeworth term of Welch's statistic, with
+both arms having the metric's distribution. With equal arms that term is zero, and the planner
+returns 0: the power calculation sets the size.
+
+- Pass the skewness (`skewness=`, for example computed over a long history in SQL) or the
+  historical values themselves (`history=`, per visitor with the zeros, or per transaction).
+- `allocation` gives each challenger's size relative to the control, one ratio for all or one
+  per challenger. `tail_tolerance` is the allowed error per tail as a share of its nominal level
+  (default 0.2: a 2.5% tail between 2% and 3%).
+- Pass a result of `calculate_fixed_sample_size_continuous` as `power_plan` to get the larger of
+  the two sizes and which requirement binds.
+- The size is first order: in the calibration cells the tail error at the planned size reached
+  up to 1.3 times the tolerance.
+- A skewness estimated from a history is low for a heavy-tailed metric until the history has
+  drawn the tail, so the size is then a lower bound. `growth_ratio` compares the size from the
+  whole history with the size from its first tenth.
+- `PretestEngine.sample_skewness` and `skewness_growth_ratio` are available on their own.
+
+`calculate_fixed_sample_size_continuous` takes a new `allocation` option (default 1, which
+leaves its results unchanged) and returns `n_control`, `n_per_challenger` and `allocation`. With
+an unequal split, `n_per_variant` is the control's size and `total_n` adds the challengers' sizes.
+
+### Fixed: least squares keeps its digits on badly scaled covariates
+
+The least-squares fit behind Lin's adjustment (`run_lin_adjustment`) now scales each column of
+the design matrix to unit length before solving. Before, a design whose columns differed in size
+by many orders lost digits: about 6 correct digits where the inputs allow 13, on a quadratic in a
+covariate near 10⁶. A column below 10⁻¹⁵ of the largest could also be dropped without notice, and
+its coefficient came back as 0. Typical analyses are unaffected: Lin's adjustment centres its
+covariates, and with a covariate near 10⁶ its treatment effect agreed to 11 digits before the
+change. Results move only at the level of rounding. A column whose length is at most 10⁻¹⁵ of
+the longest is still treated as zero.
+
 ## 3.6.0 (2026-12-18)
 
 A minor release: no public field, function or flag code is removed or renamed, and
