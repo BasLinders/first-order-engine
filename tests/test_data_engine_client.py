@@ -100,4 +100,3 @@ def test_from_client_uses_the_given_client(fake_google):
     assert engine._client is client
     with pytest.raises(RuntimeError, match="from_credentials"):
         engine.list_projects()
-
