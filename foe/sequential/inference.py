@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from foe.stats.group_sequential import repeated_p_value
-from foe.stats.mixture_sequential import mixture_interval_difference, mixture_interval_rate
+from foe.stats.mixture_sequential import mixture_intervals_difference, mixture_intervals_rate
 from foe.stats.sample_tests import rate_score_limit
 from foe.stats.score import score_interval_difference, score_interval_ratio
 
@@ -39,13 +39,14 @@ def always_valid(
         low, high = -1.0, 1.0
     else:
         low, high = -float(baseline_cr), 1.0 - float(baseline_cr)
+    if two_sample:
+        own_low, own_high = mixture_intervals_difference(x_var, n_var, x_ctrl, n_ctrl, tau, bound)
+    else:
+        own_low, own_high = mixture_intervals_rate(x_var, n_var, float(baseline_cr), tau, bound)
     out: List[Tuple[float, float]] = []
     empty = False
     for i in range(len(llr)):
-        if two_sample:
-            own = mixture_interval_difference(x_var[i], n_var[i], x_ctrl[i], n_ctrl[i], tau, bound)
-        else:
-            own = mixture_interval_rate(x_var[i], n_var[i], float(baseline_cr), tau, bound)
+        own = (float(own_low[i]), float(own_high[i]))
         if not empty:
             low, high = max(low, own[0]), min(high, own[1])
             empty = low > high

@@ -25,6 +25,8 @@ from foe.stats.group_sequential import (
 from foe.stats.mixture_sequential import (
     mixture_interval_difference,
     mixture_interval_rate,
+    mixture_intervals_difference,
+    mixture_intervals_rate,
     mixture_llr_difference,
     mixture_llr_rate,
 )
@@ -112,6 +114,26 @@ def test_each_looks_set_is_an_interval_with_the_bound_at_its_ends():
             if abs(end) < 1:
                 assert float(mixture_llr_difference(x_v, n_v, x_c, n_c, end, tau)) == \
                     pytest.approx(bound, abs=1e-8)
+
+
+def test_all_looks_at_once_equal_each_look_and_stay_below_the_bound():
+    rng = np.random.default_rng(11)
+    bound = math.log(40)
+    n_v = rng.integers(0, 30_000, 60).astype(float)
+    n_c = rng.integers(0, 30_000, 60).astype(float)
+    x_v, x_c = rng.binomial(n_v.astype(int), 0.04), rng.binomial(n_c.astype(int), 0.05)
+    tau = 1e-4
+    low, high = mixture_intervals_difference(x_v, n_v, x_c, n_c, tau, bound)
+    for i in range(60):
+        assert (low[i], high[i]) == mixture_interval_difference(x_v[i], n_v[i], x_c[i], n_c[i],
+                                                                tau, bound)
+        for end in (low[i], high[i]):
+            assert float(mixture_llr_difference(x_v[i], n_v[i], x_c[i], n_c[i], end, tau)) < bound
+    low, high = mixture_intervals_rate(x_v, n_v, 0.05, tau, bound)
+    for i in range(60):
+        assert (low[i], high[i]) == mixture_interval_rate(x_v[i], n_v[i], 0.05, tau, bound)
+        for end in (low[i], high[i]):
+            assert float(mixture_llr_rate(x_v[i], n_v[i], 0.05, end, tau)) < bound
 
 
 def test_one_sample_interval_stays_in_range():
