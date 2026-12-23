@@ -20,7 +20,7 @@ the increment's standard deviation.
 """
 
 import math
-from typing import List, Optional
+from typing import Callable, List, Optional, Sequence
 
 import numpy as np
 from scipy import special
@@ -35,6 +35,12 @@ TRUNCATION = 8.0
 MAX_POINTS = 6000
 # A spending increment at or below this cannot be resolved: the boundary is +inf.
 MIN_INCREMENT = 1e-15
+# The repeated p-value is searched on [MIN_P_VALUE, 1] (two-sided) or [MIN_P_VALUE, 0.5]
+# (one-sided, where the recursion keeps boundaries at or above 0); outside it is reported as
+# the nearer end, 1 above.
+MIN_P_VALUE = 1e-15
+# Relative tolerance of the repeated p-value (absolute on log alpha).
+P_VALUE_RTOL = 1e-8
 
 _SQRT_2PI = math.sqrt(2.0 * math.pi)
 
@@ -151,3 +157,47 @@ def boundaries(
         raise ValueError("information and cumulative_alpha must be 1-D and of equal length.")
     rec = ErrorSpendingBoundary(sides)
     return np.array([rec.add_look(i, a) for i, a in zip(info, spent)])
+
+
+def repeated_p_value(
+    information: Sequence[float],
+    spent_at: Callable[[float], Sequence[float]],
+    statistic: float,
+    sides: int = 2,
+) -> float:
+    r"""
+    The repeated p-value at the last of the looks ``information``: the smallest level
+    \(\alpha\) at which that look rejects, \(P_k = \inf\{\alpha : Z_k \ge c_k(\alpha)\}\)
+    (Jennison & Turnbull 2000, as stated by Zhao et al. 2023, arXiv:2311.15498, eq. 1, and Kluge
+    & Brannath 2026, arXiv:2605.12103, section 2).
+
+    ``spent_at(alpha)`` gives the cumulative alpha spent by each look of the same design run at
+    level alpha; ``statistic`` is \(|Z_k|\) for a two-sided test, or the signed statistic of a
+    one-sided one. \(c_k(\alpha)\) decreases in alpha (checked in the derivation note,
+    docs/dev/derivations/sequential-p-values.md, section 3.1), so the root is found by Brent's
+    method on log alpha in [MIN_P_VALUE, 1] (two-sided) or [MIN_P_VALUE, 0.5] (one-sided), to a
+    relative tolerance of P_VALUE_RTOL. A look that does not reject at the top of the range gives
+    1; one that rejects at MIN_P_VALUE gives MIN_P_VALUE.
+
+    The search starts at the nominal p-value of the look, \(2(1 - \Phi(Z_k))\) or
+    \(1 - \Phi(Z_k)\): the look's own exit probability is at most the alpha spent there, so
+    \(c_k(\alpha)\) is at least the fixed-horizon critical value and \(P_k\) at least the nominal
+    p-value.
+
+    Each evaluation reruns the boundary recursion over all the looks, about 5 to 7 per call.
+    """
+    info = np.asarray(information, dtype=float)
+    top = 0.0 if sides == 2 else math.log(0.5)
+    nominal = float(special.ndtr(-statistic)) * sides
+    low = math.log(max(MIN_P_VALUE, min(nominal, 1.0)))
+
+    def excess(log_alpha: float) -> float:
+        c = boundaries(info, spent_at(math.exp(log_alpha)), sides)[-1]
+        return c - statistic if math.isfinite(c) else math.inf
+
+    if excess(top) > 0:
+        return 1.0
+    if low >= top or excess(low) <= 0:
+        return max(MIN_P_VALUE, math.exp(min(low, top)))
+    root = brentq(lambda la: min(excess(la), 1e6), low, top, xtol=P_VALUE_RTOL)
+    return float(min(math.exp(root), 1.0))

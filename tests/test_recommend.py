@@ -320,3 +320,31 @@ def test_rationale_quotes_the_fields():
     rec = _with_rec(result)
     assert rec.rationale.startswith("Ship b.")
     assert f"p = {result.comparisons[0].p_value:.4f}" in rec.rationale
+
+
+def test_sequential_p_values_are_evidence():
+    """C1.17: the always-valid and repeated p-values, with the interval ends, as evidence."""
+    for result, kind in (
+        (_sequential((500, 700)), EvidenceKind.ALWAYS_VALID_P_VALUE),
+        (analyze(["a", "b"], [10_000] * 2, [500, 700], method="group_sequential",
+                 looks=_looks(["a", "b"], [10_000] * 2, [500, 700]),
+                 options={"max_visitors": 40_000}), EvidenceKind.REPEATED_P_VALUE),
+    ):
+        rec = _with_rec(result)
+        row = rec.by_variant[0]
+        kinds = {e.kind for e in row.evidence}
+        assert {kind, EvidenceKind.DIFF_CI_LOW, EvidenceKind.DIFF_CI_HIGH} <= kinds
+        p = next(e for e in row.evidence if e.kind == kind)
+        assert p.threshold == result.comparisons[0].analysis_settings.alpha_per_comparison
+        assert row.action == A.SHIP and p.value <= p.threshold
+        assert kind.value.replace("_p_value", "").replace("_", "-") + " p" in rec.rationale
+
+
+def test_results_without_sequential_p_values_keep_their_evidence():
+    result = _sequential((500, 700))
+    traj = result.comparisons[0]
+    looks = [lk.model_copy(update=dict(always_valid_p_value=None, ci_diff_low=None,
+                                       ci_diff_high=None)) for lk in traj.looks]
+    old = result.model_copy(update=dict(comparisons=[traj.model_copy(update=dict(looks=looks))]))
+    row = _with_rec(old).by_variant[0]
+    assert {e.kind for e in row.evidence} == {EvidenceKind.STATUS, EvidenceKind.LLR}

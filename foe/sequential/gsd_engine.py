@@ -20,6 +20,7 @@ from foe.sequential.engine import (
     look_counts,
     trajectory_hash,
 )
+from foe.sequential.inference import repeated_interval, repeated_p
 from foe.frequentist.flags import is_sparse
 from foe.core.models.flags import RiskFlag
 from foe.stats.group_sequential import (
@@ -125,6 +126,8 @@ class GSDEngine:
         spent_col: List[float] = []
         bound_col: List[float] = []
         status_col: List[str] = []
+        look_col: List[int] = []  # the row of the last look evaluated (-1: none yet)
+        looks: List[int] = []
         for i in range(len(info)):
             if not done:
                 if info[i] < last_info * (1.0 - 1e-12):
@@ -139,6 +142,7 @@ class GSDEngine:
                     )
                     bound = rec.add_look(float(info[i]), spent)
                     last_info = float(info[i])
+                    looks.append(i)
                     stat = abs(z_score[i]) if two_sided else sign * z_score[i]
                     if stat >= bound:
                         status, done = "significant", True
@@ -149,11 +153,26 @@ class GSDEngine:
             spent_col.append(spent)
             bound_col.append(bound)
             status_col.append(status)
+            look_col.append(looks[-1] if looks else -1)
+        p = 1.0
+        if looks:
+            last = looks[-1]
+            p = repeated_p(
+                [float(info[i]) for i in looks],
+                [float(t[i]) for i in looks],
+                lambda a, s: self.lan_demets_alpha_spent(a, s, spending_method, alternative),
+                float(abs(z_score[last]) if two_sided else sign * z_score[last]),
+                2 if two_sided else 1,
+                alpha,
+                status_col[-1] == "significant",
+            )
         return {
             "information_fraction": t,
             "alpha_spent": spent_col,
             "z_bound": bound_col,
             "status": status_col,
+            "look": look_col,
+            "repeated_p_value": p,
         }
 
     def process_test_trajectory(
@@ -260,6 +279,11 @@ class GSDEngine:
             cols = self._evaluate(
                 n_var, n_ctrl, z_score, level, max_visitors, spending_method, alternative
             )
+            rows = look_counts(frame)
+            intervals = {
+                row: _interval(rows, row, cols["z_bound"], baseline_cr, alternative)
+                for row in set(cols["look"])
+            }
             looks = [
                 GroupSequentialLook(
                     **counts,
@@ -268,8 +292,9 @@ class GSDEngine:
                     alpha_spent=float(cols["alpha_spent"][i]),
                     z_bound=float(cols["z_bound"][i]),
                     status=cols["status"][i],
+                    **intervals[cols["look"][i]],
                 )
-                for i, counts in enumerate(look_counts(frame))
+                for i, counts in enumerate(rows)
             ]
             results.append(GroupSequentialTrajectory(
                 variant_name=variant,
@@ -277,9 +302,22 @@ class GSDEngine:
                 baseline_cr=None if two_sample else float(baseline_cr),
                 looks=looks,
                 risk_flags=_sparse_flags(looks[-1]),
+                repeated_p_value=float(cols["repeated_p_value"]),
                 analysis_settings=settings,
             ))
         return results
+
+
+def _interval(rows, row: int, bounds, baseline_cr, alternative) -> dict:
+    """The repeated interval of the look at ``row`` (-1: before any look, the whole range)."""
+    c = rows[max(row, 0)]
+    ends = repeated_interval(
+        c["conversions"], c["visitors"], c.get("control_conversions"),
+        c.get("control_visitors"), baseline_cr,
+        float(bounds[row]) if row >= 0 else math.inf, AlternativeHypothesis(alternative).value,
+    )
+    keys = ("ci_diff_low", "ci_diff_high", "ci_relative_low", "ci_relative_high")
+    return {k: float(v) for k, v in zip(keys, ends)}
 
 
 def _sparse_flags(look: GroupSequentialLook) -> List[RiskFlag]:

@@ -5,6 +5,7 @@ from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.settings import Correction, echo
 from foe.core.models.trajectory import SequentialLook, SequentialTrajectory
 from foe.stats.distributions import norm
+from foe.sequential.inference import always_valid
 from typing import Any, Dict, List, Optional, Tuple, Union
 from enum import Enum
 
@@ -26,6 +27,11 @@ class SequentialEngine:
     variance is plugged in, so the false-positive guarantee is approximate; the calibration
     suite (tests/calibration/test_msprt.py) measures it. The lower (futility) boundary
     log(beta) is FOE's own addition and has no error guarantee below the MDE.
+
+    Each look also reports the always-valid p-value of their Theorem 1, the running minimum of
+    1 / Lambda, and the always-valid interval of their Proposition 1 for the difference, the LLR
+    inverted at the restricted rates and intersected over the looks so far (roadmap C1.17,
+    docs/dev/derivations/sequential-p-values.md, section 2).
     """
 
     # ------------------------------------------------------------------ #
@@ -381,6 +387,15 @@ class SequentialEngine:
                 - est_beta: 1 - power.
                 - status: winner, significant_loss, loser (futility), continue or cap_reached
                   (max_visitors reached, challenger visitors).
+                - always_valid_p_value: min(1, min over looks so far of exp(-llr)), unadjusted:
+                  at most alpha / num_variants exactly when a look so far crossed upper_bound.
+                - ci_diff_low, ci_diff_high: the always-valid interval for observed_diff's
+                  estimand at level 1 - alpha / num_variants, {theta : llr(theta) <
+                  upper_bound} intersected over the looks so far, with the variance at the
+                  restricted rates (at theta = 0 the test's own); it excludes 0 exactly when a
+                  look so far crossed. If the intersection is empty (the effect changed during
+                  the test), the look's own interval. Within [-1, 1] (one sample: [-baseline_cr,
+                  1 - baseline_cr]).
 
                 analysis_settings: alpha, alpha_per_comparison (alpha / num_variants),
                 correction, alternative (two-sided: the statistic depends on the squared
@@ -443,6 +458,7 @@ class SequentialEngine:
                 power = self.calculate_instantaneous_power_vectorized(
                     n_var=n_var, p0=baseline_cr, mde=mde, alpha=alpha, n_ctrl=None
                 )
+            p_value, ci = always_valid(llr, frame, tau, upper, baseline_cr, two_sample)
             status = self._assign_status(
                 pd.DataFrame(
                     {"llr": llr, "observed_diff": observed_diff, "visitors": n_var}
@@ -459,6 +475,9 @@ class SequentialEngine:
                     power=float(power[i]),
                     est_beta=float(1.0 - power[i]),
                     status=status[i],
+                    always_valid_p_value=float(p_value[i]),
+                    ci_diff_low=float(ci[i][0]),
+                    ci_diff_high=float(ci[i][1]),
                 )
                 for i, counts in enumerate(look_counts(frame))
             ]

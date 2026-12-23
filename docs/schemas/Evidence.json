@@ -10,7 +10,9 @@
         "diff_ci_high",
         "llr",
         "z_score",
-        "status"
+        "status",
+        "always_valid_p_value",
+        "repeated_p_value"
       ],
       "title": "EvidenceKind",
       "type": "string"

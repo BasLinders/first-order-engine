@@ -284,12 +284,66 @@ def score_interval_ratio(x1, n1, x2, n2, z: float, phi: float = 1.0) -> tuple:
     return low, high
 
 
+def difference_restricted_rates(x1, n1, x2, n2, theta):
+    """
+    Restricted maximum-likelihood rates (p1, p2) under p1 - p2 = theta, elementwise: the same
+    cubic as ``score_z_difference`` (Laud 2017, Appendix A.1; Miettinen & Nurminen 1985),
+    solved for the smaller arm's rate and polished by Newton steps. Needs n1, n2 > 0.
+    """
+    x1, n1, x2, n2, theta = np.broadcast_arrays(
+        *(np.asarray(a, dtype=float) for a in (x1, n1, x2, n2, theta))
+    )
+    swap = n1 < n2
+    # Solve with arm 1 the larger: (x1, n1, x2, n2, theta) -> (x2, n2, x1, n1, -theta).
+    a1, m1 = np.where(swap, x2, x1), np.where(swap, n2, n1)
+    a2, m2 = np.where(swap, x1, x2), np.where(swap, n1, n2)
+    th = np.where(swap, -theta, theta)
+    big_n, x = m1 + m2, a1 + a2
+    a = big_n
+    b = (m1 + 2.0 * m2) * th - big_n - x
+    c = (m2 * th - big_n - 2.0 * a2) * th + x
+    d = a2 * th * (1.0 - th)
+    v = b**3 / (3.0 * a) ** 3 - b * c / (6.0 * a * a) + d / (2.0 * a)
+    u = np.copysign(np.sqrt(np.maximum(b * b / (3.0 * a) ** 2 - c / (3.0 * a), 0.0)), v)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        w = (np.pi + np.arccos(np.clip(v / u**3, -1.0, 1.0))) / 3.0
+    p2 = np.where(u == 0.0, -b / (3.0 * a), 2.0 * u * np.cos(w) - b / (3.0 * a))
+    lo, hi = np.maximum(0.0, -th), np.minimum(1.0, 1.0 - th)
+    for _ in range(3):
+        f = ((a * p2 + b) * p2 + c) * p2 + d
+        slope = (3.0 * a * p2 + 2.0 * b) * p2 + c
+        with np.errstate(divide="ignore", invalid="ignore"):
+            q = p2 - f / slope
+        ok = (f != 0.0) & (slope != 0.0) & np.isfinite(q) & (q >= lo) & (q <= hi)
+        p2 = np.where(ok, q, p2)
+    p2 = np.clip(p2, 0.0, 1.0)
+    p1 = np.clip(p2 + th, 0.0, 1.0)
+    return np.where(swap, p2, p1), np.where(swap, p1, p2)
+
+
+def score_z_difference_array(x1, n1, x2, n2, theta, phi: float = 1.0) -> np.ndarray:
+    """
+    ``score_z_difference`` elementwise over arrays of counts and theta: the corrected score
+    Z(theta) for H0: p1 - p2 = theta at the restricted rates. Needs n1, n2 > 0.
+    """
+    x1, n1, x2, n2, theta = np.broadcast_arrays(
+        *(np.asarray(a, dtype=float) for a in (x1, n1, x2, n2, theta))
+    )
+    p1, p2 = difference_restricted_rates(x1, n1, x2, n2, theta)
+    big_n = n1 + n2
+    v = (p1 * (1.0 - p1) / n1 + p2 * (1.0 - p2) / n2) * big_n / (big_n - 1.0)
+    mu3 = p1 * (1 - p1) * (1 - 2 * p1) / n1**2 - p2 * (1 - p2) * (1 - 2 * p2) / n2**2
+    return corrected_score(x1 / n1 - x2 / n2 - theta, v * phi, mu3 * phi**1.5)
+
+
 __all__ = [
     "corrected_score",
+    "difference_restricted_rates",
     "one_sample_score_z",
     "score_interval_difference",
     "score_interval_ratio",
     "score_z_difference",
+    "score_z_difference_array",
     "score_z_ratio",
     "two_sample_score_z",
 ]
