@@ -4,7 +4,7 @@ Status: **sequential tests of means and ratio metrics implemented 2026-12-24, re
 adjustment (§5) implemented 2026-12-24, the Bayesian model (§6) implemented 2026-12-24**: B2 is
 complete; decisions in §12. Settled during implementation of the Bayesian model:
 
-- **Where it lives:** `foe/bayesian/means.py` (per-arm statistics `ArmStats` from values or sums,
+- **Where it's located:** `foe/bayesian/means.py` (per-arm statistics `ArmStats` from values or sums,
   the route rule, the Normal-Inverse-χ² posterior and the weighted draws) behind
   `BayesianEngine.run_mean_analysis` and `run_mean_analysis_from_sums`; the prior
   `NormalInverseGammaPrior` (μ₀, κ₀, ν₀, σ₀²) in `foe/bayesian/priors.py`; `MeanRoute`,
@@ -44,7 +44,7 @@ complete; decisions in §12. Settled during implementation of the Bayesian model
 
 Settled during implementation of the regression adjustment:
 
-- **Where it lives:** `foe/stats/adjusted_mean.py` (`adjusted_means`) computes both arms' slopes,
+- **Where it's located:** `foe/stats/adjusted_mean.py` (`adjusted_means`) computes both arms' slopes,
   adjusted means, variances and covariance from the six sums per arm; `foe.sequential.means`
   takes the three covariate columns (`sum_covariate`, `sum_covariate_sq`, `sum_covariate_cross`)
   as the metric kind "adjusted_mean". Some but not all of them, or them with the denominator
@@ -69,7 +69,7 @@ Settled during implementation of the regression adjustment:
 
 Settled during implementation of the sequential tests:
 
-- **Where it lives:** the per-arm estimate and variance from the sums in
+- **Where it's located:** the per-arm estimate and variance from the sums in
   `foe/stats/ratio_metric.py` (`ratio_estimates`, B1's estimate over arrays; a mean is the ratio
   with every denominator 1); the closed-form interval in `foe/stats/mixture_sequential.py`
   (`mixture_intervals_plugin`); the engines' code in `foe/sequential/means.py`, behind
