@@ -126,7 +126,8 @@ class GroupSequentialLook(FoeModel):
     )
 
 
-_RATIO_ONLY = "None for a mean per unit."
+_RATIO_ONLY = "None but for a ratio."
+_COVARIATE_ONLY = "None but for an adjusted mean."
 
 
 class _MeanSums(FoeModel):
@@ -147,17 +148,32 @@ class _MeanSums(FoeModel):
     sum_cross: Optional[float] = Field(
         default=None, description="Ratio: sum of value times denominator. " + _RATIO_ONLY
     )
+    sum_covariate: Optional[float] = Field(
+        default=None,
+        description="Adjusted mean: sum of the units' pre-period covariate. " + _COVARIATE_ONLY,
+    )
+    sum_covariate_sq: Optional[float] = Field(
+        default=None, description="Adjusted mean: sum of the squared covariate. " + _COVARIATE_ONLY
+    )
+    sum_covariate_cross: Optional[float] = Field(
+        default=None,
+        description="Adjusted mean: sum of covariate times value to date. " + _COVARIATE_ONLY,
+    )
     control_units: int = Field(..., description="Cumulative units of the control.")
     control_sum: float
     control_sum_sq: float
     control_sum_denominator: Optional[float] = None
     control_sum_denominator_sq: Optional[float] = None
     control_sum_cross: Optional[float] = None
+    control_sum_covariate: Optional[float] = None
+    control_sum_covariate_sq: Optional[float] = None
+    control_sum_covariate_cross: Optional[float] = None
     estimate: Optional[float] = Field(
         default=None,
         description=(
-            "The challenger's mean per unit (sum / units) or ratio (sum / sum_denominator); "
-            "None without units or with a zero denominator."
+            "The challenger's mean per unit (sum / units), ratio (sum / sum_denominator) or "
+            "adjusted mean (Lin's fitted mean at the covariate mean over both arms); None "
+            "without units or with a zero denominator."
         ),
     )
     control_estimate: Optional[float] = Field(
@@ -169,8 +185,10 @@ class _MeanSums(FoeModel):
     variance: Optional[float] = Field(
         default=None,
         description=(
-            "Variance of observed_diff: Welch's s²/n per arm, or the delta-method variance of "
-            "each ratio, summed. None when an arm has fewer than 2 units or no denominator."
+            "Variance of observed_diff: Welch's s²/n per arm, the delta-method variance of "
+            "each ratio, summed, or for an adjusted mean the residual variances per arm plus "
+            "the covariate mean's term. None when an arm has fewer than 2 units or no "
+            "denominator."
         ),
     )
 

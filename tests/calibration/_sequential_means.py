@@ -8,7 +8,11 @@ challenger visitors arrive; 5% of them buy, with spend lognormal (mean 1, shape 
 (generalized Pareto from 0, mean 1, shape xi), the challenger's scaled by 1 + lift. Ratio metrics
 (section 7.3): buyers arrive daily, with 1 + Poisson(0.2) ("single") or Geometric(0.25)
 ("heavy") orders, log order value 4 + u + e with a buyer effect u ~ N(0, sigma_u) and
-e ~ N(0, 0.8); each buyer's orders fall on the day of arrival.
+e ~ N(0, 0.8); each buyer's orders fall on the day of arrival. Regression adjustment (section 7.4):
+each visitor has a value v ~ Gamma(k, 1/k), pre-period purchases Poisson(lam v) and test purchases
+Poisson(0.05 v), each purchase lognormal (mean 1, shape sigma); the covariate W is pre-period
+revenue, Y test revenue. In the slope-change null the challenger's test purchases are Poisson(0.05),
+the same mean without the link to v.
 
 The trajectories are the cumulative sums the engines take, turned into each look's estimates and
 variances with the engines' own primitive (``foe.stats.ratio_metric.ratio_estimates``, as
@@ -25,6 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from foe.stats.adjusted_mean import adjusted_means
 from foe.stats.ratio_metric import ratio_estimates
 
 ALPHA = 0.05
@@ -114,6 +119,69 @@ def ratio_looks(rng, reps, days, per_day, ratio, kind, sigma_u, lift=0.0) -> Loo
     r_c, v_c, _, _ = ratio_estimates(*c)
     r_v, v_v, _, _ = ratio_estimates(*v)
     return Looks(v[0], c[0], r_v, r_c, v_v, v_c)
+
+
+@dataclass(frozen=True)
+class AdjustedLooks:
+    """Lin's adjusted looks (``adjusted``, the engine's primitive), the variance without the
+    population term, and the unadjusted Welch looks of the same draws (``plain``)."""
+
+    adjusted: Looks
+    covariance: np.ndarray
+    variance_no_term: np.ndarray
+    plain: Looks
+
+    @property
+    def diff(self) -> np.ndarray:
+        return self.adjusted.diff
+
+    @property
+    def variance(self) -> np.ndarray:
+        return np.maximum(self.adjusted.variance - 2.0 * self.covariance, 0.0)
+
+
+def _lognormal_sums(rng, counts, sigma):
+    """Per entry of ``counts``, the sum of that many lognormal(mean 1, shape sigma) draws."""
+    flat = counts.ravel()
+    ids = np.repeat(np.arange(flat.size), flat)
+    v = rng.lognormal(-0.5 * sigma * sigma, sigma, ids.size)
+    return np.bincount(ids, weights=v, minlength=flat.size).reshape(counts.shape)
+
+
+def _adjusted_arm(rng, reps, days, per_day, k, lam, sigma, linked, scale):
+    """Cumulative units and sums (Y, Y², W, W², WY) per replicate and day for one arm."""
+    shape = (reps, days, per_day)
+    v = rng.gamma(k, 1.0 / k, shape)
+    w = _lognormal_sums(rng, rng.poisson(lam * v), sigma)
+    y = scale * _lognormal_sums(rng, rng.poisson(BUY * v if linked else BUY, shape), sigma)
+
+    def cum(x):
+        return x.sum(2).cumsum(1)
+
+    units = np.arange(1, days + 1) * float(per_day)
+    return units, cum(y), cum(y * y), cum(w), cum(w * w), cum(w * y)
+
+
+def adjusted_looks(rng, reps, days, daily, ratio, k, lam, sigma, slope_change=False,
+                   lift=0.0) -> AdjustedLooks:
+    """Per-visitor revenue with a pre-period covariate, scored adjusted and unadjusted."""
+    c = _adjusted_arm(rng, reps, days, daily, k, lam, sigma, True, 1.0)
+    v = _adjusted_arm(rng, reps, days, max(1, round(daily * ratio)), k, lam, sigma,
+                      not slope_change, 1.0 + lift)
+    a = adjusted_means(v, c)
+    # The population term's share: (b_var - b_ctrl)² P = b_var² P + b_ctrl² P - 2 b_var b_ctrl P,
+    # recovered from P = cov / (b_var b_ctrl) would divide by 0, so it is recomputed.
+    big_n = v[0] + c[0]
+    w = (v[3] + c[3]) / big_n
+    spread = np.maximum(v[4] + c[4] - big_n * w * w, 0.0) / big_n ** 2
+    no_term = (a.variance_var - a.slope ** 2 * spread) + (
+        a.variance_ctrl - a.control_slope ** 2 * spread)
+    adjusted = Looks(v[0], c[0], a.estimate, a.control_estimate, a.variance_var,
+                     a.variance_ctrl)
+    r_c, v_c, _, _ = ratio_estimates(c[0], c[1], c[0], c[2], c[0], c[1])
+    r_v, v_v, _, _ = ratio_estimates(v[0], v[1], v[0], v[2], v[0], v[1])
+    plain = Looks(v[0], c[0], r_v, r_c, v_v, v_c)
+    return AdjustedLooks(adjusted, a.covariance, no_term, plain)
 
 
 def true_order_value(sigma_u: float) -> float:

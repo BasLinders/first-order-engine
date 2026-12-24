@@ -1,8 +1,33 @@
 # Means and ratio metrics: sequential tests, regression adjustment and a Bayesian model (roadmap item B2)
 
-Status: **sequential tests of means and ratio metrics implemented 2026-12-24**; regression
-adjustment (§5) and the Bayesian model (§6) to follow; decisions in §12. Settled during
-implementation of the sequential tests:
+Status: **sequential tests of means and ratio metrics implemented 2026-12-24, regression
+adjustment (§5) implemented 2026-12-24**; the Bayesian model (§6) to follow; decisions in §12.
+Settled during implementation of the regression adjustment:
+
+- **Where it lives:** `foe/stats/adjusted_mean.py` (`adjusted_means`) computes both arms' slopes,
+  adjusted means, variances and covariance from the six sums per arm; `foe.sequential.means`
+  takes the three covariate columns (`sum_covariate`, `sum_covariate_sq`, `sum_covariate_cross`)
+  as the metric kind "adjusted_mean". Some but not all of them, or them with the denominator
+  columns, raise `ValueError`.
+- **The covariate mean is that of the pair:** each challenger is compared with the control at
+  the covariate mean of the two arms, as §5.1 has it. With several challengers each comparison
+  has its own w̄; `run_lin_adjustment` centres on all rows.
+- **A covariate constant in an arm** (its centred sum of squares at most 10⁻¹² of the raw one):
+  slope 0, so the arm's mean is its plain mean (§8). A covariate constant in both arms gives the
+  unadjusted test exactly.
+- **Relative lift:** Fieller's interval with the arms' covariance β̂_var β̂_ctrl P (§5.1).
+- **Measured** (calibration module `test_sequential_adjusted`, the cells of §7.4 at 10,000
+  trajectories a design, about 3.5 minutes on 4 processes): the mSPRT at most 0.8%, the
+  group-sequential test 3.7–5.3% with equal arms and up to 10.4% with a 1:4 split (unadjusted
+  on the same draws 10.2%), fixed-horizon at the last look up to 8.0%; adjusted and unadjusted
+  rates within 0.55 points in every cell; variance at the last look 0.74–1.00 of the unadjusted.
+  Slope-change null, group-sequential test with equal arms at k = 0.05: 4.6–5.2% with the
+  population term, 6.0–6.3% without (fixed horizon 4.7–5.2% and 6.0–6.2%). Interval
+  non-coverage at a 10% lift: always-valid at most 0.4%, repeated 4.4–5.2% (difference and
+  relative lift). 20 strict expected failures, all group-sequential with a quarter of the
+  visitors in the challenger. R notebook 24 part E: 274 checks.
+
+Settled during implementation of the sequential tests:
 
 - **Where it lives:** the per-arm estimate and variance from the sums in
   `foe/stats/ratio_metric.py` (`ratio_estimates`, B1's estimate over arrays; a mean is the ratio
@@ -211,9 +236,12 @@ Each arm gets its own slope β̂_a = s_{WY,a} / s²_{W,a}. With the covariate me
   V = S²_var/n_var + S²_ctrl/n_ctrl + (β̂_var − β̂_ctrl)² s²_W / N,
 
 with S²_a = s²_{Y,a} − 2β̂_a s_{WY,a} + β̂_a² s²_{W,a} the arm's residual variance and N = n_var +
-n_ctrl. The last term is the population term of Ye, Shao, Yi & Zhao (2023, §3.4) that C1.13 added:
-the variance of the covariate mean, which the residual variances leave out when the challenger
-changes the slope. Everything comes from per-arm sums: units, ΣY, ΣY², ΣW, ΣW², ΣWY, cumulative
+n_ctrl; s²_W here is Σ(W − w̄)²/N over both arms' units, so the last term is
+P(β̂_var − β̂_ctrl)² with P = Σ(W − w̄)²/N², the same P as `run_lin_adjustment`. It is the
+population term of Ye, Shao, Yi & Zhao (2023, §3.4) that C1.13 added: the variance of the covariate
+mean, which the residual variances leave out when the challenger changes the slope. The covariate
+mean is shared, so each arm's mean has variance S²_a/n_a + β̂_a² P and the two have covariance
+β̂_var β̂_ctrl P; Fieller's interval for the relative lift (§4.3) uses both. Everything comes from per-arm sums: units, ΣY, ΣY², ΣW, ΣW², ΣWY, cumulative
 over the units' totals to date. W is fixed per unit, so only the Y sums change between looks.
 
 ### 5.2 Why it holds
@@ -521,7 +549,11 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
   - `test_sequential_ratio`: the cells of §7.3 with B1's tail check per side (each side at most
     α/2), for both tests, and the three intervals at a 5% lift.
   - Each module checks that its bulk simulation scores trajectories as the engine does.
-  - `test_sequential_adjusted`: the cells of §7.4 and the slope-change null.
+  - `test_sequential_adjusted`: the cells of §7.4 and the slope-change null (k = 0.05 and 0.2,
+    both splits, both volumes), 10,000 trajectories a design; interval coverage at a 10% lift
+    on the equal-arm cells with σ = 1. Reference rows: the unadjusted tests and the tests
+    without the population term on the same draws, Lin's fixed-horizon z at the last look, and
+    the variance ratio.
   - `test_bayesian_means`: each tail of §7.5 at most 5% within 4 standard errors, per route on the
     data the route is taken for; the model on the values with unequal arms as strict expected
     failures. Reliability with the lift prior the world is drawn from (gate, as C1.7), and with the
@@ -530,10 +562,11 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
   variance from a cluster-robust `lm`, the mixture LLR by numerical integration and its inversion
   by `uniroot` intersected over the looks, the first group-sequential boundary from the spending
   function, the repeated intervals with Fieller's by `polyroot`, and decisions on R's own null
-  trajectories (596 checks). To follow in the same notebook: the adjusted estimate and its
-  variance with the population term; the posterior parameters of §6.1 against the formulas
-  written out independently, and P(beat control) by numerical integration of the two t
-  densities. The later group-sequential boundaries have their oracle in notebook 09 (C1.8).
+  trajectories (596 checks); in part E the adjusted estimate against `lm(y ~ arm * I(w − w̄))`,
+  its variance with the population term from per-arm `lm` fits, and Fieller's interval with the
+  arms' covariance (274 checks). To follow in the same notebook: the posterior parameters of
+  §6.1 against the formulas written out independently, and P(beat control) by numerical
+  integration of the two t densities. The later group-sequential boundaries have their oracle in notebook 09 (C1.8).
 
 ## 11. Sources
 

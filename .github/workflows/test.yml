@@ -219,6 +219,7 @@ jobs:
           - test_recommendation_sequential
           - test_recommendation_group_sequential
           - test_sample_tests
+          - test_sequential_adjusted
           - test_sequential_ratio
           - test_tail_sample_size
     steps:

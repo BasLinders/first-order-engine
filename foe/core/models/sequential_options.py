@@ -30,10 +30,12 @@ class GroupSequentialStatus(str, Enum):
 
 
 class MetricKind(str, Enum):
-    """What a sequential test of sums compares: a mean per unit, or a ratio of totals."""
+    """What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean
+    per unit adjusted for a pre-period covariate (Lin's interacted estimator)."""
 
     MEAN = "mean"
     RATIO = "ratio"
+    ADJUSTED_MEAN = "adjusted_mean"
 
 
 __all__ = ["GSDSpendingMethod", "GroupSequentialStatus", "MetricKind", "SequentialStatus"]

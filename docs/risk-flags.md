@@ -79,6 +79,8 @@ rest is measured by the calibration suite, at a nominal 5%, with equal means:
 | per visitor, daily looks, a quarter of the control and the heavier tail in it | group-sequential | 26.2% at 200 a day, 13.2% at 2,000, 8.1% at 10,000 |
 | revenue per order (ratio of totals), daily looks, equal buyers per arm | mSPRT; group-sequential | each side at most 0.9%; each side 1.9%–2.9% |
 | revenue per order, a quarter of the buyers in the challenger | mSPRT; group-sequential | one side up to 7.0% at 10 buyers a day (2.5% at 200); one side 13.0% at 10, 8.1% at 50, 5.7% at 200 |
+| per visitor, daily looks, adjusted for pre-period revenue (one covariate), equal arms | mSPRT; group-sequential | at most 0.5%; 3.7%–5.3% |
+| per visitor, daily looks, adjusted for pre-period revenue, a quarter of the control | mSPRT; group-sequential | at most 0.8%; up to 10.4% at 200 control visitors a day, 7.8% at 1,000 (unadjusted on the same data 10.2%) |
 
 The error is largest when the smaller arm has the heavier tail, and shrinks as the arms grow; the
 Gamma route also errs with equal arms when they are small and the tail is heavy. To

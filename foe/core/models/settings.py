@@ -164,7 +164,10 @@ class AnalysisSettings(FoeModel):
     )
     metric_kind: Optional[MetricKind] = Field(
         default=None,
-        description="What a sequential test of sums compared: a mean per unit or a ratio.",
+        description=(
+            "What a sequential test of sums compared: a mean per unit, a ratio, or a mean "
+            "adjusted for a pre-period covariate."
+        ),
     )
     type_ii_error: Optional[float] = Field(
         default=None, description="Type II error that sets the sequential futility boundary."

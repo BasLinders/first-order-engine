@@ -285,7 +285,7 @@
             }
           ],
           "default": null,
-          "description": "What a sequential test of sums compared: a mean per unit or a ratio."
+          "description": "What a sequential test of sums compared: a mean per unit, a ratio, or a mean adjusted for a pre-period covariate."
         },
         "n_samples": {
           "anyOf": [
@@ -750,10 +750,11 @@
       "type": "object"
     },
     "MetricKind": {
-      "description": "What a sequential test of sums compares: a mean per unit, or a ratio of totals.",
+      "description": "What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean\nper unit adjusted for a pre-period covariate (Lin's interacted estimator).",
       "enum": [
         "mean",
-        "ratio"
+        "ratio",
+        "adjusted_mean"
       ],
       "title": "MetricKind",
       "type": "string"

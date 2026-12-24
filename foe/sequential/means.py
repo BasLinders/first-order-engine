@@ -1,12 +1,13 @@
 """
 Sequential tests of a mean or ratio metric from cumulative sums (roadmap item B2): the mixture
 sequential test (mSPRT) and the group-sequential test with a plug-in variance, Welch's s²/n per
-arm for a mean per unit and the delta-method variance of B1 for a ratio of totals. The variance
-is not pooled: under H0 the means are equal but the spreads need not be.
+arm for a mean per unit, the delta-method variance of B1 for a ratio of totals, and Lin's
+interacted estimator with the population term for a mean adjusted for a pre-period covariate.
+The variance is not pooled: under H0 the means are equal but the spreads need not be.
 
 The engines' public methods (``SequentialEngine.process_mean_trajectory``,
 ``GSDEngine.process_mean_trajectory``) call the functions here. Derivation and evidence:
-docs/dev/derivations/sequential-means.md, sections 2-4 and 8.
+docs/dev/derivations/sequential-means.md, sections 2-5 and 8.
 """
 
 import math
@@ -28,6 +29,7 @@ from foe.core.models.trajectory import (
 )
 from foe.sequential.frames import TestType, challenger_frames, look_counts, trajectory_hash
 from foe.sequential.inference import running_intersection
+from foe.stats.adjusted_mean import adjusted_means
 from foe.stats.distributions import norm
 from foe.stats.mixture_sequential import mixture_intervals_plugin, mixture_llr
 from foe.stats.ratio import fieller_interval
@@ -35,6 +37,7 @@ from foe.stats.ratio_metric import ratio_estimates
 
 MEAN_COLUMNS = ("units", "sum", "sum_sq")
 RATIO_COLUMNS = ("sum_denominator", "sum_denominator_sq", "sum_cross")
+COVARIATE_COLUMNS = ("sum_covariate", "sum_covariate_sq", "sum_covariate_cross")
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class MeanLooks:
     variance_ctrl: np.ndarray
     observed_diff: np.ndarray  # 0 when either estimate is not defined
     variance: np.ndarray  # nan when either arm's variance is not defined
+    covariance: np.ndarray  # of the two estimates: 0 but for an adjusted mean
 
     @property
     def informative(self) -> np.ndarray:
@@ -59,11 +63,13 @@ def metric_frames(
 ) -> Tuple[MetricKind, Tuple[str, ...], List[Tuple[Any, pd.DataFrame]]]:
     """
     The metric kind, its sum columns and each challenger's frame (``challenger_frames``):
-    a ratio when df has the three denominator columns, a mean per unit when it has none.
+    a ratio when df has the three denominator columns, an adjusted mean when it has the three
+    covariate columns, a mean per unit when it has neither.
 
     Raises:
-        ValueError: If a column is missing, only some denominator columns are given, units
-            are not whole numbers >= 0, or units decrease between dates in an arm.
+        ValueError: If a column is missing, only some denominator or covariate columns are
+            given, both sets are given, units are not whole numbers >= 0, or units decrease
+            between dates in an arm.
     """
     missing = sorted({"measurement_date", "variant_name", *MEAN_COLUMNS} - set(df.columns))
     if missing:
@@ -73,8 +79,22 @@ def metric_frames(
         raise ValueError(
             f"A ratio metric needs all of {list(RATIO_COLUMNS)}; df has only {given}."
         )
-    kind = MetricKind.RATIO if given else MetricKind.MEAN
-    columns = MEAN_COLUMNS + (RATIO_COLUMNS if given else ())
+    covariate = [c for c in COVARIATE_COLUMNS if c in df.columns]
+    if covariate and len(covariate) < len(COVARIATE_COLUMNS):
+        raise ValueError(
+            f"A covariate needs all of {list(COVARIATE_COLUMNS)}; df has only {covariate}."
+        )
+    if given and covariate:
+        raise ValueError(
+            "A ratio metric with a covariate is not supported: give either the denominator "
+            "or the covariate columns."
+        )
+    if given:
+        kind, columns = MetricKind.RATIO, MEAN_COLUMNS + RATIO_COLUMNS
+    elif covariate:
+        kind, columns = MetricKind.ADJUSTED_MEAN, MEAN_COLUMNS + COVARIATE_COLUMNS
+    else:
+        kind, columns = MetricKind.MEAN, MEAN_COLUMNS
     units = df["units"].to_numpy(dtype=float)
     if not (np.all(np.isfinite(units)) and np.all(units >= 0) and np.all(units == np.round(units))):
         raise ValueError("units must be whole numbers >= 0.")
@@ -99,8 +119,31 @@ def _arm(frame: pd.DataFrame, prefix: str, kind: MetricKind):
     return ratio_estimates(k, s, n, ss, nn, sn)
 
 
+def _adjusted(frame: pd.DataFrame) -> MeanLooks:
+    """Lin's adjusted means at the pair's covariate mean, with the population term."""
+    sums = [
+        tuple(frame[prefix + c].to_numpy(dtype=float) for c in MEAN_COLUMNS + COVARIATE_COLUMNS)
+        for prefix in ("", "control_")
+    ]
+    a = adjusted_means(*sums)
+    defined = np.isfinite(a.estimate) & np.isfinite(a.control_estimate)
+    return MeanLooks(
+        estimate=a.estimate,
+        control_estimate=a.control_estimate,
+        variance_var=a.variance_var,
+        variance_ctrl=a.variance_ctrl,
+        observed_diff=np.where(defined, a.estimate - a.control_estimate, 0.0),
+        # Var(m_var - m_ctrl) = S²_var/n_var + S²_ctrl/n_ctrl + (b_var - b_ctrl)² P, clipped
+        # at 0 against rounding.
+        variance=np.maximum(a.variance_var + a.variance_ctrl - 2.0 * a.covariance, 0.0),
+        covariance=a.covariance,
+    )
+
+
 def mean_looks(frame: pd.DataFrame, kind: MetricKind) -> MeanLooks:
-    """The estimates and Welch / delta-method variances at every look of one frame."""
+    """The estimates and variances (Welch, delta-method or Lin's) at every look of a frame."""
+    if kind == MetricKind.ADJUSTED_MEAN:
+        return _adjusted(frame)
     r_v, v_v, def_v, _ = _arm(frame, "", kind)
     r_c, v_c, def_c, _ = _arm(frame, "control_", kind)
     defined = def_v & def_c
@@ -111,6 +154,7 @@ def mean_looks(frame: pd.DataFrame, kind: MetricKind) -> MeanLooks:
         variance_ctrl=v_c,
         observed_diff=np.where(defined, r_v - r_c, 0.0),
         variance=v_v + v_c,
+        covariance=np.zeros_like(v_v),
     )
 
 
@@ -230,7 +274,8 @@ def _repeated_interval(
 ) -> Dict[str, float]:
     """
     The repeated interval at the look in ``row`` (section 4.3): observed_diff +- c sqrt(V) for
-    the difference, Fieller's interval at c for the ratio of the means, minus 1. The open side
+    the difference, Fieller's interval at c for the ratio of the means (with their covariance,
+    nonzero for an adjusted mean), minus 1. The open side
     of a one-sided test, an infinite c and a look without variance give (-inf, inf).
     """
     ends = [-math.inf, math.inf, -math.inf, math.inf]
@@ -246,7 +291,8 @@ def _repeated_interval(
             half = _agreeing(bound * sd, -d, -z >= bound)
         ratio = fieller_interval(
             float(looks.estimate[row]), float(looks.control_estimate[row]),
-            float(looks.variance_var[row]), float(looks.variance_ctrl[row]), 0.0, bound,
+            float(looks.variance_var[row]), float(looks.variance_ctrl[row]),
+            float(looks.covariance[row]), bound,
         )
         ends = [d - half, d + half, ratio.low - 1.0, ratio.high - 1.0]
         if alternative == AlternativeHypothesis.GREATER:
@@ -327,6 +373,7 @@ def gsd_mean_trajectories(
 
 
 __all__: Sequence[str] = [
+    "COVARIATE_COLUMNS",
     "MEAN_COLUMNS",
     "RATIO_COLUMNS",
     "MeanLooks",

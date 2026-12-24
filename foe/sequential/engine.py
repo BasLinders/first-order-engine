@@ -519,10 +519,16 @@ class SequentialEngine:
         - ratio of totals (revenue per order, units are buyers): also ``sum_denominator``,
           ``sum_denominator_sq`` and ``sum_cross`` (value times denominator per unit), as
           for ``ContinuousMetricEngine.ratio_test_from_sums``.
+        - mean per unit adjusted for a pre-period covariate W (revenue before the test): also
+          ``sum_covariate``, ``sum_covariate_sq`` and ``sum_covariate_cross`` (W times the
+          unit's value to date). Not together with the denominator columns.
 
         Each challenger is compared with the control. The statistic is the mixture likelihood
         ratio with Welch's variance s²_var/n_var + s²_ctrl/n_ctrl (each ratio's delta-method
-        variance for a ratio), recomputed at every look; tau = ``mde``², with ``mde`` an
+        variance for a ratio), recomputed at every look. With a covariate the difference is
+        Lin's: each arm's own slope, its fitted mean at the covariate mean of both arms, and
+        the variance S²_var/n_var + S²_ctrl/n_ctrl + (b_var - b_ctrl)² P with the residual
+        variances S² and P the variance of the covariate mean (note section 5); tau = ``mde``², with ``mde`` an
         absolute difference in the metric's unit fixed before the test. The guarantee is
         asymptotic: false positives stay at or below alpha with equal arms. With unequal arms
         and heavy tails they do not: up to 28% at a nominal 5% with the heavier tail in an
@@ -557,13 +563,14 @@ class SequentialEngine:
                 risk_flags: insufficient_variance when no look has a variance.
 
                 analysis_settings: alpha, alpha_per_comparison, correction, alternative
-                (two-sided), tau, mde, metric_kind ("mean" or "ratio"), type_ii_error,
+                (two-sided), tau, mde, metric_kind ("mean", "ratio" or "adjusted_mean"),
+                type_ii_error,
                 max_visitors (max_units) and input_hash (challenger and look index with the
                 sums, in date order).
 
         Raises:
-            ValueError: If mde is not positive, a column is missing or only some denominator
-                columns are given, units are not whole numbers or decrease between dates, df
+            ValueError: If mde is not positive, a column is missing, only some denominator or
+                covariate columns are given or both sets are, units are not whole numbers or decrease between dates, df
                 has no challenger or no control rows, or num_variants is below the number of
                 challengers.
         """

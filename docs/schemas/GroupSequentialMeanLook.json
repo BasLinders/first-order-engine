@@ -135,6 +135,66 @@
       ],
       "title": "Control Sum"
     },
+    "control_sum_covariate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Control Sum Covariate"
+    },
+    "control_sum_covariate_cross": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Control Sum Covariate Cross"
+    },
+    "control_sum_covariate_sq": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Control Sum Covariate Sq"
+    },
     "control_sum_cross": {
       "anyOf": [
         {
@@ -234,7 +294,7 @@
         }
       ],
       "default": null,
-      "description": "The challenger's mean per unit (sum / units) or ratio (sum / sum_denominator); None without units or with a zero denominator.",
+      "description": "The challenger's mean per unit (sum / units), ratio (sum / sum_denominator) or adjusted mean (Lin's fitted mean at the covariate mean over both arms); None without units or with a zero denominator.",
       "title": "Estimate"
     },
     "information_fraction": {
@@ -311,6 +371,69 @@
       "description": "Sum over the challenger's units of their value to date.",
       "title": "Sum"
     },
+    "sum_covariate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Adjusted mean: sum of the units' pre-period covariate. None but for an adjusted mean.",
+      "title": "Sum Covariate"
+    },
+    "sum_covariate_cross": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Adjusted mean: sum of covariate times value to date. None but for an adjusted mean.",
+      "title": "Sum Covariate Cross"
+    },
+    "sum_covariate_sq": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Adjusted mean: sum of the squared covariate. None but for an adjusted mean.",
+      "title": "Sum Covariate Sq"
+    },
     "sum_cross": {
       "anyOf": [
         {
@@ -329,7 +452,7 @@
         }
       ],
       "default": null,
-      "description": "Ratio: sum of value times denominator. None for a mean per unit.",
+      "description": "Ratio: sum of value times denominator. None but for a ratio.",
       "title": "Sum Cross"
     },
     "sum_denominator": {
@@ -350,7 +473,7 @@
         }
       ],
       "default": null,
-      "description": "Ratio: sum of the units' denominators (orders). None for a mean per unit.",
+      "description": "Ratio: sum of the units' denominators (orders). None but for a ratio.",
       "title": "Sum Denominator"
     },
     "sum_denominator_sq": {
@@ -371,7 +494,7 @@
         }
       ],
       "default": null,
-      "description": "Ratio: sum of the squared denominators. None for a mean per unit.",
+      "description": "Ratio: sum of the squared denominators. None but for a ratio.",
       "title": "Sum Denominator Sq"
     },
     "sum_sq": {
@@ -414,7 +537,7 @@
         }
       ],
       "default": null,
-      "description": "Variance of observed_diff: Welch's s²/n per arm, or the delta-method variance of each ratio, summed. None when an arm has fewer than 2 units or no denominator.",
+      "description": "Variance of observed_diff: Welch's s²/n per arm, the delta-method variance of each ratio, summed, or for an adjusted mean the residual variances per arm plus the covariate mean's term. None when an arm has fewer than 2 units or no denominator.",
       "title": "Variance"
     },
     "z_bound": {

@@ -328,12 +328,14 @@ class GSDEngine:
 
         Expects the columns of ``SequentialEngine.process_mean_trajectory``: measurement_date,
         variant_name, ``units``, ``sum``, ``sum_sq`` and, for a ratio of totals,
-        ``sum_denominator``, ``sum_denominator_sq`` and ``sum_cross``, cumulative over each
-        unit's total to date. Each challenger is compared with the control at the Sidak level
+        ``sum_denominator``, ``sum_denominator_sq`` and ``sum_cross``, or for a mean adjusted
+        for a pre-period covariate ``sum_covariate``, ``sum_covariate_sq`` and
+        ``sum_covariate_cross``, cumulative over each unit's total to date. Each challenger is compared with the control at the Sidak level
         1 - (1 - alpha)^(1/m) for m challengers.
 
         The statistic is z = observed_diff / sqrt(V), with Welch's variance (each ratio's
-        delta-method variance for a ratio). Looks, information and spending time are those of
+        delta-method variance for a ratio; for an adjusted mean Lin's estimate with the
+        variance of the covariate mean, note section 5). Looks, information and spending time are those of
         ``process_test_trajectory`` with units in place of visitors: the information is
         n_var * n_ctrl / (n_var + n_ctrl), exact when each arm's spread and the split do not
         change, and t = min((units + control_units) / max_units, 1). With unequal arms and
@@ -347,7 +349,7 @@ class GSDEngine:
                 z_score, alpha_spent, z_bound and status as in ``process_test_trajectory``, and
                 the repeated interval at the look's boundary c: observed_diff +- c sqrt(V) for
                 the difference and Fieller's interval at c for the relative lift (estimate /
-                control_estimate - 1), (-inf, inf) when open or unbounded. The difference's
+                control_estimate - 1, with the arms' covariance for an adjusted mean), (-inf, inf) when open or unbounded. The difference's
                 interval excludes 0 exactly when the look is significant. A look with fewer
                 than 2 units or no denominator in an arm, or no variance in both, has z 0.
 
@@ -360,8 +362,8 @@ class GSDEngine:
                 input_hash (challenger and look index with the sums, in date order).
 
         Raises:
-            ValueError: If max_units <= 0, a column is missing or only some denominator
-                columns are given, units are not whole numbers or decrease between dates, or
+            ValueError: If max_units <= 0, a column is missing, only some denominator or
+                covariate columns are given or both sets are, units are not whole numbers or decrease between dates, or
                 df has no challenger or no control rows.
         """
         return gsd_mean_trajectories(
