@@ -20,7 +20,7 @@ By default, FOE is a pure **Python library** that you import and call from your 
 FOE is distributed as a library. Install it pinned to a release tag and call the engines like any other Python package. The calling application supplies the input data and handles the results. The stats engines (`foe.frequentist`, `foe.bayesian`, `foe.sequential`, etc.) are independent of the data source. For data in BigQuery/GA4, the optional `foe.data.DataEngine` converts it into the format the engines accept; no engine depends on it.
 
 ```bash
-pip install git+https://github.com/BasLinders/first-order-engine.git@v3.7.0
+pip install git+https://github.com/BasLinders/first-order-engine.git@v3.8.0
 ```
 
 ```mermaid
@@ -324,7 +324,7 @@ print(r.conclusion)
 
 **Installation**, pinned to a release:
 ```bash
-pip install git+https://github.com/BasLinders/first-order-engine.git@v3.7.0
+pip install git+https://github.com/BasLinders/first-order-engine.git@v3.8.0
 ```
 
 ---
@@ -361,7 +361,7 @@ isolated in its own subpackage, gated behind an extra, and never imported by
 any stats engine — installing plain `foe` never pulls in `google-cloud-bigquery`.
 
 ```bash
-pip install "foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@v3.7.0"
+pip install "foe[bigquery] @ git+https://github.com/BasLinders/first-order-engine.git@v3.8.0"
 ```
 
 ```python

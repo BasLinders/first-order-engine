@@ -5,6 +5,130 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.8.0 (2026-12-24)
+
+A minor release: no public field, function or flag code is removed or renamed, and
+`schema_version` stays "1". Results saved by 3.7.0 still load. Three things to act on:
+
+- **Revenue tests at every look: plan equal splits.** The new sequential tests of means hold the
+  level with equal arms, but with heavy-tailed revenue and a small challenger arm they reject in
+  up to 27% of experiments at a nominal 5%. The Bayesian model for means is likewise at 7–10% on
+  one side with a quarter of the visitors in the challenger.
+- **Read the always-valid or repeated p-value after repeated looks,** not a fixed-horizon p-value
+  of the counts so far; the sequential results now carry them, and the recommendation cites them.
+- **Per order, the Bayesian model for means takes every order as independent** and flags
+  `orders_not_clustered`: analyse revenue per visitor when buyers can order more than once.
+
+New: sequential and group-sequential tests of means and ratio metrics
+(`process_mean_trajectory`), with regression adjustment on a pre-period covariate, and a Bayesian
+model for means (`BayesianEngine.run_mean_analysis`). Fixed: `DataEngine` without a project can
+list projects, and the group-sequential boundary at very early looks.
+
+### Added: sequential tests and a Bayesian model for means and ratio metrics
+
+`SequentialEngine.process_mean_trajectory` (mixture sequential test) and
+`GSDEngine.process_mean_trajectory` (group-sequential test) test revenue per visitor, or a ratio
+of totals such as revenue per order, at every look, as the conversion engines do for rates. They
+take cumulative sums per arm and date: `units`, `sum` and `sum_sq` for a mean per unit, plus
+`sum_denominator`, `sum_denominator_sq` and `sum_cross` for a ratio. The sums of squares must be
+over each unit's total to date, not over daily values. The variance is Welch's per arm (the
+delta-method variance for a ratio), not pooled, so arms with different spreads keep the level.
+
+- The mixture test takes `mde`, an absolute difference in the metric's unit (tau = mde²), and
+  reports the always-valid p-value and interval; the interval has a closed form and excludes 0
+  exactly when the test crosses. The group-sequential test reports the repeated p-value and
+  repeated intervals for the difference and for the relative lift (Fieller's).
+- New models `SequentialMeanLook`, `SequentialMeanTrajectory`, `GroupSequentialMeanLook` and
+  `GroupSequentialMeanTrajectory` carry the sums, each arm's estimate, the difference and its
+  variance; their JSON schemas are in `foe.schemas`. `analysis_settings` gains `mde` and
+  `metric_kind` ("mean" or "ratio"). `insufficient_variance` is raised when no look has a
+  variance.
+- With equal arms the false-positive rate stays at most 2.4% (mixture test) and 5.4%
+  (group-sequential) on lognormal and Pareto-tailed revenue. With unequal arms and heavy tails it
+  does not: up to 27% at a nominal 5% when the smaller arm has the heavier tail and few visitors
+  a day. The risk-flags page lists the rates; plan revenue tests with equal splits.
+
+- With a pre-period covariate W per unit (revenue before the test), both tests take three more
+  cumulative sums per arm, `sum_covariate`, `sum_covariate_sq` and `sum_covariate_cross` (W times
+  the unit's value to date), and test the difference in means adjusted by Lin's interacted
+  regression: each arm its own slope, the means compared at the covariate mean of both arms, and
+  the variance with the term for the covariate mean that `run_lin_adjustment` also has.
+  `metric_kind` is then "adjusted_mean", and the looks carry the covariate sums. The adjustment
+  keeps both tests' false-positive rates (within 0.6 points of the unadjusted test on the same
+  data) and lowers the variance by up to a quarter when past revenue predicts test revenue well.
+  A ratio metric with a covariate is not supported.
+
+`BayesianEngine.run_mean_analysis` gives the Bayesian probabilities for a mean, as
+`run_probability_analysis` does for conversion rates: `prob_beat_control`, `prob_being_best`,
+`expected_uplift` and `expected_loss` in the metric's unit, with their Monte Carlo standard
+errors. It takes rows (one per visitor or per order), and `run_mean_analysis_from_sums` takes
+nine sums per arm instead (`units`, `positive_units`, `negative_units`, `sum`, `sum_sq` and the
+sums of the first four powers of the log of each positive value), which a query can compute.
+
+- When every arm's positive values look lognormal (the check the continuous engine already
+  uses), the model is a hurdle model on their logs: the share of buyers times the lognormal mean
+  of their spend. Otherwise the values are modelled as normal. `BayesianResult.route` and
+  `analysis_settings.route` say which ("lognormal" or "normal").
+- Each arm gets the reference prior unless a `NormalInverseGammaPrior` is given, together with
+  the route whose scale it is on. The lift prior on the log of the ratio of the means is the
+  default N(0, 1) or the caller's, as for conversions.
+- With P(beat control) at least 0.95 or at most 0.05 read as a call, each side stays between
+  2.5% and 5.8% on lognormal revenue under equal means, with equal arms or a quarter of the
+  visitors in the challenger. On heavy tails that are not lognormal, the model on the values holds
+  with equal arms but reaches 7–10% on one side with a quarter of the visitors in the challenger.
+- Per order, every order counts as an independent unit and the result carries
+  `orders_not_clustered`. Analyse per visitor when buyers can order more than once.
+
+`analyze()` still analyses one conversion metric.
+
+### Added: p-values and confidence intervals that stay valid after repeated looks
+
+The sequential tests now report p-values and confidence intervals that hold however often the
+caller looks, so the fixed-horizon numbers of the counts so far (which are wrong after repeated
+looks) are no longer needed.
+
+- mSPRT (`SequentialEngine.process_test_trajectory`): each `SequentialLook` gains
+  `always_valid_p_value`, the running minimum of 1/Λ, and the always-valid interval for the
+  difference, `ci_diff_low` and `ci_diff_high` (the likelihood ratio inverted at the restricted
+  rates, intersected over the looks). With a fixed baseline (one sample) the interval is for the
+  rate minus the baseline.
+- Group-sequential (`GSDEngine`): `GroupSequentialTrajectory` gains `repeated_p_value`, the
+  smallest α at which the boundaries would have stopped the test, at the stopping look or else
+  the last look. Each `GroupSequentialLook` gains the repeated interval for the difference
+  (`ci_diff_low`, `ci_diff_high`) and the relative lift (`ci_relative_low`, `ci_relative_high`),
+  from the skewness-corrected score at that look's boundary; one-sided tests leave the other end
+  infinite, and rows after the stop repeat the stopping look's interval.
+- Each p-value is at or below its level exactly when the test crosses, and each interval then
+  excludes 0. The p-values are unadjusted: with several challengers compare them with the
+  per-comparison level.
+- Calibration: false-positive rates at or below the level at 0.001, 0.01, 0.1 and 0.2 for both
+  p-values; non-coverage over all looks at most 2.1% (mSPRT) and 5.3% (group-sequential) at a
+  nominal 5%.
+- `EvidenceKind` gains `always_valid_p_value` and `repeated_p_value`. The recommendation cites
+  them, with the intervals, as evidence and gives the p-value in its rationale; actions are
+  unchanged.
+- The new fields are optional: results saved before them still load, and `to_arrays` gives NaN.
+
+### Fixed: listing projects without a project set
+
+`DataEngine.from_credentials(credentials)` without a `project` no longer fails when no default
+project can be found in the environment. Before, building the engine raised `Project was not
+passed and could not be determined from the environment`, often after a delay, so
+`list_projects()`, the call you need to pick a project, could not be reached.
+
+The BigQuery client is now built when a method that needs it is first called. `list_projects()`
+and `list_datasets(project=...)` work without a project. Queries, dry runs and usage reports on an
+engine without a project still need a default project from the environment, and raise a
+`RuntimeError` saying to pass `project=` when there is none.
+
+### Fixed: group-sequential boundary at very early looks
+
+`GSDEngine`'s first look took its boundary from 1 − (alpha spent), which loses digits when a look
+spends very little: at about 10⁻¹⁴, as an O'Brien–Fleming-type design does at 8% of its planned
+visitors, `z_bound` was 7.6759 instead of 7.6761. It now uses the upper-tail quantile directly.
+Boundaries move by at most a few parts in 10⁵ and only where |z| would have to be above 6 to
+cross, so no decision changes in practice.
+
 ## 3.7.0 (2026-12-23)
 
 A minor release: no public field, function or flag code is removed or renamed, and
