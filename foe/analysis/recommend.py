@@ -26,6 +26,13 @@ produced the result, harm included; the rationale keeps the used method's readin
 A challenger with ``insufficient_variance`` is continue_collecting_data. The overall action: a
 gating flag gives investigate_data_quality; otherwise ship, stop_and_rollback,
 continue_collecting_data, do_not_ship, the first that any challenger has.
+
+Guardrails (B3, rule_version "4"; derivation note docs/dev/derivations/metric-roles-rope.md,
+section 5.4 and decision 7): a challenger with a regressed guardrail is do_not_ship
+(stop_and_rollback under a sequential method); ship needs every guardrail non_inferior, and an
+inconclusive one turns it into continue_collecting_data (guardrail_inconclusive). Not applied
+where the primary already holds every challenger (a look_id on a fixed-horizon test,
+stopped_before_plan).
 """
 
 from typing import List, Optional, Tuple
@@ -41,6 +48,7 @@ from foe.core.models import (
     FrequentistResult,
     GroupSequentialStatus,
     GroupSequentialTrajectory,
+    GuardrailOutcome,
     Recommendation,
     RecommendedAction,
     RiskFlag,
@@ -87,6 +95,11 @@ def recommend(result: AnalysisResult) -> Recommendation:
     for i, comparison in enumerate(result.comparisons):
         arm = result.arms[i + 1]
         rows.append(_one(result, i, comparison, arm.rate - control.rate, k))
+    held_by_guardrail = False
+    if result.guardrails and not _holds_all(result):
+        rows = [_guarded(result, i, row, text) for i, (row, text) in enumerate(rows)]
+        held_by_guardrail = any(held for _, _, held in rows)
+        rows = [(row, text) for row, text, _ in rows]
     by_variant = [row for row, _ in rows]
 
     gating = [f for f in result.risk_flags if f.is_gating]
@@ -110,6 +123,8 @@ def recommend(result: AnalysisResult) -> Recommendation:
     # stopped_before_plan sets the action when the used or the planned method is fixed or exact
     # (rule_version "3").
     acted_on = {RiskFlag.STOPPED_BEFORE_PLAN} if _held(result) else set()
+    if held_by_guardrail:
+        acted_on.add(RiskFlag.GUARDRAIL_INCONCLUSIVE)
     others = [f for f in caveats if f not in acted_on]
     if others:
         sentences.append(
@@ -147,6 +162,62 @@ def _join(names: List[str]) -> str:
     if len(names) <= 2:
         return " and ".join(names)
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# --------------------------------------------------------------------- #
+#  Guardrails
+# --------------------------------------------------------------------- #
+
+_SEQUENTIAL = (AnalysisMethod.SEQUENTIAL, AnalysisMethod.GROUP_SEQUENTIAL)
+
+
+def _holds_all(result: AnalysisResult) -> bool:
+    """Whether the primary already holds every challenger: a look_id on a fixed-horizon test,
+    or stopped_before_plan."""
+    peeking = result.method in _FIXED_OR_EXACT and result.analysis_settings.look_id is not None
+    return peeking or _held(result)
+
+
+def _bound(value: float) -> str:
+    return f"{value:.4g}"
+
+
+def _guarded(
+    result: AnalysisResult, i: int, row: VariantRecommendation, text: str
+) -> Tuple[VariantRecommendation, str, bool]:
+    """The challenger's row after its guardrails, and whether an inconclusive one held a ship."""
+    regressed, inconclusive, evidence = [], [], list(row.evidence)
+    for g, guard in enumerate(result.guardrails):
+        effect, state = guard.effects[i], guard.outcomes[i]
+        low, high = effect.ci
+        at = f"guardrails[{g}].effects[{i}].ci"
+        if state == GuardrailOutcome.REGRESSED:
+            regressed.append(f"{guard.name} (upper end {_bound(high)} below "
+                             f"-{_bound(guard.margin)})")
+            evidence.append(Evidence(kind=EvidenceKind.GUARDRAIL_CI_HIGH, value=high,
+                                     threshold=-guard.margin, field=f"{at}[1]"))
+        else:
+            if state == GuardrailOutcome.INCONCLUSIVE:
+                inconclusive.append(f"{guard.name} (lower end {_bound(low)}, margin "
+                                    f"-{_bound(guard.margin)})")
+            evidence.append(Evidence(kind=EvidenceKind.GUARDRAIL_CI_LOW, value=low,
+                                     threshold=-guard.margin, field=f"{at}[0]"))
+    name = row.variant
+    if regressed:
+        action = (_A.STOP_AND_ROLLBACK if result.method in _SEQUENTIAL else _A.DO_NOT_SHIP)
+        text += (f" Guardrail regressed, worse by more than its margin: {_join(regressed)}; "
+                 f"{'stop and roll back' if action == _A.STOP_AND_ROLLBACK else 'do not ship'} "
+                 f"{name}.")
+        return row.model_copy(update={"action": action, "evidence": evidence}), text, False
+    if row.action == _A.SHIP and inconclusive:
+        text += (f" A guardrail was not shown non-inferior: {_join(inconclusive)}; keep "
+                 "collecting data before shipping.")
+        held = row.model_copy(update={"action": _A.CONTINUE_COLLECTING_DATA,
+                                      "evidence": evidence})
+        return held, text, True
+    if row.action == _A.SHIP:
+        text += " Every guardrail is non-inferior."
+    return row.model_copy(update={"evidence": evidence}), text, False
 
 
 # --------------------------------------------------------------------- #

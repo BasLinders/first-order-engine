@@ -17,7 +17,9 @@ from foe.core.models.flags import RiskFlags
 
 # "2" (C1.2): stopped_before_plan on a fixed or exact primary gives continue_collecting_data.
 # "3" (C1.19): also when the plan's method is fixed or exact, whatever method was used.
-RULE_VERSION = "3"
+# "4" (B3): guardrails: ship needs every guardrail non_inferior; an inconclusive one gives
+# continue_collecting_data, a regressed one do_not_ship (stop_and_rollback when sequential).
+RULE_VERSION = "4"
 
 
 class RecommendedAction(str, Enum):
@@ -43,6 +45,8 @@ class EvidenceKind(str, Enum):
     STATUS = "status"
     ALWAYS_VALID_P_VALUE = "always_valid_p_value"
     REPEATED_P_VALUE = "repeated_p_value"
+    GUARDRAIL_CI_LOW = "guardrail_ci_low"
+    GUARDRAIL_CI_HIGH = "guardrail_ci_high"
 
 
 class Evidence(FoeModel):
@@ -58,15 +62,16 @@ class Evidence(FoeModel):
     threshold: Optional[float] = Field(
         default=None,
         description=(
-            "What the value was compared with: alpha per comparison, probability level or "
-            "boundary; None when there is no comparison (an interval limit, a status)."
+            "What the value was compared with: alpha per comparison, probability level, "
+            "boundary or a guardrail's -margin; None when there is no comparison (an interval "
+            "limit, a status)."
         ),
     )
     field: str = Field(
         ...,
         description=(
-            "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' "
-            "or 'comparisons[1].looks[4].llr'."
+            "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', "
+            "'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'."
         ),
     )
 
@@ -116,7 +121,7 @@ class Recommendation(FoeModel):
         default_factory=list,
         description="The result's diagnostic flags, carried for the reader; they do not change "
         "the action, except stopped_before_plan when the used or the planned method is fixed or "
-        "exact.",
+        "exact, and guardrail_inconclusive, which holds a ship.",
     )
     rule_version: str = Field(
         default=RULE_VERSION, description="Version of the decision rules; bumped when one changes."

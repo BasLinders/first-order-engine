@@ -336,7 +336,7 @@ def test_stopped_before_plan_keeps_collecting_data(method):
     assert "600 of the planned 1,000 visitors" in rec.rationale
     assert F.STOPPED_BEFORE_PLAN in rec.caveats
     assert "do not change the action: stopped_before_plan" not in rec.rationale
-    assert rec.rule_version == "3"
+    assert rec.rule_version == "4"
     unplanned = analyze(VARIANTS, early["visitors"], early["conversions"], method=method,
                         recommend=True)
     assert unplanned.recommendation.action == RecommendedAction.SHIP
@@ -408,7 +408,7 @@ def test_fixed_plan_switched_at_an_early_stop_keeps_collecting_data(planned, use
     assert ("planned_visitors", F.STOPPED_BEFORE_PLAN) in _fields(result)
     rec = result.recommendation
     assert rec.action == RecommendedAction.CONTINUE_COLLECTING_DATA
-    assert rec.rule_version == "3"
+    assert rec.rule_version == "4"
     assert f"the plan's {planned} test is valid only at its planned sample" in rec.rationale
     assert f"a {used} analysis chosen after the data" in rec.rationale
     assert "20,000 of the planned 40,000 visitors" in rec.rationale

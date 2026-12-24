@@ -192,6 +192,22 @@ ordered by point estimate for convenience, not as a claim; the rationale says th
 compared with each other (decision 5). Whether to run the test longer to separate them is the
 caller's decision.
 
+**Guardrails** (B3, `rule_version` "4"; [derivation note](../derivations/metric-roles-rope.md),
+§5.4 and decision 7). With guardrails in `analyze()`, each challenger's action from §4 then passes
+through its guardrails, unless it is already held (a `look_id` on a fixed or exact test, or a stop
+before the plan):
+
+- a guardrail `regressed` for that challenger gives `do_not_ship`, or `stop_and_rollback` under a
+  sequential or group-sequential method, with the guardrail's upper interval end as evidence
+  (`guardrail_ci_high`, threshold −margin);
+- a `ship` with a guardrail `inconclusive` becomes `continue_collecting_data`, with the lower
+  interval end as evidence (`guardrail_ci_low`); `guardrail_inconclusive` is then acted on and not
+  listed again among the diagnostic flags;
+- a `ship` with every guardrail `non_inferior` stays `ship`, and the rationale says so.
+
+The chance of shipping while a guardrail is worse by its margin is at most the guardrail's level
+(`tests/calibration/test_metric_role_rates.py`: 2.5% at 2.5%).
+
 **Diagnostic flags do not change the action** (decision 8). They are copied into `caveats` and named in
 the rationale. Turning, say, `high_false_positive_risk` into a different action would need its own
 calibration as a decision rule.

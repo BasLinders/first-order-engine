@@ -17,6 +17,7 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
+from foe.core.models.metrics import GuardrailMetric, SecondaryMetric
 from foe.core.models.options import (
     BayesianOptions,
     ExactOptions,
@@ -99,7 +100,8 @@ class AnalysisResult(FoeModel):
     (``srm_detected``) means the comparisons should not be read until the mismatch is
     explained. ``sensitivity`` holds the other methods run on request (C1.1); they never
     change the primary, and ``methods_disagree`` is added when a verdict differs.
-    ``guardrails`` and ``secondary`` stay empty until roadmap item B3.
+    ``secondary`` and ``guardrails`` hold the other metrics given to ``analyze()`` (B3): the
+    secondaries with p-values corrected across them, the guardrails with their outcomes.
     ``recommendation`` is None unless asked for (``analyze(recommend=True)`` or
     ``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan
     (C1.2) and is None without one.
@@ -124,8 +126,14 @@ class AnalysisResult(FoeModel):
             "they never change the primary. methods_disagree when a verdict differs."
         ),
     )
-    guardrails: List[Any] = Field(default_factory=list, description="Always empty until B3.")
-    secondary: List[Any] = Field(default_factory=list, description="Always empty until B3.")
+    guardrails: List[GuardrailMetric] = Field(
+        default_factory=list,
+        description="One per guardrail metric (analyze(guardrails=...)), in the order given.",
+    )
+    secondary: List[SecondaryMetric] = Field(
+        default_factory=list,
+        description="One per secondary metric (analyze(secondary=...)), in the order given.",
+    )
     recommendation: Optional[Recommendation] = Field(
         default=None,
         description="The action the result supports; None unless asked for (recommend=True).",

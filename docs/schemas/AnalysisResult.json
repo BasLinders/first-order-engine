@@ -113,6 +113,26 @@
           "$ref": "#/$defs/AnalysisMethod",
           "description": "The primary method."
         },
+        "metric_correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Correction across the secondary metrics; None: holm."
+        },
+        "metrics": {
+          "description": "Secondary and guardrail metrics (B3), with direction and, for a guardrail, its margin; the primary is primary_metric.",
+          "items": {
+            "$ref": "#/$defs/MetricSpec"
+          },
+          "title": "Metrics",
+          "type": "array"
+        },
         "notes": {
           "anyOf": [
             {
@@ -396,6 +416,27 @@
           "title": "Foe Version",
           "type": "string"
         },
+        "guardrail_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided level of the guardrail outcomes; None without guardrails.",
+          "title": "Guardrail Alpha"
+        },
         "history": {
           "anyOf": [
             {
@@ -484,6 +525,18 @@
           ],
           "default": null,
           "description": "Bayesian model of means: the arms' Normal-Inverse-chi^2 prior; None there is the reference prior p(mu, sigma^2) proportional to 1 / sigma^2."
+        },
+        "metric_correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Correction across the secondary metrics (holm, benjamini_hochberg, benjamini_yekutieli, e_bh or none); None without secondary metrics."
         },
         "metric_kind": {
           "anyOf": [
@@ -1553,21 +1606,33 @@
       "type": "string"
     },
     "Correction": {
-      "description": "How ``alpha_per_comparison`` follows from ``alpha``.",
+      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values\nare adjusted (roadmap item B3).",
       "enum": [
         "none",
         "sidak",
         "bonferroni",
-        "benjamini_hochberg"
+        "benjamini_hochberg",
+        "holm",
+        "benjamini_yekutieli",
+        "e_bh"
       ],
       "title": "Correction",
+      "type": "string"
+    },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
       "type": "string"
     },
     "Evidence": {
       "description": "One value of the result that the action rests on, and what it was compared with.",
       "properties": {
         "field": {
-          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' or 'comparisons[1].looks[4].llr'.",
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'.",
           "title": "Field",
           "type": "string"
         },
@@ -1605,7 +1670,7 @@
             }
           ],
           "default": null,
-          "description": "What the value was compared with: alpha per comparison, probability level or boundary; None when there is no comparison (an interval limit, a status).",
+          "description": "What the value was compared with: alpha per comparison, probability level, boundary or a guardrail's -margin; None when there is no comparison (an interval limit, a status).",
           "title": "Threshold"
         },
         "value": {
@@ -1649,7 +1714,9 @@
         "z_score",
         "status",
         "always_valid_p_value",
-        "repeated_p_value"
+        "repeated_p_value",
+        "guardrail_ci_low",
+        "guardrail_ci_high"
       ],
       "title": "EvidenceKind",
       "type": "string"
@@ -2367,6 +2434,112 @@
       "title": "GroupSequentialTrajectory",
       "type": "object"
     },
+    "GuardrailMetric": {
+      "description": "One guardrail: per challenger, its outcome from the interval's lower end (non_inferior\nabove -margin) and upper end (regressed below -margin), each a one-sided test at\n``alpha``, and harm_shown when the upper end is below 0.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "One-sided level of each outcome: the largest alpha_side of the effects.",
+          "title": "Alpha"
+        },
+        "direction": {
+          "$ref": "#/$defs/MetricDirection"
+        },
+        "effects": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/MetricEffect"
+          },
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "harm_shown": {
+          "description": "The interval's upper end is below 0: the metric got worse.",
+          "items": {
+            "type": "boolean"
+          },
+          "title": "Harm Shown",
+          "type": "array"
+        },
+        "margin": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Margin"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "outcomes": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/GuardrailOutcome"
+          },
+          "title": "Outcomes",
+          "type": "array"
+        },
+        "risk_flags": {
+          "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+          "items": {
+            "$ref": "#/$defs/RiskFlag"
+          },
+          "title": "Risk Flags",
+          "type": "array"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        }
+      },
+      "required": [
+        "name",
+        "direction",
+        "scale",
+        "margin",
+        "alpha",
+        "effects",
+        "outcomes",
+        "harm_shown"
+      ],
+      "title": "GuardrailMetric",
+      "type": "object"
+    },
+    "GuardrailOutcome": {
+      "description": "A guardrail's outcome for one challenger, from its interval against -margin.",
+      "enum": [
+        "regressed",
+        "non_inferior",
+        "inconclusive"
+      ],
+      "title": "GuardrailOutcome",
+      "type": "string"
+    },
     "HistorySettings": {
       "description": "History used as prior information, split between the arms by visitors.",
       "properties": {
@@ -2588,6 +2761,180 @@
       "title": "MeanRoute",
       "type": "string"
     },
+    "MetricDirection": {
+      "description": "Whether a higher value of the metric is better.",
+      "enum": [
+        "higher_is_better",
+        "lower_is_better"
+      ],
+      "title": "MetricDirection",
+      "type": "string"
+    },
+    "MetricEffect": {
+      "description": "One challenger's effect on one metric, in the metric's direction: for a lower-is-better\nmetric the estimate is negated and the interval negated and swapped, so a positive effect is\nalways a benefit. ``field`` names where in the source result the numbers come from.",
+      "properties": {
+        "alpha_side": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided error of each finite end of ci: alpha / 2 for a two-sided interval at 1 - alpha, alpha for a one-sided one.",
+          "title": "Alpha Side"
+        },
+        "ci": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The result's interval on scale; None when it reports none.",
+          "title": "Ci"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "e_value": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The mixture likelihood ratio at the last look (mixture sequential test).",
+          "title": "E Value"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Point estimate on scale; None when the result has none.",
+          "title": "Estimate"
+        },
+        "field": {
+          "description": "Path of the source in the result, e.g. '[0].ci_relative'.",
+          "title": "Field",
+          "type": "string"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Two-sided p-value, unadjusted; None when the result has none (Bayesian).",
+          "title": "P Value"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "scale",
+        "field"
+      ],
+      "title": "MetricEffect",
+      "type": "object"
+    },
     "MetricKind": {
       "description": "What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean\nper unit adjusted for a pre-period covariate (Lin's interacted estimator).",
       "enum": [
@@ -2597,6 +2944,66 @@
       ],
       "title": "MetricKind",
       "type": "string"
+    },
+    "MetricRole": {
+      "description": "What a metric is for in the decision.",
+      "enum": [
+        "primary",
+        "secondary",
+        "guardrail"
+      ],
+      "title": "MetricRole",
+      "type": "string"
+    },
+    "MetricSpec": {
+      "description": "One metric's role, direction and, for a guardrail, its margin: the largest loss that still\ncounts as no loss, on ``scale`` (0.02 with the relative scale: 2% of the control's value).",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/MetricDirection",
+          "default": "higher_is_better"
+        },
+        "margin": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Guardrails only: the margin m > 0, on scale.",
+          "title": "Margin"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/MetricRole"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the effect and of the margin."
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "MetricSpec",
+      "type": "object"
     },
     "PlanCheck": {
       "description": "An analysis checked against its plan (``analyze(plan=...)``).",
@@ -2728,7 +3135,7 @@
           "type": "array"
         },
         "caveats": {
-          "description": "The result's diagnostic flags, carried for the reader; they do not change the action, except stopped_before_plan when the used or the planned method is fixed or exact.",
+          "description": "The result's diagnostic flags, carried for the reader; they do not change the action, except stopped_before_plan when the used or the planned method is fixed or exact, and guardrail_inconclusive, which holds a ship.",
           "items": {
             "$ref": "#/$defs/RiskFlag"
           },
@@ -2741,7 +3148,7 @@
           "type": "string"
         },
         "rule_version": {
-          "default": "3",
+          "default": "4",
           "description": "Version of the decision rules; bumped when one changes.",
           "title": "Rule Version",
           "type": "string"
@@ -2804,10 +3211,91 @@
         "options_changed",
         "arms_changed",
         "stopped_before_plan",
+        "guardrail_inconclusive",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "SecondaryMetric": {
+      "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
+      "properties": {
+        "adjusted_p_values": {
+          "description": "After the correction across the family; None for an effect without a p-value (it is reported, not tested).",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Adjusted P Values",
+          "type": "array"
+        },
+        "direction": {
+          "$ref": "#/$defs/MetricDirection"
+        },
+        "effects": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/MetricEffect"
+          },
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "risk_flags": {
+          "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+          "items": {
+            "$ref": "#/$defs/RiskFlag"
+          },
+          "title": "Risk Flags",
+          "type": "array"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "significant": {
+          "description": "adjusted p-value at most alpha; None without a p-value.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Significant",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "direction",
+        "scale",
+        "effects",
+        "adjusted_p_values",
+        "significant"
+      ],
+      "title": "SecondaryMetric",
+      "type": "object"
     },
     "SensitivityCheck": {
       "description": "One method run next to the primary on the same data (roadmap item C1.1). Its comparisons\nare as its engine returns them; its verdicts are judged at the primary's one-tail level.\nIt never changes the primary's comparisons or recommendation.",
@@ -3446,7 +3934,7 @@
       "type": "string"
     }
   },
-  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``sensitivity`` holds the other methods run on request (C1.1); they never\nchange the primary, and ``methods_disagree`` is added when a verdict differs.\n``guardrails`` and ``secondary`` stay empty until roadmap item B3.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan\n(C1.2) and is None without one.",
+  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``sensitivity`` holds the other methods run on request (C1.1); they never\nchange the primary, and ``methods_disagree`` is added when a verdict differs.\n``secondary`` and ``guardrails`` hold the other metrics given to ``analyze()`` (B3): the\nsecondaries with p-values corrected across them, the guardrails with their outcomes.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan\n(C1.2) and is None without one.",
   "properties": {
     "analysis_settings": {
       "$ref": "#/$defs/AnalysisSettings",
@@ -3487,8 +3975,10 @@
       "type": "array"
     },
     "guardrails": {
-      "description": "Always empty until B3.",
-      "items": {},
+      "description": "One per guardrail metric (analyze(guardrails=...)), in the order given.",
+      "items": {
+        "$ref": "#/$defs/GuardrailMetric"
+      },
       "title": "Guardrails",
       "type": "array"
     },
@@ -3535,8 +4025,10 @@
       "type": "string"
     },
     "secondary": {
-      "description": "Always empty until B3.",
-      "items": {},
+      "description": "One per secondary metric (analyze(secondary=...)), in the order given.",
+      "items": {
+        "$ref": "#/$defs/SecondaryMetric"
+      },
       "title": "Secondary",
       "type": "array"
     },

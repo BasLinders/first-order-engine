@@ -213,6 +213,7 @@ jobs:
           - test_lift_prior_history_reference
           - test_lin_adjustment
           - test_methods_disagree
+          - test_metric_role_rates
           - test_ratio_metrics
           - test_msprt
           - test_msprt_means

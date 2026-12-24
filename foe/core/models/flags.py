@@ -65,6 +65,9 @@ class RiskFlag(str, Enum):
     ARMS_CHANGED = "arms_changed"
     STOPPED_BEFORE_PLAN = "stopped_before_plan"
 
+    # Diagnostic: guardrail metrics of analyze().
+    GUARDRAIL_INCONCLUSIVE = "guardrail_inconclusive"
+
     # Diagnostic: Bayesian Monte Carlo.
     LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
 

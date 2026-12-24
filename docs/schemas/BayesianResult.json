@@ -198,6 +198,27 @@
           "title": "Foe Version",
           "type": "string"
         },
+        "guardrail_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided level of the guardrail outcomes; None without guardrails.",
+          "title": "Guardrail Alpha"
+        },
         "history": {
           "anyOf": [
             {
@@ -286,6 +307,18 @@
           ],
           "default": null,
           "description": "Bayesian model of means: the arms' Normal-Inverse-chi^2 prior; None there is the reference prior p(mu, sigma^2) proportional to 1 / sigma^2."
+        },
+        "metric_correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Correction across the secondary metrics (holm, benjamini_hochberg, benjamini_yekutieli, e_bh or none); None without secondary metrics."
         },
         "metric_kind": {
           "anyOf": [
@@ -700,12 +733,15 @@
       "type": "string"
     },
     "Correction": {
-      "description": "How ``alpha_per_comparison`` follows from ``alpha``.",
+      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values\nare adjusted (roadmap item B3).",
       "enum": [
         "none",
         "sidak",
         "bonferroni",
-        "benjamini_hochberg"
+        "benjamini_hochberg",
+        "holm",
+        "benjamini_yekutieli",
+        "e_bh"
       ],
       "title": "Correction",
       "type": "string"
@@ -979,6 +1015,7 @@
         "options_changed",
         "arms_changed",
         "stopped_before_plan",
+        "guardrail_inconclusive",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

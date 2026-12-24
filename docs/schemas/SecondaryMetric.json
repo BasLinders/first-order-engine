@@ -1,0 +1,300 @@
+{
+  "$defs": {
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "MetricDirection": {
+      "description": "Whether a higher value of the metric is better.",
+      "enum": [
+        "higher_is_better",
+        "lower_is_better"
+      ],
+      "title": "MetricDirection",
+      "type": "string"
+    },
+    "MetricEffect": {
+      "description": "One challenger's effect on one metric, in the metric's direction: for a lower-is-better\nmetric the estimate is negated and the interval negated and swapped, so a positive effect is\nalways a benefit. ``field`` names where in the source result the numbers come from.",
+      "properties": {
+        "alpha_side": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided error of each finite end of ci: alpha / 2 for a two-sided interval at 1 - alpha, alpha for a one-sided one.",
+          "title": "Alpha Side"
+        },
+        "ci": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The result's interval on scale; None when it reports none.",
+          "title": "Ci"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "e_value": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The mixture likelihood ratio at the last look (mixture sequential test).",
+          "title": "E Value"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Point estimate on scale; None when the result has none.",
+          "title": "Estimate"
+        },
+        "field": {
+          "description": "Path of the source in the result, e.g. '[0].ci_relative'.",
+          "title": "Field",
+          "type": "string"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Two-sided p-value, unadjusted; None when the result has none (Bayesian).",
+          "title": "P Value"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "scale",
+        "field"
+      ],
+      "title": "MetricEffect",
+      "type": "object"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "fixed_horizon_peeking",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "orders_not_clustered",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied",
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan",
+        "guardrail_inconclusive",
+        "low_effective_sample_size"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    }
+  },
+  "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
+  "properties": {
+    "adjusted_p_values": {
+      "description": "After the correction across the family; None for an effect without a p-value (it is reported, not tested).",
+      "items": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "enum": [
+              "Infinity",
+              "-Infinity",
+              "NaN"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Adjusted P Values",
+      "type": "array"
+    },
+    "direction": {
+      "$ref": "#/$defs/MetricDirection"
+    },
+    "effects": {
+      "description": "One per challenger.",
+      "items": {
+        "$ref": "#/$defs/MetricEffect"
+      },
+      "minItems": 1,
+      "title": "Effects",
+      "type": "array"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "scale": {
+      "$ref": "#/$defs/EffectScale"
+    },
+    "significant": {
+      "description": "adjusted p-value at most alpha; None without a p-value.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Significant",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "direction",
+    "scale",
+    "effects",
+    "adjusted_p_values",
+    "significant"
+  ],
+  "title": "SecondaryMetric",
+  "type": "object"
+}
