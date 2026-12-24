@@ -84,15 +84,20 @@ class ArmStats:
         return np.nan_to_num(values, nan=-1.0).tobytes()
 
 
-def _log_moments(k: int, mean: float, c2: float, c3: float, c4: float, raw2: float):
+def _log_moments(k: int, log_mean: float, c2: float, c3: float, c4: float,
+                 raw2: float) -> Tuple[float, float, float, float]:
     """Log mean, variance (divisor k - 1), skewness and kurtosis from central moments."""
     if k == 0:
-        return (np.nan,) * 4
-    if k < 2:
-        return mean, np.nan, np.nan, np.nan
-    if not c2 > _CONSTANT * max(raw2, np.finfo(float).tiny):
-        return mean, 0.0, np.nan, np.nan
-    return mean, c2 * k / (k - 1), c3 / c2 ** 1.5, c4 / (c2 * c2)
+        log_mean = np.nan
+    log_variance = log_skewness = log_kurtosis = np.nan
+    if k >= 2:
+        if c2 > _CONSTANT * max(raw2, np.finfo(float).tiny):
+            log_variance = c2 * k / (k - 1)
+            log_skewness = c3 / c2 ** 1.5
+            log_kurtosis = c4 / (c2 * c2)
+        else:  # all logs equal (or c2 is NaN)
+            log_variance = 0.0
+    return log_mean, log_variance, log_skewness, log_kurtosis
 
 
 def stats_from_values(values, unit: AnalysisUnit) -> ArmStats:
