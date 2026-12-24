@@ -5,6 +5,7 @@ group-sequential test's repeated p-value and interval, and their agreement with 
 """
 
 import math
+import zlib
 
 import numpy as np
 import pandas as pd
@@ -237,7 +238,9 @@ def test_repeated_p_value_ends():
 @pytest.mark.parametrize("alternative", ("two-sided", "greater", "less"))
 @pytest.mark.parametrize("k", (1, 2))
 def test_repeated_p_value_agrees_with_the_status(method, alternative, k):
-    rng = np.random.default_rng(hash((method, alternative, k)) % 2**32)
+    # A seed from the parameters that does not depend on PYTHONHASHSEED: hash() of strings
+    # differs per process, and a draw with only significant trajectories failed the last check.
+    rng = np.random.default_rng(zlib.crc32(f"{method}/{alternative}/{k}".encode()))
     seen = set()
     for r in range(6):
         lift = 0.02 if alternative != "less" else -0.02

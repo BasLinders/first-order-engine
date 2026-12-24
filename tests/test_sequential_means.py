@@ -391,3 +391,215 @@ def test_json_round_trip_keeps_infinite_ends():
     (g,) = GSDEngine().process_mean_trajectory(df, alpha=ALPHA, max_units=10)
     assert isinstance(from_json("GroupSequentialMeanTrajectory", to_json(g)),
                       GroupSequentialMeanTrajectory)
+
+
+# ------------------------------------------------------------------ regression adjustment (§5)
+
+
+def _adjusted_frame(rng, days=6, daily=800, shares=(1.0, 0.5), slopes=(1.0, 1.0)):
+    """Per-visitor revenue with a pre-period covariate W: a visitor value v ~ Gamma(0.2, 5), W
+    the pre-period purchases Poisson(v) times lognormal spend, Y the test purchases
+    Poisson(0.05 v * slope) times lognormal spend (a challenger slope that differs changes how Y
+    follows W). Returns the cumulative frame and each arm's raw (W, Y) per day."""
+    rows, raw = [], {}
+    for label, share, slope in zip(("Control", "B"), shares, slopes):
+        n_day = round(daily * share)
+        days_w, days_y = [], []
+        for _ in range(days):
+            v = rng.gamma(0.2, 5.0, n_day)
+            w = rng.poisson(v) * rng.lognormal(-0.5, 1.0, n_day)
+            y = rng.poisson(0.05 * (slope * v + (1 - slope))) * rng.lognormal(-0.5, 1.0, n_day)
+            days_w.append(w)
+            days_y.append(y)
+        raw[label] = (days_w, days_y)
+        for d in range(days):
+            w, y = np.concatenate(days_w[: d + 1]), np.concatenate(days_y[: d + 1])
+            rows.append(dict(
+                measurement_date=d, variant_name=label, units=y.size, sum=y.sum(),
+                sum_sq=(y * y).sum(), sum_covariate=w.sum(), sum_covariate_sq=(w * w).sum(),
+                sum_covariate_cross=(w * y).sum(),
+            ))
+    return pd.DataFrame(rows), raw
+
+
+@pytest.fixture
+def adjusted():
+    return _adjusted_frame(np.random.default_rng(20261224), slopes=(1.0, 0.0))
+
+
+def _lin_by_hand(raw, i):
+    """Lin's estimate at look i from the raw values: (diff, variance, means, arm variances,
+    covariance), written out from the note's section 5.1 with numpy's own fits."""
+    arms = {}
+    for label in ("Control", "B"):
+        w = np.concatenate(raw[label][0][: i + 1])
+        y = np.concatenate(raw[label][1][: i + 1])
+        arms[label] = (w, y)
+    w_all = np.concatenate([arms["Control"][0], arms["B"][0]])
+    big_n = w_all.size
+    spread = ((w_all - w_all.mean()) ** 2).sum() / big_n ** 2
+    out = {}
+    for label, (w, y) in arms.items():
+        b, a = np.polyfit(w, y, 1)  # least squares within the arm
+        resid = y - (a + b * w)
+        out[label] = (a + b * w_all.mean(), resid.var(ddof=1) / y.size, b)
+    (m_v, r_v, b_v), (m_c, r_c, b_c) = out["B"], out["Control"]
+    var = r_v + r_c + (b_v - b_c) ** 2 * spread
+    return (m_v - m_c, var, (m_v, m_c),
+            (r_v + b_v ** 2 * spread, r_c + b_c ** 2 * spread), b_v * b_c * spread)
+
+
+def test_adjusted_estimate_and_variance_from_the_raw_values(adjusted):
+    df, raw = adjusted
+    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    assert t.analysis_settings.metric_kind == MetricKind.ADJUSTED_MEAN
+    for i, look in enumerate(t.looks):
+        diff, var, (m_v, m_c), _, _ = _lin_by_hand(raw, i)
+        assert look.estimate == pytest.approx(m_v, rel=1e-9)
+        assert look.control_estimate == pytest.approx(m_c, rel=1e-9)
+        assert look.observed_diff == pytest.approx(diff, rel=1e-8, abs=1e-12)
+        assert look.variance == pytest.approx(var, rel=1e-8)
+        assert look.llr == pytest.approx(
+            float(mixture_llr(look.observed_diff, look.variance, 0.01 ** 2)), rel=1e-12)
+
+
+def test_adjusted_estimate_is_the_interacted_regression_coefficient(adjusted):
+    """The point estimate is run_lin_adjustment's at the same data (its variance is HC3's)."""
+    from foe.frequentist.adjustment import run_lin_adjustment
+
+    df, raw = adjusted
+    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    last = len(t.looks) - 1
+    rows = pd.DataFrame({
+        "w": np.concatenate([np.concatenate(raw[a][0]) for a in ("Control", "B")]),
+        "y": np.concatenate([np.concatenate(raw[a][1]) for a in ("Control", "B")]),
+    })
+    rows["arm"] = ["Control"] * sum(map(len, raw["Control"][0])) + ["B"] * sum(
+        map(len, raw["B"][0]))
+    (lin,) = run_lin_adjustment(rows, "y", "w", "arm", control_label="Control")
+    assert t.looks[last].observed_diff == pytest.approx(lin.absolute_lift, rel=1e-9)
+    # Different finite-sample variances (HC3 vs residual variance / n), the same limit.
+    assert t.looks[last].variance == pytest.approx(lin.std_err ** 2, rel=0.05)
+
+
+def test_slopes_that_differ_add_the_population_term(adjusted):
+    df, raw = adjusted
+    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    i = len(t.looks) - 1
+    _, var, _, _, _ = _lin_by_hand(raw, i)
+    w = {a: np.concatenate(raw[a][0]) for a in ("Control", "B")}
+    y = {a: np.concatenate(raw[a][1]) for a in ("Control", "B")}
+    slope = {a: np.polyfit(w[a], y[a], 1)[0] for a in w}
+    # The control follows W, the challenger does not (its slope is near 0).
+    assert slope["Control"] > 3 * abs(slope["B"])
+    w_all = np.concatenate(list(w.values()))
+    term = (slope["B"] - slope["Control"]) ** 2 * w_all.var() / w_all.size
+    residual = sum(
+        np.var(y[a] - np.polyval(np.polyfit(w[a], y[a], 1), w[a]), ddof=1) / y[a].size for a in w
+    )
+    assert t.looks[i].variance == pytest.approx(var, rel=1e-8)
+    # The engine's variance is the residual variances plus exactly the population term.
+    assert term > 0
+    assert t.looks[i].variance - residual == pytest.approx(term, rel=1e-5)
+
+
+def test_an_informative_covariate_lowers_the_variance():
+    df, _ = _adjusted_frame(np.random.default_rng(7), days=4, daily=3000, shares=(1.0, 1.0))
+    run = lambda d: SequentialEngine().process_mean_trajectory(  # noqa: E731
+        d, mde=0.01, alpha=ALPHA, beta=BETA)[0]
+    adj = run(df)
+    plain = run(df.drop(columns=["sum_covariate", "sum_covariate_sq", "sum_covariate_cross"]))
+    assert plain.analysis_settings.metric_kind == MetricKind.MEAN
+    for a, p in zip(adj.looks, plain.looks):
+        assert a.variance < p.variance
+
+
+@pytest.mark.parametrize("value", [3.0, 0.0])
+def test_a_constant_covariate_gives_the_unadjusted_test(revenue, value):
+    df, _ = revenue
+    with_w = df.assign(sum_covariate=df["units"] * value,
+                       sum_covariate_sq=df["units"] * value ** 2,
+                       sum_covariate_cross=df["sum"] * value)
+    plain = df
+    for engine, kw in ((SequentialEngine(), dict(mde=0.01, beta=BETA)),
+                       (GSDEngine(), dict(max_units=72_000))):
+        (a,) = engine.process_mean_trajectory(with_w, alpha=ALPHA, **kw)
+        (b,) = engine.process_mean_trajectory(plain, alpha=ALPHA, **kw)
+        assert a.analysis_settings.metric_kind == MetricKind.ADJUSTED_MEAN
+        x, y = a.to_arrays(), b.to_arrays()
+        for col in ("estimate", "observed_diff", "variance", "ci_diff_low", "ci_diff_high"):
+            np.testing.assert_allclose(x[col], y[col], rtol=1e-9, atol=1e-15)
+        assert list(x["status"]) == list(y["status"])
+
+
+def test_a_covariate_constant_in_one_arm_leaves_its_plain_mean(adjusted):
+    df, _ = adjusted
+    ctrl = df["variant_name"] == "Control"
+    df = df.copy()
+    df.loc[ctrl, "sum_covariate"] = df.loc[ctrl, "units"] * 2.0
+    df.loc[ctrl, "sum_covariate_sq"] = df.loc[ctrl, "units"] * 4.0
+    df.loc[ctrl, "sum_covariate_cross"] = df.loc[ctrl, "sum"] * 2.0
+    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    for look in t.looks:
+        assert look.control_estimate == pytest.approx(look.control_sum / look.control_units,
+                                                      rel=1e-12)
+
+
+def test_gsd_adjusted_relative_interval_has_the_covariance():
+    # Both arms follow W, so their slopes and the covariance b_var b_ctrl P are positive.
+    df, raw = _adjusted_frame(np.random.default_rng(11), days=6, daily=3000)
+    (g,) = GSDEngine().process_mean_trajectory(df, alpha=ALPHA, max_units=30_000)
+    checked = 0
+    for i, look in enumerate(g.looks):
+        if not math.isfinite(look.z_bound):
+            continue
+        _, var, (m_v, m_c), (var_v, var_c), cov = _lin_by_hand(raw, i)
+        assert look.z_score == pytest.approx(look.observed_diff / math.sqrt(var), rel=1e-8)
+        fl = fieller_interval(m_v, m_c, var_v, var_c, cov, look.z_bound)
+        assert look.ci_relative_low == pytest.approx(fl.low - 1, rel=1e-8)
+        assert look.ci_relative_high == pytest.approx(fl.high - 1, rel=1e-8)
+        assert cov > 0 and fl.bounded
+        no_cov = fieller_interval(m_v, m_c, var_v, var_c, 0.0, look.z_bound)
+        assert no_cov.high - no_cov.low > fl.high - fl.low  # positive covariance narrows it
+        checked += 1
+    assert checked >= 3
+
+
+def test_adjusted_looks_carry_the_covariate_sums(adjusted):
+    df, _ = adjusted
+    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    look = t.looks[-1]
+    last = df[(df["variant_name"] == "B")].iloc[-1]
+    assert look.sum_covariate == pytest.approx(last["sum_covariate"])
+    assert look.control_sum_covariate_cross is not None
+    assert look.sum_denominator is None
+    back = from_json("SequentialMeanTrajectory", to_json(t))
+    assert back.looks[-1].sum_covariate_sq == look.sum_covariate_sq
+
+
+def test_adjusted_looks_without_variance():
+    rows = [dict(measurement_date=0, variant_name=v, units=1, sum=s, sum_sq=s * s,
+                 sum_covariate=1.0, sum_covariate_sq=1.0, sum_covariate_cross=s)
+            for v, s in (("Control", 0.0), ("B", 2.0))]
+    (t,) = SequentialEngine().process_mean_trajectory(pd.DataFrame(rows), mde=1.0, alpha=ALPHA,
+                                                      beta=BETA)
+    look = t.looks[0]
+    assert look.variance is None and look.llr == 0.0
+    assert (look.ci_diff_low, look.ci_diff_high) == (-math.inf, math.inf)
+    assert t.risk_flags == [RiskFlag.INSUFFICIENT_VARIANCE]
+
+
+@pytest.mark.parametrize(
+    "change, match",
+    [
+        (lambda d: d.drop(columns="sum_covariate_cross"), "covariate needs all of"),
+        (lambda d: d.assign(sum_denominator=1.0, sum_denominator_sq=1.0, sum_cross=1.0),
+         "ratio metric with a covariate"),
+    ],
+)
+def test_invalid_covariate_input_is_refused(adjusted, change, match):
+    df, _ = adjusted
+    with pytest.raises(ValueError, match=match):
+        SequentialEngine().process_mean_trajectory(change(df), mde=0.01, alpha=ALPHA, beta=BETA)
+    with pytest.raises(ValueError, match=match):
+        GSDEngine().process_mean_trajectory(change(df), alpha=ALPHA, max_units=10_000)
