@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foe"
-version = "3.7.0"
+version = "3.8.0"
 description = "An inference engine for A/B/n testing, causal inference and hypothesis testing"
 readme = "README.md"
 requires-python = ">=3.11"
