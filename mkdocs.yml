@@ -75,6 +75,8 @@ nav:
           - Ratio metrics with the delta method: dev/derivations/ratio-metrics.md
           - Posterior draws under prior-data conflict: dev/derivations/lift-prior-conflict-draws.md
           - Sequential p-values and confidence intervals: dev/derivations/sequential-p-values.md
+          - Means and ratio metrics, sequential and Bayesian: dev/derivations/sequential-means.md
+          - Metric roles and practical equivalence: dev/derivations/metric-roles-rope.md
   - Changelog: changelog.md
 
 plugins:
