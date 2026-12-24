@@ -2,18 +2,17 @@ import warnings
 from typing import Dict, List, Any, Optional
 
 import numpy as np
+import pandas as pd
 
 from foe.core.models import (
+    AnalysisUnit,
     BayesianResult,
-    BetaPriorSettings,
     BusinessCaseInput,
     ExperimentInput,
-    HistorySettings,
-    LiftPriorSettings,
+    MeanRoute,
     RiskFlag,
 )
 from foe.core.settings_echo import experiment_settings
-from foe.core.wording import fmt_probability
 
 from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names live here too)
     DEFAULT_LIFT_PRIOR,
@@ -23,12 +22,14 @@ from foe.bayesian.priors import (  # noqa: F401  (re-exported; the public names 
     LiftPrior,
     LiftPriorWidth,
     MixtureLiftPrior,
+    NormalInverseGammaPrior,
     arm_priors,
     get_beta_prior,
     get_lift_prior,
     mc_margin,
     mc_standard_error,
     prior_prob_positive_lift,
+    prior_settings,
 )
 from foe.bayesian.draws import (  # noqa: F401  (MC_SE_TARGET and MAX_DRAW_FACTOR read here too)
     AOV_STREAM,
@@ -40,11 +41,11 @@ from foe.bayesian.draws import (  # noqa: F401  (MC_SE_TARGET and MAX_DRAW_FACTO
     joint_lift_weights,
     weighted_draws,
 )
+from foe.bayesian import mean_analysis as _mean_analysis
 
 
-# Thresholds of the decision rules the conclusions name (calibration gate §10).
-STRONG_THRESHOLD = 0.95
-LOSER_THRESHOLD = 0.10
+from foe.bayesian import conclusions as _conclusions
+from foe.bayesian.conclusions import LOSER_THRESHOLD, STRONG_THRESHOLD  # noqa: F401
 
 
 class BayesianEngine:
@@ -64,6 +65,11 @@ class BayesianEngine:
     lift prior the rate is at most 5.25% on the calibration grid. History
     (``history=``) is split between the arms in proportion to their visitors,
     so a rate that has drifted since the history favours neither arm.
+
+    Means (revenue per visitor or per order): run_mean_analysis and
+    run_mean_analysis_from_sums, with a hurdle model on the logs when the
+    values look lognormal and a normal model otherwise
+    (docs/dev/derivations/sequential-means.md, section 6).
 
     Known issues (rates in docs/risk-flags.md): with three challengers one
     is called "Likely better" in 11-12% of experiments with no difference
@@ -106,68 +112,11 @@ class BayesianEngine:
     # Public API
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _band(prob_beat_control: float) -> str:
-        """The label of the decision rule a probability falls under."""
-        if prob_beat_control >= STRONG_THRESHOLD:
-            return f"Likely better (P \u2265 {STRONG_THRESHOLD:.0%})"
-        if prob_beat_control <= LOSER_THRESHOLD:
-            return f"Likely worse (P \u2264 {LOSER_THRESHOLD:.0%})"
-        return "Inconclusive"
-
-    @staticmethod
-    def _multiplicity_note(num_challengers: int) -> str:
-        if num_challengers <= 1:
-            return ""
-        return (
-            f" It is one of {num_challengers} challengers, and the probabilities are "
-            "not corrected for multiplicity."
-        )
-
-    @staticmethod
-    def generate_bayesian_conclusion(
-        variant_name: str,
-        prob_beat_control: float,
-        expected_uplift: float,
-        expected_risk: float,
-        projection_period: int,
-        num_challengers: int = 1,
-    ) -> str:
-        """
-        Conclusion of one run_monetary_projection row: the decision rule's label
-        (P(beat control) at least 0.95, at most 0.10, or between), the
-        probability under the priors used, and the expected gain and loss over
-        the projection period. It states the numbers and names no action
-        (docs/dev/design/calibrated-statements.md, section 5).
-        """
-        return (
-            f"{BayesianEngine._band(prob_beat_control)}: '{variant_name}' converts "
-            f"better than the control with probability {fmt_probability(prob_beat_control)} "
-            f"under the priors used. Over the next {projection_period} days the "
-            f"expected gain is {expected_uplift:,.0f} and the expected loss is "
-            f"{expected_risk:,.0f}."
-            + BayesianEngine._multiplicity_note(num_challengers)
-        )
-
-    @staticmethod
-    def _generate_probability_conclusion(
-        variant_name: str,
-        prob_beat_control: float,
-        prob_being_best: float,
-        num_challengers: int = 1,
-    ) -> str:
-        """
-        Conclusion of one run_probability_analysis result, where no monetary
-        values are available. Kept separate from generate_bayesian_conclusion
-        to avoid formatting rate differences (e.g. 0.003) as currency strings.
-        """
-        return (
-            f"{BayesianEngine._band(prob_beat_control)}: '{variant_name}' converts "
-            f"better than the control with probability {fmt_probability(prob_beat_control)} "
-            f"under the priors used, and is the best arm with probability "
-            f"{fmt_probability(prob_being_best)}."
-            + BayesianEngine._multiplicity_note(num_challengers)
-        )
+    # The conclusion texts live in foe.bayesian.conclusions.
+    _band = staticmethod(_conclusions.band)
+    _multiplicity_note = staticmethod(_conclusions.multiplicity_note)
+    generate_bayesian_conclusion = staticmethod(_conclusions.generate_bayesian_conclusion)
+    _generate_probability_conclusion = staticmethod(_conclusions.probability_conclusion)
 
     def run_probability_analysis(
         self,
@@ -287,30 +236,8 @@ class BayesianEngine:
 
         return results
 
-    @staticmethod
-    def _prior_settings(
-        beta_prior: BetaPrior, lift_prior: AnyLiftPrior, history: Optional[History]
-    ) -> Dict[str, Any]:
-        """The priors as the settings echo records them."""
-        mixture = isinstance(lift_prior, MixtureLiftPrior)
-        return {
-            "beta_prior": BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
-            "lift_prior": LiftPriorSettings(
-                mean_log_lift=lift_prior.mean_log_lift,
-                std_log_lift=lift_prior.std_log_lift,
-                scales=list(lift_prior.scales) if mixture else None,
-                weights=list(lift_prior.weights) if mixture else None,
-            ),
-            "history": (
-                HistorySettings(
-                    conversions=history.conversions,
-                    visitors=history.visitors,
-                    weight=history.weight,
-                )
-                if history is not None
-                else None
-            ),
-        }
+    # The settings echo of the priors lives in foe.bayesian.priors.
+    _prior_settings = staticmethod(prior_settings)
 
     def simulate_uplift_distributions(
         self,
@@ -526,3 +453,109 @@ class BayesianEngine:
             })
 
         return results
+
+    # ------------------------------------------------------------------
+    # Means (roadmap B2; docs/dev/derivations/sequential-means.md, section 6)
+    # ------------------------------------------------------------------
+
+    def run_mean_analysis(
+        self,
+        df: pd.DataFrame,
+        kpi: str,
+        control_label: str,
+        group_col: str = "experience_variant_label",
+        unit: AnalysisUnit = AnalysisUnit.PER_VISITOR,
+        route: Optional[MeanRoute] = None,
+        mean_prior: Optional[NormalInverseGammaPrior] = None,
+        beta_prior: Optional[BetaPrior] = None,
+        lift_prior: Optional[AnyLiftPrior] = None,
+        n_samples: int = 100_000,
+        seed: Optional[int] = None,
+        look_id: Optional[str] = None,
+    ) -> List[BayesianResult]:
+        """
+        Bayesian comparison of each challenger's mean ``kpi`` with the control's, from rows: one
+        row per visitor (``unit`` per visitor, non-buyers as 0) or per order (per transaction,
+        zero values dropped). Missing values are dropped. The control comes first and the
+        challengers follow in sorted order. Returns one BayesianResult per challenger.
+
+        Model (the route, reported in ``route``): the hurdle model on the logs of the positive
+        values ("lognormal") when every arm has no negative value and its positive values pass
+        D'Agostino's test on their logs, from 8 of them, at the Sidak level of
+        ``foe.continuous.lognormal.check_level``; otherwise the values are modelled as normal
+        ("normal"). Each arm gets the reference prior p(mu, sigma^2) proportional to
+        1 / sigma^2 on the route's scale, or ``mean_prior``, which needs ``route``; on the
+        hurdle route per visitor the share of buyers gets ``beta_prior`` (Beta(1, 1) when None).
+        Every challenger's log of its mean over the control's gets ``lift_prior``
+        (DEFAULT_LIFT_PRIOR N(0, 1) when None), as importance weights; on the route "normal" a
+        draw with a mean at or below 0 has weight 0. A MixtureLiftPrior adds draws as in
+        run_probability_analysis.
+
+        Outputs as for conversions, in the metric's unit: prob_beat_control (P(the challenger's
+        mean is above the control's)), prob_being_best, expected_uplift and expected_loss (the
+        posterior means of the positive and negative parts of the difference of the means), with
+        their Monte Carlo standard errors. The model is fixed-horizon.
+
+        Known limits (docs/dev/derivations/sequential-means.md, section 7.5): the route
+        "normal" carries Welch's skew, so with unequal arms or unequal tails one tail of
+        P(beat control) reaches 10-20% at a nominal 5% on lognormal data (the route chosen there
+        is "lognormal", which holds); on heavy tails that are not lognormal, unequal arms
+        exceed 5% too. Per transaction every order is taken as an independent unit, so the
+        result carries orders_not_clustered: analyse per visitor when a buyer can place more
+        than one order.
+
+        Seeds as in run_probability_analysis: every arm draws from its own stream, seeded with
+        ``seed`` and the arm's statistics, and analysis_settings.seed reproduces the result.
+
+        Raises:
+            ValueError: If a column is missing, control_label is not a variant, there are
+                fewer than two variants, mean_prior is given without route, or an arm lacks the
+                data its route needs (foe.bayesian.means.choose_route).
+        """
+        stats, labels, hash_, what = _mean_analysis.rows_input(
+            df, kpi, control_label, group_col, unit
+        )
+        return _mean_analysis.mean_results(
+            stats, labels, hash_, what, unit, route, mean_prior, beta_prior, lift_prior,
+            n_samples, self._call_seed(seed), look_id,
+        )
+
+    def run_mean_analysis_from_sums(
+        self,
+        sums: pd.DataFrame,
+        control_label: str,
+        unit: AnalysisUnit = AnalysisUnit.PER_VISITOR,
+        route: Optional[MeanRoute] = None,
+        mean_prior: Optional[NormalInverseGammaPrior] = None,
+        beta_prior: Optional[BetaPrior] = None,
+        lift_prior: Optional[AnyLiftPrior] = None,
+        n_samples: int = 100_000,
+        seed: Optional[int] = None,
+        look_id: Optional[str] = None,
+    ) -> List[BayesianResult]:
+        """
+        run_mean_analysis from sums, one row per arm: ``variant_name`` and the columns of
+        foe.bayesian.means.SUM_COLUMNS, over the units' values y (per visitor every visitor,
+        per transaction every order with a non-zero value):
+
+        - ``units``, ``positive_units`` (y > 0), ``negative_units`` (y < 0);
+        - ``sum`` and ``sum_sq``: the sums of y and y^2;
+        - ``sum_log``, ``sum_log_sq``, ``sum_log_cube``, ``sum_log_fourth``: the sums of
+          log(y)^j over the positive values, j = 1 to 4, which the lognormality check needs.
+
+        The model, priors, outputs and limits are those of run_mean_analysis; the challengers
+        follow the control in the frame's order. The result is that of the rows the sums come
+        from, up to rounding in the sums (the route is the same, the draws not: each arm's
+        stream is keyed to its statistics).
+
+        Raises:
+            ValueError: If a column is missing, a variant has more than one row, control_label
+                is not a variant, there are fewer than two variants, the counts are
+                inconsistent (foe.bayesian.means.stats_from_sums), mean_prior is given without
+                route, or an arm lacks the data its route needs.
+        """
+        stats, labels, hash_, what = _mean_analysis.sums_input(sums, control_label, unit)
+        return _mean_analysis.mean_results(
+            stats, labels, hash_, what, unit, route, mean_prior, beta_prior, lift_prior,
+            n_samples, self._call_seed(seed), look_id,
+        )

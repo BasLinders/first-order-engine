@@ -1,7 +1,47 @@
 # Means and ratio metrics: sequential tests, regression adjustment and a Bayesian model (roadmap item B2)
 
 Status: **sequential tests of means and ratio metrics implemented 2026-12-24, regression
-adjustment (§5) implemented 2026-12-24**; the Bayesian model (§6) to follow; decisions in §12.
+adjustment (§5) implemented 2026-12-24, the Bayesian model (§6) implemented 2026-12-24**: B2 is
+complete; decisions in §12. Settled during implementation of the Bayesian model:
+
+- **Where it lives:** `foe/bayesian/means.py` (per-arm statistics `ArmStats` from values or sums,
+  the route rule, the Normal-Inverse-χ² posterior and the weighted draws) behind
+  `BayesianEngine.run_mean_analysis` and `run_mean_analysis_from_sums`; the prior
+  `NormalInverseGammaPrior` (μ₀, κ₀, ν₀, σ₀²) in `foe/bayesian/priors.py`; `MeanRoute`,
+  `BayesianResult.route`, and `route` and `mean_prior` in the settings echo.
+- **A ninth sum, `negative_units`:** the hurdle route needs to know that an arm has no negative
+  value, which units, positive units, Σy and Σy² do not tell. Per transaction the units are the
+  orders with a non-zero value, so units must equal positive plus negative units.
+- **The lognormality check from moments:** `foe.stats.goodness_of_fit.dagostino_k2` computes
+  D'Agostino's K² from n, the skewness and the kurtosis, with the transforms of
+  `scipy.stats.normaltest` (equal to it to 10⁻⁹), so rows and sums go through the same check. The
+  logs' central moments come from their raw power sums, which loses digits only when the logs'
+  spread is tiny next to their mean. The rule is `foe.continuous.paths.looks_lognormal`'s; a test
+  checks that they agree.
+- **A prior needs its route:** a `NormalInverseGammaPrior` is on the values' scale or on the
+  logs', so it is refused without `route`. A forced route "lognormal" skips the check but still
+  needs values of 0 or more and, under the reference prior, 2 positive values that are not all
+  equal in every arm.
+- **Draws:** each arm's stream is seeded from the call's seed and the SHA-256 of its statistics
+  (stream 3, after the conversion engine's 0 to 2). Z is drawn before the χ² variable, so under
+  the reference prior per transaction the draws of μ + σ²/2 are those of
+  `foe.continuous.lognormal` from the same generator, to 10⁻¹². When no draw has a positive mean
+  in every arm (route "normal", means at 0), the lift prior leaves no weight and the call is
+  refused (`ValueError`).
+- **Rows:** `control_label` is required; the challengers follow in sorted order, and the
+  `input_hash` of rows is that of `ContinuousMetricEngine` on the same rows. Per transaction
+  every order is an independent unit and the result carries `orders_not_clustered`.
+- **Measured** (calibration module `test_bayesian_means`, 4,000 experiments a cell, 20,000 draws,
+  about 2 minutes on 4 processes): with the route the engine chooses, each side of P(beat
+  control) 2.5%–5.8% on every lognormal cell (both splits, equal and unequal tails), the route
+  "lognormal" taken in 93–95% of them; the model on the values forced on the same cells up to
+  19.7% on one side (reference rows). Lomax with equal arms at most 5.1%; with a quarter of the
+  visitors in the challenger one side 7.0–7.1% (9.7% at 2,000 control visitors with the model
+  on the values forced, the one strict expected failure). Reliability with the lift prior the
+  world is drawn from: every bin within 2.3 standard errors; reports of 0.95 or more right in
+  96–100% of experiments, against 65–95% under the default prior in worlds of small lifts
+  (s = 0.02 and 0.05). R notebook 24 part F: 103 checks.
+
 Settled during implementation of the regression adjustment:
 
 - **Where it lives:** `foe/stats/adjusted_mean.py` (`adjusted_means`) computes both arms' slopes,
@@ -518,7 +558,8 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
 - **Bayesian:** `BayesianEngine.run_mean_analysis` on rows (a metric column and a variant column,
   with `AnalysisUnit` per visitor or per transaction as `ContinuousMetricConfig` has) and
   `run_mean_analysis_from_sums` (per arm: units, positive units, Σy, Σy² and the first four power
-  sums of the positive values' logs, which the lognormality check needs). Both return
+  sums of the positive values' logs, which the lognormality check needs; as implemented also
+  negative units, see the status). Both return
   `BayesianResult` with a new optional `route` field.
 - **Settings echo:** `tau` and `mde` in the metric's unit, `metric_kind` ("mean", "ratio" or
   "adjusted_mean"); for the Bayesian model `route` and the prior; `input_hash` over the sums or rows.
@@ -564,9 +605,10 @@ mean 0.0575 (sd 0.72), one challenger, α = 0.05.
   function, the repeated intervals with Fieller's by `polyroot`, and decisions on R's own null
   trajectories (596 checks); in part E the adjusted estimate against `lm(y ~ arm * I(w − w̄))`,
   its variance with the population term from per-arm `lm` fits, and Fieller's interval with the
-  arms' covariance (274 checks). To follow in the same notebook: the posterior parameters of
-  §6.1 against the formulas written out independently, and P(beat control) by numerical
-  integration of the two t densities. The later group-sequential boundaries have their oracle in notebook 09 (C1.8).
+  arms' covariance (274 checks). In part F the posterior parameters of §6.1 against the formulas
+  written out independently, D'Agostino's K² from the paper's formulas and the route rule, and
+  P(beat control) by numerical integration of the two t densities (route "normal") or from R's
+  own draws of the hurdle model, with a flat and the default lift prior (103 checks). The later group-sequential boundaries have their oracle in notebook 09 (C1.8).
 
 ## 11. Sources
 

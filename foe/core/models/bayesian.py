@@ -4,6 +4,7 @@ from typing import List, Optional
 from pydantic import Field, ConfigDict
 
 from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
+from foe.core.models.bayesian_options import MeanRoute
 
 from foe.core.models.common import BusinessCaseInput
 from foe.core.models.flags import RiskFlags
@@ -49,10 +50,21 @@ class BayesianResult(FoeModel):
         ),
     )
     prior_alphas: Optional[List[float]] = Field(
-        default=None, description="Each arm's Beta prior alpha, history included."
+        default=None,
+        description=(
+            "Each arm's Beta prior alpha, history included; for means, the prior of the share "
+            "of units with a positive value on the route lognormal per visitor, else None."
+        ),
     )
     prior_betas: Optional[List[float]] = Field(
         default=None, description="Each arm's Beta prior beta, history included."
+    )
+    route: Optional[MeanRoute] = Field(
+        default=None,
+        description=(
+            "Bayesian model of means: the model used (normal on the values, or the hurdle "
+            "model on the logs of the positive values). None for conversions."
+        ),
     )
     biz_case: Optional[BusinessCaseInput] = None
     risk_flags: RiskFlags

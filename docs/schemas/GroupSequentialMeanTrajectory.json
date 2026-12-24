@@ -275,6 +275,18 @@
           "description": "Minimum detectable effect of a sequential test of a mean or ratio metric, an absolute difference in the metric's unit; tau = mde².",
           "title": "Mde"
         },
+        "mean_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeanPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bayesian model of means: the arms' Normal-Inverse-chi^2 prior; None there is the reference prior p(mu, sigma^2) proportional to 1 / sigma^2."
+        },
         "metric_kind": {
           "anyOf": [
             {
@@ -376,6 +388,18 @@
           "default": null,
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeanRoute"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bayesian model of means: the model used, normal on the values or the hurdle model on the logs of the positive values."
         },
         "seed": {
           "anyOf": [
@@ -1345,6 +1369,92 @@
       ],
       "title": "LiftPriorSettings",
       "type": "object"
+    },
+    "MeanPriorSettings": {
+      "description": "The Normal-Inverse-chi^2 prior of every arm's mean and variance on the route's scale (the\nvalues, or the logs of the positive values): mu | sigma^2 ~ N(mu0, sigma^2 / kappa0),\nsigma^2 ~ Inv-chi^2(nu0, sigma0_sq).",
+      "properties": {
+        "kappa0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Kappa0"
+        },
+        "mu0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mu0"
+        },
+        "nu0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Nu0"
+        },
+        "sigma0_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Sigma0 Sq"
+        }
+      },
+      "required": [
+        "mu0",
+        "kappa0",
+        "nu0",
+        "sigma0_sq"
+      ],
+      "title": "MeanPriorSettings",
+      "type": "object"
+    },
+    "MeanRoute": {
+      "description": "The model a Bayesian analysis of means used (roadmap B2,\ndocs/dev/derivations/sequential-means.md, section 6).\n\nNORMAL\n    The values are modelled as normal with a Normal-Inverse-chi^2 prior: under the\n    reference prior each arm's mean is t(n - 1) around its sample mean with scale s / sqrt(n).\nLOGNORMAL\n    A hurdle model: the share of units with a positive value (Beta posterior, per visitor)\n    times the mean of the positive values, whose logs are modelled as normal; the mean is\n    p exp(mu + sigma^2 / 2). Taken when every arm's positive values look lognormal.",
+      "enum": [
+        "normal",
+        "lognormal"
+      ],
+      "title": "MeanRoute",
+      "type": "string"
     },
     "MetricKind": {
       "description": "What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean\nper unit adjusted for a pre-period covariate (Lin's interacted estimator).",

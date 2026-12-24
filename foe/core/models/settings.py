@@ -17,6 +17,7 @@ from typing import Annotated, Any, List, Optional
 from pydantic import Field, model_validator
 
 from foe.core.models.base import FoeModel
+from foe.core.models.bayesian_options import MeanRoute
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
 from foe.core.models.methods import AnalysisMethod
@@ -74,6 +75,19 @@ class LiftPriorSettings(FoeModel):
         return data
 
 
+class MeanPriorSettings(FoeModel):
+    """
+    The Normal-Inverse-chi^2 prior of every arm's mean and variance on the route's scale (the
+    values, or the logs of the positive values): mu | sigma^2 ~ N(mu0, sigma^2 / kappa0),
+    sigma^2 ~ Inv-chi^2(nu0, sigma0_sq).
+    """
+
+    mu0: float
+    kappa0: float
+    nu0: float
+    sigma0_sq: float
+
+
 class HistorySettings(FoeModel):
     """History used as prior information, split between the arms by visitors."""
 
@@ -129,6 +143,20 @@ class AnalysisSettings(FoeModel):
     )
     history: Optional[HistorySettings] = Field(
         default=None, description="History given as prior information, as given."
+    )
+    mean_prior: Optional[MeanPriorSettings] = Field(
+        default=None,
+        description=(
+            "Bayesian model of means: the arms' Normal-Inverse-chi^2 prior; None there is the "
+            "reference prior p(mu, sigma^2) proportional to 1 / sigma^2."
+        ),
+    )
+    route: Optional[MeanRoute] = Field(
+        default=None,
+        description=(
+            "Bayesian model of means: the model used, normal on the values or the hurdle "
+            "model on the logs of the positive values."
+        ),
     )
     n_samples: Optional[int] = Field(default=None, description="Monte Carlo draws.")
     seed: Optional[int] = Field(
@@ -228,4 +256,5 @@ __all__ = [
     "Correction",
     "LiftPriorSettings",
     "HistorySettings",
+    "MeanPriorSettings",
 ]
