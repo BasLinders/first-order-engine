@@ -206,6 +206,7 @@ jobs:
           - test_forecast_history_548
           - test_forecast_history_548_yearly
           - test_gsd
+          - test_gsd_means
           - test_lift_prior_conflict
           - test_lift_prior_history
           - test_lift_prior_history_reference
@@ -213,10 +214,12 @@ jobs:
           - test_methods_disagree
           - test_ratio_metrics
           - test_msprt
+          - test_msprt_means
           - test_recommendation
           - test_recommendation_sequential
           - test_recommendation_group_sequential
           - test_sample_tests
+          - test_sequential_ratio
           - test_tail_sample_size
     steps:
       - name: Checkout code

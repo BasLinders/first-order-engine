@@ -449,8 +449,41 @@
             }
           ],
           "default": null,
-          "description": "Planned visitors: the cap, or the group-sequential horizon.",
+          "description": "Planned visitors (units, for a mean or ratio metric): the cap, or the group-sequential horizon.",
           "title": "Max Visitors"
+        },
+        "mde": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum detectable effect of a sequential test of a mean or ratio metric, an absolute difference in the metric's unit; tau = mde².",
+          "title": "Mde"
+        },
+        "metric_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a sequential test of sums compared: a mean per unit or a ratio."
         },
         "n_samples": {
           "anyOf": [
@@ -2432,6 +2465,15 @@
       ],
       "title": "LiftPriorSettings",
       "type": "object"
+    },
+    "MetricKind": {
+      "description": "What a sequential test of sums compares: a mean per unit, or a ratio of totals.",
+      "enum": [
+        "mean",
+        "ratio"
+      ],
+      "title": "MetricKind",
+      "type": "string"
     },
     "PlanCheck": {
       "description": "An analysis checked against its plan (``analyze(plan=...)``).",

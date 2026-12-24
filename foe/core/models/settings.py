@@ -20,7 +20,7 @@ from foe.core.models.base import FoeModel
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
 from foe.core.models.methods import AnalysisMethod
-from foe.core.models.sequential_options import GSDSpendingMethod
+from foe.core.models.sequential_options import GSDSpendingMethod, MetricKind
 from foe.core.version import __version__
 
 
@@ -155,11 +155,26 @@ class AnalysisSettings(FoeModel):
     tau: Optional[float] = Field(
         default=None, description="Mixing variance of the mixture sequential test (MDE²)."
     )
+    mde: Optional[float] = Field(
+        default=None,
+        description=(
+            "Minimum detectable effect of a sequential test of a mean or ratio metric, an "
+            "absolute difference in the metric's unit; tau = mde²."
+        ),
+    )
+    metric_kind: Optional[MetricKind] = Field(
+        default=None,
+        description="What a sequential test of sums compared: a mean per unit or a ratio.",
+    )
     type_ii_error: Optional[float] = Field(
         default=None, description="Type II error that sets the sequential futility boundary."
     )
     max_visitors: Optional[int] = Field(
-        default=None, description="Planned visitors: the cap, or the group-sequential horizon."
+        default=None,
+        description=(
+            "Planned visitors (units, for a mean or ratio metric): the cap, or the "
+            "group-sequential horizon."
+        ),
     )
     spending_function: Optional[GSDSpendingMethod] = Field(
         default=None, description="Lan-DeMets spending function of a group-sequential test."

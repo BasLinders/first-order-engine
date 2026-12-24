@@ -13,14 +13,19 @@ import pandas as pd
 from foe.core.models import AlternativeHypothesis
 from foe.core.models.sequential_options import GSDSpendingMethod
 from foe.core.models.settings import Correction, echo
-from foe.core.models.trajectory import GroupSequentialLook, GroupSequentialTrajectory
-from foe.sequential.engine import (
+from foe.core.models.trajectory import (
+    GroupSequentialLook,
+    GroupSequentialMeanTrajectory,
+    GroupSequentialTrajectory,
+)
+from foe.sequential.frames import (
     TestType,
     challenger_frames,
     look_counts,
     trajectory_hash,
 )
 from foe.sequential.inference import repeated_interval, repeated_p
+from foe.sequential.means import gsd_mean_trajectories
 from foe.frequentist.flags import is_sparse
 from foe.core.models.flags import RiskFlag
 from foe.stats.group_sequential import (
@@ -306,6 +311,62 @@ class GSDEngine:
                 analysis_settings=settings,
             ))
         return results
+
+    def process_mean_trajectory(
+        self,
+        df: pd.DataFrame,
+        alpha: float,
+        max_units: int,
+        spending_method: GSDSpendingMethod = GSDSpendingMethod.OBRIEN_FLEMING,
+        control_group_name: str = "Control",
+        alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+        look_id: Optional[str] = None,
+    ) -> List[GroupSequentialMeanTrajectory]:
+        """
+        Group-sequential test of a mean or ratio metric from cumulative sums, one trajectory
+        per challenger (roadmap B2, docs/dev/derivations/sequential-means.md, section 4).
+
+        Expects the columns of ``SequentialEngine.process_mean_trajectory``: measurement_date,
+        variant_name, ``units``, ``sum``, ``sum_sq`` and, for a ratio of totals,
+        ``sum_denominator``, ``sum_denominator_sq`` and ``sum_cross``, cumulative over each
+        unit's total to date. Each challenger is compared with the control at the Sidak level
+        1 - (1 - alpha)^(1/m) for m challengers.
+
+        The statistic is z = observed_diff / sqrt(V), with Welch's variance (each ratio's
+        delta-method variance for a ratio). Looks, information and spending time are those of
+        ``process_test_trajectory`` with units in place of visitors: the information is
+        n_var * n_ctrl / (n_var + n_ctrl), exact when each arm's spread and the split do not
+        change, and t = min((units + control_units) / max_units, 1). With unequal arms and
+        heavy tails false positives exceed alpha (up to 26% at a nominal 5% with the heavier
+        tail in the smaller arm at 200 visitors a day, note section 7.1).
+
+        Returns:
+            trajectories (list[GroupSequentialMeanTrajectory]): One per challenger, in order of
+                first appearance, with one look per date (date order). Each look has the sums,
+                the arms' estimates, observed_diff and its variance, information_fraction,
+                z_score, alpha_spent, z_bound and status as in ``process_test_trajectory``, and
+                the repeated interval at the look's boundary c: observed_diff +- c sqrt(V) for
+                the difference and Fieller's interval at c for the relative lift (estimate /
+                control_estimate - 1), (-inf, inf) when open or unbounded. The difference's
+                interval excludes 0 exactly when the look is significant. A look with fewer
+                than 2 units or no denominator in an arm, or no variance in both, has z 0.
+
+                repeated_p_value: at the stopping look, or else the last look evaluated.
+
+                risk_flags: insufficient_variance when no look has a variance.
+
+                analysis_settings: alpha, alpha_per_comparison (Sidak level), correction,
+                alternative, max_visitors (max_units), spending_function, metric_kind and
+                input_hash (challenger and look index with the sums, in date order).
+
+        Raises:
+            ValueError: If max_units <= 0, a column is missing or only some denominator
+                columns are given, units are not whole numbers or decrease between dates, or
+                df has no challenger or no control rows.
+        """
+        return gsd_mean_trajectories(
+            self, df, alpha, max_units, spending_method, control_group_name, alternative, look_id
+        )
 
 
 def _interval(rows, row: int, bounds, baseline_cr, alternative) -> dict:

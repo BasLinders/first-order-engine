@@ -92,6 +92,11 @@ PUBLIC_API = {
         "SrmSegmentRow",
         "SequentialExtractionParams",
         "VarianceScaling",
+        "MetricKind",
+        "GroupSequentialMeanLook",
+        "GroupSequentialMeanTrajectory",
+        "SequentialMeanLook",
+        "SequentialMeanTrajectory",
     ],
     "foe.data.sql.experiments": [
         "build_autodetect_event_names_query",

@@ -9,7 +9,8 @@ What FOE promises between releases, and how its results are written as JSON.
 - **Result fields**: the fields of every result model in `foe.core.models`. Since FOE 3.0 every
   result is a model: the row results (`LinAdjustmentRow`, `SrmCheck`, `SrmSegmentRow`,
   `InteractionTerm`, `InteractionScreenTerm`) and the trajectories (`SequentialTrajectory`,
-  `GroupSequentialTrajectory`) included.
+  `GroupSequentialTrajectory`, and for means and ratio metrics `SequentialMeanTrajectory`,
+  `GroupSequentialMeanTrajectory`) included.
 - **Risk-flag codes** and their severities ([Risk flags](risk-flags.md)).
 - **Recommendation codes**: the `RecommendedAction` and `EvidenceKind` values of
   `AnalysisResult.recommendation`, under the same rules as risk-flag codes. A change to a decision

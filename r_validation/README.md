@@ -35,8 +35,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [21_sample_tests](21_sample_tests.ipynb) | `foe.hypothesis`: `test_rate` (score, exact, mid-p), `test_mean` (t-test from values and from summaries; the lognormal route), `test_paired_rates` (Tango, exact, mid-p), `test_paired_means` | tests on one sample and on paired samples (C8.1) | base R only: `binom.test`, `pbinom`, `dbinom` and `qbeta` for the exact and mid-p tests and limits (mid-p limits by `uniroot`); Laud's eq. (3) solved as a quadratic, inverted with `uniroot`; `t.test` (one-sample and `paired = TRUE`); `mcnemar.test(correct = FALSE)` and `binom.test(b, b + c)`; Tango's restricted estimate and statistic written out, inverted with `uniroot`; eq. (2.5)'s generalized variable on 400,000 `rnorm`/`rchisq` draws, within Monte Carlo error | 4738 |
 | [22_lift_prior_history](22_lift_prior_history.ipynb) | `estimate_lift_prior` → `weights`, `log_likelihood`; `run_probability_analysis` under a `MixtureLiftPrior` → `prob_beat_control`, `prob_beat_control_mc_se`, `n_samples` | a lift prior estimated from past experiments (C1.16); posterior draws under prior-data conflict (C1.20) | base R only: past experiments drawn with `set.seed`, `rnorm`, `rt` and `rbinom`; the marginal likelihood written out with `dnorm`, the optimality conditions of the concave likelihood on the simplex, `optim` (BFGS on softmax weights) never higher; the exact posterior probability on a grid with the mixture density, refined near 0 (1,600 against 3,200 points); a one-scale mixture against `dnorm`; the same grid for experiments far outside a fitted prior, with no `low_effective_sample_size` | 145 |
 | [23_ratio_metrics](23_ratio_metrics.ipynb) | `run_comparison_suite` with `unit_col` → `summary_stats` (ratio, se), `test_statistic`, `p_value`, `mean_comparisons`, `posthoc_results`; `ratio_test_from_sums`; per visitor, `summary_stats` after summing rows per unit | ratio metrics with the delta method (B1) | base R only: `lm` on the order rows with the cluster-robust sandwich written out by hand; `pnorm`, `qnorm`; Fieller's quadratic by `polyroot`; `p.adjust(method = "bonferroni")`; `aggregate`/`tapply` sums per unit; null experiments drawn by R (`rgeom`, `rpois`, `rnorm`) with R's own z decisions | 254 |
+| [24_sequential_means](24_sequential_means.ipynb) | `SequentialEngine.process_mean_trajectory` → `estimate`, `variance`, `llr`, `status`, `always_valid_p_value`, `ci_diff_low`, `ci_diff_high` (mean per visitor and ratio of totals); `GSDEngine.process_mean_trajectory` → `z_score`, the first `z_bound`, `status`, `ci_diff_*`, `ci_relative_*` | sequential tests of means and ratio metrics (B2) | base R only: `mean`, `var` on R's per-visitor values; the mixture likelihood ratio by `integrate`, inverted by `uniroot` and intersected over the looks; `lm` on order rows with the cluster-robust sandwich written out by hand; the first boundary from the spending function's upper tail (`pnorm`, `qnorm`); Fieller's quadratic by `polyroot`; null trajectories drawn by R with R's own crossing decisions | 596 |
 
-All 10065 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 10661 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -82,7 +83,10 @@ and run the same way (91 checks, about 2 minutes); for B1 (R 4.6.1, rpy2 3.6.9, 
 notebook 23 added and run the same way (254 checks, about 15 s); for C1.20 (R 4.6.1, rpy2 3.6.9, scipy 1.16.3,
 NumPy 2.3.5) notebook 22 re-run with a part D for prior-data conflict (145 checks, about 7 minutes); for C1.17 (R 4.6.1,
 rpy2 3.6.9, scipy 1.16.3, NumPy 2.3.5) notebooks 06 and 09 re-run with sequential p-values and intervals
-(309 checks, about 10 s, and 227 checks, about 1.5 minutes).
+(309 checks, about 10 s, and 227 checks, about 1.5 minutes); for B2's sequential tests (R 4.6.1, rpy2
+3.6.9, scipy 1.16.3, NumPy 2.3.5) notebook 24 added and run the same way (596 checks, about 20 s), and
+notebook 09 re-run after the first look's boundary moved to the upper-tail quantile (227 checks, about
+1.5 minutes).
 
 ### Tolerances
 
@@ -202,6 +206,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C1.20 posterior draws under prior-data conflict | Done in notebook 22, part D (base R) |
 | C1.17 sequential p-values and intervals | Done in notebooks 06 and 09 (base R) |
 | B1 ratio metrics | Done in notebook 23 (base R) |
+| B2 sequential tests of means and ratio metrics | Done in notebook 24 (base R); regression adjustment and the Bayesian model of means to follow in the same notebook |
 | C2.1 Dunnett | `multcomp` |
 | C2.2 hierarchical testing | `gMCP` |
 | C2.3 equivalence (TOST) | `TOSTER` |

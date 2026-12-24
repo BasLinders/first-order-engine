@@ -43,15 +43,29 @@ def always_valid(
         own_low, own_high = mixture_intervals_difference(x_var, n_var, x_ctrl, n_ctrl, tau, bound)
     else:
         own_low, own_high = mixture_intervals_rate(x_var, n_var, float(baseline_cr), tau, bound)
+    return p_value, running_intersection(own_low, own_high, low, high)
+
+
+def running_intersection(
+    own_low: Sequence[float],
+    own_high: Sequence[float],
+    low: float = -math.inf,
+    high: float = math.inf,
+) -> List[Tuple[float, float]]:
+    """
+    The intersection of each look's own interval with those before it, starting from
+    [low, high]; once the intersection is empty (the effect changed during the test), each
+    look's own interval (docs/dev/derivations/sequential-p-values.md, section 2.2).
+    """
     out: List[Tuple[float, float]] = []
     empty = False
-    for i in range(len(llr)):
-        own = (float(own_low[i]), float(own_high[i]))
+    for lo, hi in zip(own_low, own_high):
+        own = (float(lo), float(hi))
         if not empty:
             low, high = max(low, own[0]), min(high, own[1])
             empty = low > high
         out.append(own if empty else (low, high))
-    return p_value, out
+    return out
 
 
 def repeated_interval(

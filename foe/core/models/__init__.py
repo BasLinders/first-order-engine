@@ -59,12 +59,17 @@ from foe.core.models.sequential import (
 from foe.core.models.sequential_options import (
     GSDSpendingMethod,
     GroupSequentialStatus,
+    MetricKind,
     SequentialStatus,
 )
 from foe.core.models.trajectory import (
     GroupSequentialLook,
+    GroupSequentialMeanLook,
+    GroupSequentialMeanTrajectory,
     GroupSequentialTrajectory,
     SequentialLook,
+    SequentialMeanLook,
+    SequentialMeanTrajectory,
     SequentialTrajectory,
 )
 from foe.core.models.analysis import (
@@ -168,10 +173,15 @@ __all__ = [
     "SequentialConfig",
     "GSDSpendingMethod",
     "GroupSequentialStatus",
+    "MetricKind",
     "SequentialStatus",
     "GroupSequentialLook",
+    "GroupSequentialMeanLook",
+    "GroupSequentialMeanTrajectory",
     "GroupSequentialTrajectory",
     "SequentialLook",
+    "SequentialMeanLook",
+    "SequentialMeanTrajectory",
     "SequentialTrajectory",
     "AnalysisMethod",
     "AnalysisResult",

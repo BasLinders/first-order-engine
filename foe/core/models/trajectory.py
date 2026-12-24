@@ -126,6 +126,128 @@ class GroupSequentialLook(FoeModel):
     )
 
 
+_RATIO_ONLY = "None for a mean per unit."
+
+
+class _MeanSums(FoeModel):
+    """The cumulative sums of one look of a sequential test of a mean or ratio metric."""
+
+    measurement_date: LookDate = Field(..., description=_DATE)
+    units: int = Field(..., description="Cumulative units (visitors, or buyers) of the challenger.")
+    sum: float = Field(..., description="Sum over the challenger's units of their value to date.")
+    sum_sq: float = Field(
+        ..., description="Sum of the squares of the units' values to date (not of daily values)."
+    )
+    sum_denominator: Optional[float] = Field(
+        default=None, description="Ratio: sum of the units' denominators (orders). " + _RATIO_ONLY
+    )
+    sum_denominator_sq: Optional[float] = Field(
+        default=None, description="Ratio: sum of the squared denominators. " + _RATIO_ONLY
+    )
+    sum_cross: Optional[float] = Field(
+        default=None, description="Ratio: sum of value times denominator. " + _RATIO_ONLY
+    )
+    control_units: int = Field(..., description="Cumulative units of the control.")
+    control_sum: float
+    control_sum_sq: float
+    control_sum_denominator: Optional[float] = None
+    control_sum_denominator_sq: Optional[float] = None
+    control_sum_cross: Optional[float] = None
+    estimate: Optional[float] = Field(
+        default=None,
+        description=(
+            "The challenger's mean per unit (sum / units) or ratio (sum / sum_denominator); "
+            "None without units or with a zero denominator."
+        ),
+    )
+    control_estimate: Optional[float] = Field(
+        default=None, description="The control's mean or ratio; None when not defined."
+    )
+    observed_diff: float = Field(
+        ..., description="estimate - control_estimate; 0 when either is not defined."
+    )
+    variance: Optional[float] = Field(
+        default=None,
+        description=(
+            "Variance of observed_diff: Welch's s²/n per arm, or the delta-method variance of "
+            "each ratio, summed. None when an arm has fewer than 2 units or no denominator."
+        ),
+    )
+
+
+class SequentialMeanLook(_MeanSums):
+    """One look (date) of a mixture sequential test (mSPRT) of a mean or ratio metric."""
+
+    llr: float = Field(..., description="Log of the mixture likelihood ratio; 0 without variance.")
+    upper_bound: float = Field(..., description="Success boundary on the LLR (Bonferroni).")
+    lower_bound: float = Field(..., description="Futility boundary on the LLR.")
+    power: float = Field(..., description="Approximate power at this look (optimistic).")
+    est_beta: float = Field(..., description="1 - power.")
+    status: SequentialStatus
+    always_valid_p_value: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Always-valid p-value: min(1, min over looks so far of exp(-llr)), unadjusted; "
+            "compare it with analysis_settings.alpha_per_comparison."
+        ),
+    )
+    ci_diff_low: float = Field(
+        ...,
+        description=(
+            "Lower end of the always-valid interval for the difference in means (or ratios) at "
+            "level 1 - alpha_per_comparison, the intersection of the looks so far; -inf before "
+            "any look with a variance."
+        ),
+    )
+    ci_diff_high: float = Field(
+        ..., description="Upper end of the always-valid interval for the difference; inf when open."
+    )
+
+
+class GroupSequentialMeanLook(_MeanSums):
+    """One look (date) of a group-sequential test of a mean or ratio metric."""
+
+    information_fraction: float = Field(
+        ..., description="Spending time t = min((units + control_units) / max_units, 1)."
+    )
+    z_score: float = Field(
+        ...,
+        description="observed_diff / sqrt(variance), compared with z_bound; 0 without variance.",
+    )
+    alpha_spent: float = Field(..., description="Cumulative alpha spent by the last look.")
+    z_bound: float = Field(
+        ...,
+        description=(
+            "Boundary c: reject when |z| >= c (two-sided), z >= c (greater) or z <= -c "
+            "(less). Infinity before the first alpha is spent."
+        ),
+    )
+    status: GroupSequentialStatus
+    ci_diff_low: float = Field(
+        ...,
+        description=(
+            "Lower end of the repeated interval for the difference at this look's boundary, "
+            "observed_diff - z_bound * sqrt(variance); -inf on the open side of a one-sided "
+            "test, before any alpha is spent and without variance."
+        ),
+    )
+    ci_diff_high: float = Field(
+        ..., description="Upper end of the repeated interval for the difference; inf when open."
+    )
+    ci_relative_low: float = Field(
+        ...,
+        description=(
+            "Lower end of the repeated interval for the relative lift (estimate / "
+            "control_estimate - 1), Fieller's at z_bound; -inf when open or unbounded."
+        ),
+    )
+    ci_relative_high: float = Field(
+        ..., description="Upper end of the repeated interval for the relative lift; inf when open."
+    )
+
+
 class _Trajectory(FoeModel):
     variant_name: Label
     control_name: Optional[Label] = Field(default=None, description="None in a one-sample test.")
@@ -190,9 +312,39 @@ class GroupSequentialTrajectory(_Trajectory):
     )
 
 
+class _MeanTrajectory(_Trajectory):
+    control_name: Label = Field(..., description="The control the challenger is compared with.")
+
+
+class SequentialMeanTrajectory(_MeanTrajectory):
+    """One challenger of ``SequentialEngine.process_mean_trajectory``."""
+
+    looks: List[SequentialMeanLook] = Field(..., min_length=1)
+
+
+class GroupSequentialMeanTrajectory(_MeanTrajectory):
+    """One challenger of ``GSDEngine.process_mean_trajectory``."""
+
+    looks: List[GroupSequentialMeanLook] = Field(..., min_length=1)
+    repeated_p_value: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Repeated p-value at the look the result rests on: the stopping look, or else the "
+            "last look evaluated; the smallest level at which that look rejects. Unadjusted: "
+            "compare it with analysis_settings.alpha_per_comparison."
+        ),
+    )
+
+
 __all__ = [
     "GroupSequentialLook",
+    "GroupSequentialMeanLook",
+    "GroupSequentialMeanTrajectory",
     "GroupSequentialTrajectory",
     "SequentialLook",
+    "SequentialMeanLook",
+    "SequentialMeanTrajectory",
     "SequentialTrajectory",
 ]
