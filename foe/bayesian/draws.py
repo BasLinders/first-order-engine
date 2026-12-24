@@ -196,3 +196,31 @@ def _conflict_draws(visitors, conversions, a_post, b_post, lift_prior, n_samples
         samples = np.concatenate(batches, axis=1)
         weights = _normalise(np.concatenate(log_ws))
     return samples, weights
+
+
+def weighted_quantiles(values: np.ndarray, weights: np.ndarray, probs) -> np.ndarray:
+    """
+    Quantiles of weighted draws: the sorted values against the midpoints of their cumulative
+    weights, interpolated linearly and held at the ends.
+    """
+    order = np.argsort(values, kind="stable")
+    v, w = values[order], weights[order]
+    cdf = (np.cumsum(w) - 0.5 * w) / w.sum()
+    return np.interp(np.asarray(probs, dtype=float), cdf, v)
+
+
+def equal_tailed(challenger: np.ndarray, control: np.ndarray, weights: np.ndarray,
+                 tail: float) -> Tuple[Tuple[float, float], Optional[Tuple[float, float]]]:
+    """
+    The equal-tailed posterior intervals of the difference and of the relative lift
+    (challenger / control - 1), each with probability ``tail`` below and above (note
+    docs/dev/derivations/metric-roles-rope.md, section 6.2). The relative interval is None when
+    a control draw is not positive.
+    """
+    probs = (tail, 1.0 - tail)
+    low, high = weighted_quantiles(challenger - control, weights, probs)
+    ci_diff = (float(low), float(high))
+    if np.any(control <= 0):
+        return ci_diff, None
+    low, high = weighted_quantiles(challenger / control - 1.0, weights, probs)
+    return ci_diff, (float(low), float(high))

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from foe.bayesian.conclusions import mean_conclusion
-from foe.bayesian.draws import MIN_EFFECTIVE_SAMPLE_SIZE, effective_sample_size
+from foe.bayesian.draws import MIN_EFFECTIVE_SAMPLE_SIZE, effective_sample_size, equal_tailed
 from foe.bayesian.means import (
     SUM_COLUMNS,
     ArmStats,
@@ -36,6 +36,7 @@ from foe.core.models import (
     MeanRoute,
     RiskFlag,
 )
+from foe.core.models.methods import bayes_level
 from foe.core.models.settings import echo
 
 # What one arm's input reduces to: statistics per arm, labels (control first), input_hash, and
@@ -134,11 +135,13 @@ def mean_results(
     arms = len(labels)
     winners = np.argmax(samples, axis=0)
     prob_best = np.clip(np.bincount(winners, weights=weights, minlength=arms), 0.0, 1.0)
+    tail = 1.0 - bayes_level(arms - 1)
     results = []
     for i in range(1, arms):
         diff = samples[i] - samples[0]
         beats = (diff > 0).astype(float)
         pbc = float(np.average(beats, weights=weights))
+        ci_diff, ci_relative = equal_tailed(samples[i], samples[0], weights, tail)
         results.append(BayesianResult(
             variant_label=labels[i],
             control_label=labels[0],
@@ -148,6 +151,9 @@ def mean_results(
             expected_loss=float(np.average(np.maximum(-diff, 0.0), weights=weights)),
             conclusion=mean_conclusion(labels[i], pbc, float(prob_best[i]), what, arms - 1),
             effective_sample_size=ess,
+            ci_diff=ci_diff,
+            ci_relative=ci_relative,
+            ci_tail=tail,
             prob_beat_control_mc_se=mc_standard_error(weights, beats),
             prob_being_best_mc_se=mc_standard_error(weights, (winners == i).astype(float)),
             n_samples=int(samples.shape[1]),

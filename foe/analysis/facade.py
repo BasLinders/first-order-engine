@@ -14,6 +14,7 @@ import pandas as pd
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.roles import attach
+from foe.analysis.rope import attach_rope
 from foe.analysis.sensitivity import verdicts
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
@@ -29,6 +30,7 @@ from foe.core.models import (
     ExperimentInput,
     GroupSequentialOptions,
     MetricSpec,
+    RopeSettings,
     RiskFlag,
     SensitivityCheck,
     SequentialDataPoint,
@@ -66,6 +68,7 @@ def analyze(
     guardrails: Optional[Mapping[str, Any]] = None,
     metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]] = None,
     metric_correction: Union[Correction, str, None] = None,
+    rope: Union[RopeSettings, Dict[str, Any], None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -126,6 +129,14 @@ def analyze(
         metric_correction: ``holm`` (default), ``benjamini_hochberg``,
             ``benjamini_yekutieli``, ``e_bh`` (the mixture sequential test's e-values) or
             ``none``; with a plan, its ``metric_correction`` when not given.
+        rope: The primary's region of practical equivalence, ``RopeSettings`` (or a dict of
+            its fields): ``low`` < 0 < ``high`` on ``scale`` (``relative``, the default, or
+            ``difference``). Each challenger's interval gives ``above_rope``, ``below_rope``,
+            ``inside`` or ``inconclusive`` in ``rope``; the Bayesian method uses its
+            equal-tailed posterior interval. With ``recommend``, a result ``inside`` the ROPE
+            is not shipped. With a plan, its ``rope`` when not given; a ROPE the plan does not
+            have adds ``options_changed``. A secondary metric takes its own ROPE in its
+            ``MetricSpec``.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -133,7 +144,8 @@ def analyze(
         mismatch before reading them); ``analysis_settings``, the method's echo with
         ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction`` and
         ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
-        ``secondary`` and ``guardrails``, one entry per metric; ``recommendation`` when
+        ``secondary`` and ``guardrails``, one entry per metric; ``rope`` with a ROPE;
+        ``recommendation`` when
         ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
         plan, its hash also in ``analysis_settings.plan_hash``, and ``metric_added_post_hoc``
         for a secondary or guardrail metric the plan does not list.
@@ -149,7 +161,9 @@ def analyze(
             plan has one. For secondary and guardrail metrics: a result FOE cannot read, other
             arms than the primary's, a level above the primary's, a one-sided secondary test,
             a guardrail without a spec or an interval, a spec or correction that differs from
-            the plan's, and ``e_bh`` without an e-value for every secondary effect.
+            the plan's, and ``e_bh`` without an e-value for every secondary effect. For the
+            ROPE: limits not below and above 0, one that differs from the plan's, and the
+            relative scale with the mixture sequential test (it has no relative interval).
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -252,6 +266,8 @@ def analyze(
         plan is not None and plan.metrics
     ):
         result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric)
+    if rope is not None or (plan is not None and plan.rope is not None):
+        result = attach_rope(result, rope, plan)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

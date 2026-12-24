@@ -21,5 +21,16 @@ FIXED_HORIZON = (AnalysisMethod.FIXED, AnalysisMethod.EXACT, AnalysisMethod.BAYE
 # Significance level before the correction across challengers when none is given.
 DEFAULT_ALPHA = 0.05
 
+# The Bayesian method's level across challengers (A2 note, section 6): a challenger ships at
+# P(beat control) >= BAYES_FAMILY_LEVEL ** (1 / k), and its equal-tailed posterior interval
+# holds 1 - BAYES_FAMILY_LEVEL ** (1 / k) in each tail (B4).
+BAYES_FAMILY_LEVEL = 0.95
 
-__all__ = ["AnalysisMethod", "DEFAULT_ALPHA", "FIXED_HORIZON"]
+
+def bayes_level(num_challengers: int) -> float:
+    """P(beat control) a challenger needs to ship: 0.95 ** (1 / k) for k challengers."""
+    return BAYES_FAMILY_LEVEL ** (1.0 / num_challengers)
+
+
+__all__ = ["AnalysisMethod", "BAYES_FAMILY_LEVEL", "DEFAULT_ALPHA", "FIXED_HORIZON",
+           "bayes_level"]

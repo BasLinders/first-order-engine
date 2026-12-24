@@ -31,6 +31,7 @@ from foe.core.models import (
     MetricDirection,
     MetricEffect,
     RiskFlag,
+    RopeStatus,
     SecondaryMetric,
     SequentialMeanTrajectory,
     SequentialTrajectory,
@@ -57,11 +58,12 @@ class Source:
     """One metric's result as read: its effects (raw orientation), level and flags."""
 
     def __init__(self, effects: List[MetricEffect], alpha: Optional[float], one_sided: bool,
-                 flags: List[RiskFlag]):
+                 flags: List[RiskFlag], bayesian: bool = False):
         self.effects = effects
         self.alpha = alpha
         self.one_sided = one_sided
         self.flags = flags
+        self.bayesian = bayesian
 
 
 # --------------------------------------------------------------------- #
@@ -123,14 +125,14 @@ def _comparisons(items: list, scale: EffectScale, name: str, prefix: str,
         if isinstance(c, (FrequentistResult, BoschlooResult)):
             effect, sided = _fixed(c, scale, name, path, rates)
         elif isinstance(c, BayesianResult):
-            effect, sided = MetricEffect(variant=c.variant_label, control=c.control_label,
-                                         scale=scale, field=path), False
+            effect, sided = _bayesian(c, scale, path), False
         else:
             effect, sided = _trajectory(c, scale, name, path)
         one_sided = one_sided or sided
         effects.append(effect)
     alpha = next(iter(alphas)) if len(alphas) == 1 else None
-    return Source(effects, alpha, one_sided, flags)
+    bayesian = any(isinstance(c, BayesianResult) for c in items)
+    return Source(effects, alpha, one_sided, flags, bayesian)
 
 
 def _fixed(c, scale: EffectScale, name: str, path: str,
@@ -155,6 +157,17 @@ def _fixed(c, scale: EffectScale, name: str, path: str,
         ci=_finite_pair(ci), alpha_side=side if ci is not None else None, p_value=c.p_value,
         field=field,
     ), one_sided
+
+
+def _bayesian(c: BayesianResult, scale: EffectScale, path: str) -> MetricEffect:
+    """The equal-tailed posterior interval (B4), with ci_tail in each tail; no p-value."""
+    if scale == EffectScale.DIFFERENCE:
+        ci, field = c.ci_diff, f"{path}.ci_diff"
+    else:
+        ci, field = c.ci_relative, f"{path}.ci_relative"
+    ci = _finite_pair(ci)
+    return MetricEffect(variant=c.variant_label, control=c.control_label, scale=scale, ci=ci,
+                        alpha_side=c.ci_tail if ci is not None else None, field=field)
 
 
 def _trajectory(c, scale: EffectScale, name: str, path: str) -> Tuple[MetricEffect, bool]:
@@ -318,9 +331,16 @@ def secondary_metrics(
             name=name, direction=spec.direction, scale=spec.scale, effects=effects,
             adjusted_p_values=values,
             significant=[None if v is None else v <= alpha for v in values],
+            rope_status=None if spec.rope is None else [_rope_status(e, spec) for e in effects],
             risk_flags=ordered_flags(source.flags),
         ))
     return out
+
+
+def _rope_status(effect: MetricEffect, spec: MetricSpec) -> RopeStatus:
+    # Imported here: foe.analysis.rope reads results with this module's read().
+    from foe.analysis.rope import rope_status
+    return rope_status(effect, spec.rope)
 
 
 # --------------------------------------------------------------------- #
@@ -348,6 +368,11 @@ def guardrail_metrics(
         spec = specs[name]
         source = read(result, spec.scale, name)
         _check_level(source, name, alpha)
+        if source.bayesian:
+            raise ValueError(
+                f"guardrail {name!r} is a Bayesian result; a guardrail is a non-inferiority "
+                "test on a frequentist interval."
+            )
         effects = [oriented(e, spec.direction)
                    for e in in_arm_order(source, name, control, challengers)]
         missing = [e.variant for e in effects if e.ci is None]

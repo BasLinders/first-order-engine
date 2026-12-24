@@ -214,6 +214,18 @@
           "title": "Primary Metric",
           "type": "string"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence (B4); None: none."
+        },
         "sensitivity": {
           "description": "Sensitivity methods (C1.1), in order.",
           "items": {
@@ -648,6 +660,18 @@
         "role": {
           "$ref": "#/$defs/MetricRole"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Secondaries only: a ROPE on the metric, on the metric's scale."
+        },
         "scale": {
           "$ref": "#/$defs/EffectScale",
           "default": "relative",
@@ -766,6 +790,58 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence: effects in [low, high] are too small to matter. Set\nbefore the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the\ncontrol's value).",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits and of the effects."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
     },
     "SequentialOptions": {
       "description": "Options of ``method=\"sequential\"``: the mixture sequential test (``SequentialEngine``).",

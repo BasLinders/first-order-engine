@@ -422,6 +422,18 @@
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
         "route": {
           "anyOf": [
             {
@@ -746,6 +758,15 @@
       "title": "Correction",
       "type": "string"
     },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
     "GSDSpendingMethod": {
       "description": "Lan-DeMets spending function of a group-sequential test.",
       "enum": [
@@ -1020,6 +1041,58 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence: effects in [low, high] are too small to matter. Set\nbefore the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the\ncontrol's value).",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits and of the effects."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
     }
   },
   "description": "Standardized output for a single Bayesian variant comparison.",
@@ -1046,6 +1119,123 @@
         }
       ],
       "default": null
+    },
+    "ci_diff": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Equal-tailed posterior interval of the difference (challenger minus control), with ci_tail in each tail. None in results from FOE versions before B4.",
+      "title": "Ci Diff"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Equal-tailed posterior interval of the relative lift (challenger / control - 1), with ci_tail in each tail; None when a control draw is not positive.",
+      "title": "Ci Relative"
+    },
+    "ci_tail": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 0.5,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Posterior probability in each tail of ci_diff and ci_relative: 1 - 0.95 ** (1 / k) for k challengers, the tail of the recommendation's level.",
+      "title": "Ci Tail"
     },
     "conclusion": {
       "title": "Conclusion",

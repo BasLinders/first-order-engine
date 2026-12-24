@@ -214,6 +214,18 @@
           "title": "Primary Metric",
           "type": "string"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence (B4); None: none."
+        },
         "sensitivity": {
           "description": "Sensitivity methods (C1.1), in order.",
           "items": {
@@ -640,6 +652,18 @@
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
         "route": {
           "anyOf": [
             {
@@ -947,6 +971,123 @@
             }
           ],
           "default": null
+        },
+        "ci_diff": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equal-tailed posterior interval of the difference (challenger minus control), with ci_tail in each tail. None in results from FOE versions before B4.",
+          "title": "Ci Diff"
+        },
+        "ci_relative": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equal-tailed posterior interval of the relative lift (challenger / control - 1), with ci_tail in each tail; None when a control draw is not positive.",
+          "title": "Ci Relative"
+        },
+        "ci_tail": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.5,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Posterior probability in each tail of ci_diff and ci_relative: 1 - 0.95 ** (1 / k) for k challengers, the tail of the recommendation's level.",
+          "title": "Ci Tail"
         },
         "conclusion": {
           "title": "Conclusion",
@@ -1632,7 +1773,7 @@
       "description": "One value of the result that the action rests on, and what it was compared with.",
       "properties": {
         "field": {
-          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'.",
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr', 'guardrails[0].effects[1].ci[0]' or 'rope.effects[0].ci[1]'.",
           "title": "Field",
           "type": "string"
         },
@@ -1670,7 +1811,7 @@
             }
           ],
           "default": null,
-          "description": "What the value was compared with: alpha per comparison, probability level, boundary or a guardrail's -margin; None when there is no comparison (an interval limit, a status).",
+          "description": "What the value was compared with: alpha per comparison, probability level, boundary, a guardrail's -margin or a ROPE limit; None when there is no comparison (an interval limit, a status).",
           "title": "Threshold"
         },
         "value": {
@@ -1716,7 +1857,9 @@
         "always_valid_p_value",
         "repeated_p_value",
         "guardrail_ci_low",
-        "guardrail_ci_high"
+        "guardrail_ci_high",
+        "rope_ci_low",
+        "rope_ci_high"
       ],
       "title": "EvidenceKind",
       "type": "string"
@@ -2992,6 +3135,18 @@
         "role": {
           "$ref": "#/$defs/MetricRole"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Secondaries only: a ROPE on the metric, on the metric's scale."
+        },
         "scale": {
           "$ref": "#/$defs/EffectScale",
           "default": "relative",
@@ -3217,6 +3372,158 @@
       "title": "RiskFlag",
       "type": "string"
     },
+    "RopeCheck": {
+      "description": "The primary metric against its ROPE: per challenger, the effect read from the comparison\nand its status. ``inside`` claims practical equivalence, each side a one-sided test at\n``alpha`` (two one-sided tests); ``above_rope`` and ``below_rope`` claim an effect larger\nthan any negligible one.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided level of each status: the largest alpha_side of the effects.",
+          "title": "Alpha"
+        },
+        "effects": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/MetricEffect"
+          },
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "statuses": {
+          "description": "One per challenger; inconclusive when the effect has no interval.",
+          "items": {
+            "$ref": "#/$defs/RopeStatus"
+          },
+          "title": "Statuses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "scale",
+        "effects",
+        "statuses"
+      ],
+      "title": "RopeCheck",
+      "type": "object"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence: effects in [low, high] are too small to matter. Set\nbefore the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the\ncontrol's value).",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits and of the effects."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
+    },
+    "RopeStatus": {
+      "description": "Where a challenger's interval [L, U] lies against the ROPE [low, high] (note section 6.1).",
+      "enum": [
+        "above_rope",
+        "below_rope",
+        "inside",
+        "inconclusive"
+      ],
+      "title": "RopeStatus",
+      "type": "string"
+    },
     "SecondaryMetric": {
       "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
       "properties": {
@@ -3266,6 +3573,22 @@
           },
           "title": "Risk Flags",
           "type": "array"
+        },
+        "rope_status": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RopeStatus"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With a ROPE in the metric's spec: one status per challenger, uncorrected.",
+          "title": "Rope Status"
         },
         "scale": {
           "$ref": "#/$defs/EffectScale"
@@ -4016,6 +4339,18 @@
       },
       "title": "Risk Flags",
       "type": "array"
+    },
+    "rope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RopeCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The primary metric against its region of practical equivalence (analyze(rope=...) or the plan's); None without one."
     },
     "schema_version": {
       "const": "1",

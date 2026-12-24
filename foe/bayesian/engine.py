@@ -38,9 +38,11 @@ from foe.bayesian.draws import (  # noqa: F401  (MC_SE_TARGET and MAX_DRAW_FACTO
     MIN_EFFECTIVE_SAMPLE_SIZE,
     arm_streams,
     effective_sample_size,
+    equal_tailed,
     joint_lift_weights,
     weighted_draws,
 )
+from foe.core.models.methods import bayes_level
 from foe.bayesian import mean_analysis as _mean_analysis
 
 
@@ -184,6 +186,7 @@ class BayesianEngine:
         ess = self._effective_sample_size(weights)
         flags = [RiskFlag.LOW_EFFECTIVE_SAMPLE_SIZE] if ess < MIN_EFFECTIVE_SAMPLE_SIZE else []
 
+        tail = 1.0 - bayes_level(num_variants - 1)
         winner_indices = np.argmax(samples, axis=0)
         # Clipped: weights summing to 1 can round to 1 + 1e-15 when one arm wins every draw
         # (C1.4).
@@ -204,6 +207,7 @@ class BayesianEngine:
                 np.average(np.maximum(control_samples - challenger_samples, 0), weights=weights)
             )
             prob_best = float(prob_best_overall[i])
+            ci_diff, ci_relative = equal_tailed(challenger_samples, control_samples, weights, tail)
 
             conclusion = self._generate_probability_conclusion(
                 variant_name=labels[i],
@@ -222,6 +226,9 @@ class BayesianEngine:
                     expected_loss=expected_loss,
                     conclusion=conclusion,
                     effective_sample_size=ess,
+                    ci_diff=ci_diff,
+                    ci_relative=ci_relative,
+                    ci_tail=tail,
                     prob_beat_control_mc_se=mc_standard_error(weights, beats),
                     prob_being_best_mc_se=mc_standard_error(
                         weights, (winner_indices == i).astype(float)

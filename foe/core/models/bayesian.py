@@ -1,6 +1,6 @@
 """Bayesian result model."""
 
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from pydantic import Field, ConfigDict
 
 from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
@@ -58,6 +58,29 @@ class BayesianResult(FoeModel):
     )
     prior_betas: Optional[List[float]] = Field(
         default=None, description="Each arm's Beta prior beta, history included."
+    )
+    ci_diff: Optional[Tuple[float, float]] = Field(
+        default=None,
+        description=(
+            "Equal-tailed posterior interval of the difference (challenger minus control), "
+            "with ci_tail in each tail. None in results from FOE versions before B4."
+        ),
+    )
+    ci_relative: Optional[Tuple[float, float]] = Field(
+        default=None,
+        description=(
+            "Equal-tailed posterior interval of the relative lift (challenger / control - 1), "
+            "with ci_tail in each tail; None when a control draw is not positive."
+        ),
+    )
+    ci_tail: Optional[float] = Field(
+        default=None,
+        gt=0.0,
+        lt=0.5,
+        description=(
+            "Posterior probability in each tail of ci_diff and ci_relative: "
+            "1 - 0.95 ** (1 / k) for k challengers, the tail of the recommendation's level."
+        ),
     )
     route: Optional[MeanRoute] = Field(
         default=None,

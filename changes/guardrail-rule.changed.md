@@ -1,4 +1,4 @@
-# the recommendation checks guardrails (rule_version "4")
+# the recommendation checks guardrails and the ROPE (rule_version "4")
 
 With guardrails in `analyze()`, `recommend()` applies them to every challenger the primary does
 not already hold back:
@@ -10,6 +10,14 @@ not already hold back:
   guardrail's lower interval end as evidence;
 - a `ship` with every guardrail non-inferior stays a `ship`, and its rationale says so.
 
-`Recommendation.rule_version` is now "4", and `EvidenceKind` gains `guardrail_ci_low` and
-`guardrail_ci_high`. Without guardrails the recommendation is unchanged; code that compares
-`rule_version` with "3" needs to accept "4".
+With a region of practical equivalence (`analyze(rope=...)`), applied before the guardrails:
+
+- a `ship` whose interval lies inside the ROPE becomes `do_not_ship`: significant, but too small
+  to matter;
+- a `do_not_ship` or `continue_collecting_data` inside the ROPE becomes `do_not_ship`, with
+  "practically equivalent to the control" instead of "no benefit was shown";
+- `above_rope` is reported in the rationale and the evidence, not required for a ship.
+
+`Recommendation.rule_version` is now "4", and `EvidenceKind` gains `guardrail_ci_low`,
+`guardrail_ci_high`, `rope_ci_low` and `rope_ci_high`. Without guardrails or a ROPE the
+recommendation is unchanged; code that compares `rule_version` with "3" needs to accept "4".

@@ -217,6 +217,17 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeStatus": {
+      "description": "Where a challenger's interval [L, U] lies against the ROPE [low, high] (note section 6.1).",
+      "enum": [
+        "above_rope",
+        "below_rope",
+        "inside",
+        "inconclusive"
+      ],
+      "title": "RopeStatus",
+      "type": "string"
     }
   },
   "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
@@ -267,6 +278,22 @@
       },
       "title": "Risk Flags",
       "type": "array"
+    },
+    "rope_status": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/RopeStatus"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "With a ROPE in the metric's spec: one status per challenger, uncorrected.",
+      "title": "Rope Status"
     },
     "scale": {
       "$ref": "#/$defs/EffectScale"
