@@ -112,6 +112,7 @@ first-order-engine/
 │   │   ├── group_sequential.py  # Group-sequential boundaries (recursive integration)
 │   │   ├── ratio.py             # Fieller and MOVER intervals for ratios
 │   │   ├── ratio_metric.py      # Ratio of totals and its delta-method variance from unit sums
+│   │   ├── adjusted_mean.py     # Lin's covariate-adjusted difference in means from unit sums
 │   │   ├── regression.py        # OLS with HC3 standard errors
 │   │   ├── oneway.py            # One-way ANOVA and residuals
 │   │   ├── glm.py               # Binomial GLM (IRLS)
@@ -138,7 +139,10 @@ first-order-engine/
 │   │   └── sample.py            # test_rate, test_mean, test_paired_rates, test_paired_means
 │   ├── sequential/              # Import from foe.sequential
 │   │   ├── engine.py            # SequentialEngine (LLR bounds, trajectory processing)
-│   │   └── gsd_engine.py        # GSDEngine (group-sequential designs)
+│   │   ├── gsd_engine.py        # GSDEngine (group-sequential designs)
+│   │   ├── means.py             # Both tests for means, ratio metrics and adjusted means (sums)
+│   │   ├── inference.py         # Always-valid and repeated p-values and intervals
+│   │   └── frames.py            # Cumulative frames per challenger and the input hash
 │   ├── pretest/                 # Import from foe.pretest
 │   │   ├── engine.py            # PretestEngine facade
 │   │   ├── core.py              # Critical values; moment-based MDE, sample size and power maths
@@ -217,11 +221,12 @@ first-order-engine/
 │   ├── 06_sequential_msprt.ipynb          # SequentialEngine vs integrated mixture LR
 │   ├── 07_interaction_glm.ipynb           # InteractionEngine vs binomial glm
 │   ├── 08_relative_lift_intervals.ipynb   # Relative-lift intervals vs a numerical test inversion
-│   └── 09–22_*.ipynb                      # Group-sequential boundaries, score statistics, the
+│   └── 09–24_*.ipynb                      # Group-sequential boundaries, score statistics, the
 │                                          # calibration slices' exact rates, Boschloo intervals,
 │                                          # Lin's score, the Bayesian priors and reliability, tail
-│                                          # sample sizes, sample tests and the lift prior from
-│                                          # past experiments (see its README)
+│                                          # sample sizes, sample tests, the lift prior from past
+│                                          # experiments, ratio metrics and sequential tests of
+│                                          # means (see its README)
 │
 └── tests/                       # pytest suite: one test_<area>.py per engine or module,
     │                            # plus the public-API pin, the dependency boundary,
@@ -398,6 +403,8 @@ Two ways to look at a running test more than once:
 - **Group-sequential (alpha spending):** O'Brien–Fleming-type or Pocock-type boundaries for a planned number of visitors. Each look spends only its increment of alpha, given that no earlier look crossed (Lan–DeMets), so the planned alpha holds over all looks.
 
 Both report p-values and confidence intervals that stay valid after repeated looks, so the fixed-horizon numbers of the counts so far are not needed (and would be wrong). The mSPRT gives an always-valid p-value and interval for the difference at every look; the group-sequential test gives a repeated p-value per challenger and a repeated interval at every look, for the difference and the relative lift. Each p-value is at or below its level exactly when the test crosses, and each interval then excludes 0. The calibration suite measured the p-values' false-positive rates at or below their levels from 0.001 to 0.2, and the intervals' non-coverage over all looks at most 2.1% (mSPRT) and 5.3% (group-sequential) at a nominal 5%.
+
+Both tests also take **revenue and other continuous metrics** (`process_mean_trajectory` on either engine), from cumulative sums per arm and date: a mean per visitor (`units`, `sum`, `sum_sq`, the squares over each unit's total to date), a ratio of totals such as revenue per order (plus the denominator sums, with B1's delta-method variance), or a mean adjusted for a pre-period covariate such as revenue before the test (plus the covariate sums, Lin's estimator with each arm's own slope). The variance is Welch's per arm, not pooled, so arms with different spreads keep the level; the adjustment keeps the rates and lowers the variance when past revenue predicts test revenue. With equal arms the calibration suite measured at most 2.4% (mSPRT) and 5.4% (group-sequential) at a nominal 5% on lognormal and Pareto-tailed revenue. With unequal arms and heavy tails no test of a mean holds at every size, and the rates rise, up to 27% when the smaller arm has the heavier tail: plan revenue tests with equal splits. The [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/) page lists the rates.
 
 ### 3. Automated SRM Detection
 Sample Ratio Mismatch (SRM) is the "silent killer" of experiments. The engine monitors traffic distributions using Chi-Squared goodness-of-fit tests to flag data quality issues before they corrupt results. A mismatch raises the gating risk flag `srm_detected`.
