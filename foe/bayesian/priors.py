@@ -15,9 +15,10 @@ docs/dev/derivations/lift-prior-history.md).
 
 import warnings
 from dataclasses import dataclass
-from typing import Dict, Literal, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from foe.core.models import BetaPriorSettings, HistorySettings, LiftPriorSettings
 from foe.stats.distributions import norm
 
 
@@ -71,6 +72,39 @@ class History:
             )
         if not 0.0 <= self.weight <= 1.0:
             raise ValueError(f"History weight must be in [0, 1], got {self.weight!r}.")
+
+
+@dataclass(frozen=True)
+class NormalInverseGammaPrior:
+    """
+    Conjugate prior of an arm's mean and variance in the Bayesian model of means (Gelman et al.,
+    *Bayesian data analysis*, 3rd ed., section 3.3, eq. (3.6)), in the scaled inverse-chi^2 form:
+
+        mu | sigma^2 ~ N(mu0, sigma^2 / kappa0),  sigma^2 ~ Inv-chi^2(nu0, sigma0_sq),
+
+    that is sigma^2 ~ Inverse-Gamma(nu0 / 2, nu0 sigma0_sq / 2). kappa0 and nu0 count prior
+    observations of the mean and of the variance. Every arm gets the same prior, on the scale of
+    the route it is given for: the values (route "normal") or the logs of the positive values
+    (route "lognormal"); so a prior is passed together with ``route``. Without one the engine
+    uses the reference prior p(mu, sigma^2) proportional to 1 / sigma^2 (kappa0 = 0, nu0 = -1).
+    A shared informative prior pulls the smaller arm further, as a shared Beta prior does.
+
+    Raises:
+        ValueError: If kappa0, nu0 or sigma0_sq is not positive, or mu0 is not finite.
+    """
+
+    mu0: float
+    kappa0: float
+    nu0: float
+    sigma0_sq: float
+
+    def __post_init__(self):
+        if not np.isfinite(self.mu0):
+            raise ValueError(f"mu0 must be finite, got {self.mu0!r}.")
+        for name in ("kappa0", "nu0", "sigma0_sq"):
+            value = getattr(self, name)
+            if not (np.isfinite(value) and value > 0):
+                raise ValueError(f"{name} must be positive and finite, got {value!r}.")
 
 
 # Scales of the mixture lift prior on the log-lift scale: 0.001 * sqrt(2)**k, k = 0..21
@@ -454,3 +488,28 @@ def mc_margin(
     if ess <= 0:
         raise ValueError(f"ess must be positive, got {ess!r}.")
     return float(z * np.sqrt(p * (1.0 - p) / ess))
+
+
+def prior_settings(
+    beta_prior: BetaPrior, lift_prior: AnyLiftPrior, history: Optional[History]
+) -> Dict[str, Any]:
+    """The priors as the settings echo records them."""
+    mixture = isinstance(lift_prior, MixtureLiftPrior)
+    return {
+        "beta_prior": BetaPriorSettings(alpha=beta_prior.alpha, beta=beta_prior.beta),
+        "lift_prior": LiftPriorSettings(
+            mean_log_lift=lift_prior.mean_log_lift,
+            std_log_lift=lift_prior.std_log_lift,
+            scales=list(lift_prior.scales) if mixture else None,
+            weights=list(lift_prior.weights) if mixture else None,
+        ),
+        "history": (
+            HistorySettings(
+                conversions=history.conversions,
+                visitors=history.visitors,
+                weight=history.weight,
+            )
+            if history is not None
+            else None
+        ),
+    }

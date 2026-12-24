@@ -1,4 +1,4 @@
-# sequential tests of means and ratio metrics
+# sequential tests and a Bayesian model for means and ratio metrics
 
 `SequentialEngine.process_mean_trajectory` (mixture sequential test) and
 `GSDEngine.process_mean_trajectory` (group-sequential test) test revenue per visitor, or a ratio
@@ -31,5 +31,26 @@ delta-method variance for a ratio), not pooled, so arms with different spreads k
   keeps both tests' false-positive rates (within 0.6 points of the unadjusted test on the same
   data) and lowers the variance by up to a quarter when past revenue predicts test revenue well.
   A ratio metric with a covariate is not supported.
+
+`BayesianEngine.run_mean_analysis` gives the Bayesian probabilities for a mean, as
+`run_probability_analysis` does for conversion rates: `prob_beat_control`, `prob_being_best`,
+`expected_uplift` and `expected_loss` in the metric's unit, with their Monte Carlo standard
+errors. It takes rows (one per visitor or per order), and `run_mean_analysis_from_sums` takes
+nine sums per arm instead (`units`, `positive_units`, `negative_units`, `sum`, `sum_sq` and the
+sums of the first four powers of the log of each positive value), which a query can compute.
+
+- When every arm's positive values look lognormal (the check the continuous engine already
+  uses), the model is a hurdle model on their logs: the share of buyers times the lognormal mean
+  of their spend. Otherwise the values are modelled as normal. `BayesianResult.route` and
+  `analysis_settings.route` say which ("lognormal" or "normal").
+- Each arm gets the reference prior unless a `NormalInverseGammaPrior` is given, together with
+  the route whose scale it is on. The lift prior on the log of the ratio of the means is the
+  default N(0, 1) or the caller's, as for conversions.
+- With P(beat control) at least 0.95 or at most 0.05 read as a call, each side stays between
+  2.5% and 5.8% on lognormal revenue under equal means, with equal arms or a quarter of the
+  visitors in the challenger. On heavy tails that are not lognormal, the model on the values holds
+  with equal arms but reaches 7–10% on one side with a quarter of the visitors in the challenger.
+- Per order, every order counts as an independent unit and the result carries
+  `orders_not_clustered`. Analyse per visitor when buyers can order more than once.
 
 `analyze()` still analyses one conversion metric.

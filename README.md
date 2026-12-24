@@ -2,7 +2,7 @@
 
 **First Order Engine (FOE)** is an inference engine for A/B/n testing, causal inference and hypothesis testing. It aims to be best in class by being trustworthy first: every number is calibrated, validated against an independent implementation, comes with diagnostics that gate the conclusion, and is honest about its uncertainty. Frequentist, Bayesian and sequential methods return one result contract that people and automated callers can both act on. What is built and what is planned is in the [roadmap](https://baslinders.github.io/first-order-engine/dev/roadmap/).
 
-FOE is, by default, a **pure Python library**. It has no opinion about where your data comes from, where your results go, or what infrastructure you run it on. It is imported and called; everything else is someone else's job. The one deliberate exception is `foe.data` (see [Data Extraction](#data-extraction-opt-in) below) — isolated, opt-in, and never imported by any stats engine.
+By default, FOE is a pure **Python library** that you import and call from your own code. Loading data, storing results, and providing infrastructure are the responsibility of the calling application. The one deliberate exception is `foe.data` (see [Data Extraction](#data-extraction-opt-in) below) — isolated, opt-in, and never imported by any stats engine.
 
 **Documentation:** [baslinders.github.io/first-order-engine](https://baslinders.github.io/first-order-engine/), with the API reference, the [risk flags](https://baslinders.github.io/first-order-engine/risk-flags/), the [stability promises and JSON encoding](https://baslinders.github.io/first-order-engine/stability/), and the [changelog](https://baslinders.github.io/first-order-engine/changelog/).
 
@@ -17,11 +17,7 @@ FOE is, by default, a **pure Python library**. It has no opinion about where you
 
 ## How FOE Is Used
 
-FOE is a library: a caller installs it pinned to a release tag and calls the engines like any
-other Python package. Getting data in and sending results out is the caller's job. The stats
-engines (`foe.frequentist`, `foe.bayesian`, `foe.sequential`, etc.) never know or care where the
-data came from. `foe.data.DataEngine` is how a caller can *get* data from BigQuery/GA4 into a
-shape those engines accept; no engine depends on it.
+FOE is distributed as a library. Install it pinned to a release tag and call the engines like any other Python package. The calling application supplies the input data and handles the results. The stats engines (`foe.frequentist`, `foe.bayesian`, `foe.sequential`, etc.) are independent of the data source. For data in BigQuery/GA4, the optional `foe.data.DataEngine` converts it into the format the engines accept; no engine depends on it.
 
 ```bash
 pip install git+https://github.com/BasLinders/first-order-engine.git@v3.7.0
@@ -132,9 +128,12 @@ first-order-engine/
 │   │   ├── flags.py             # Risk-flag checks shared by the frequentist engines
 │   │   └── boschloo.py          # BoschlooEngine (exact test)
 │   ├── bayesian/                # Import from foe.bayesian
-│   │   ├── engine.py            # BayesianEngine (Beta-Binomial, lift prior, monetary projection)
+│   │   ├── engine.py            # BayesianEngine (Beta-Binomial, means, lift prior, monetary projection)
+│   │   ├── conclusions.py       # Conclusion texts and their decision-rule labels
 │   │   ├── draws.py             # Seeded posterior draws, lift-prior weights, draw top-up
-│   │   └── priors.py            # Beta and lift priors, lift prior from past experiments, history
+│   │   ├── mean_analysis.py     # run_mean_analysis(_from_sums): input, settings, results
+│   │   ├── means.py             # Bayesian model for means: routes, posteriors, weighted draws
+│   │   └── priors.py            # Beta, lift and Normal-Inverse-χ² priors, history
 │   ├── hypothesis/              # Import from foe.hypothesis
 │   │   └── sample.py            # test_rate, test_mean, test_paired_rates, test_paired_means
 │   ├── sequential/              # Import from foe.sequential
@@ -395,6 +394,8 @@ APIs. See `foe/data/engine.py` and `foe/core/models/extraction.py`,
 
 ### 1. Hybrid Inference (Bayesian & Frequentist)
 FOE calculates both traditional **p-values** for significance thresholds and **Bayesian Posterior Probabilities** to provide intuitive "Probability of Being Best" metrics for stakeholders. The fixed-horizon test of conversion rates is the skewness-corrected score test, which keeps its false-positive rate with uneven traffic splits. Relative lift comes with its own confidence interval (the score interval for the ratio; Fieller's interval for Lin's adjustment; an exact unconditional score interval for Boschloo's test): dividing the absolute interval by the control rate understates the uncertainty for gains.
+
+`BayesianEngine.run_mean_analysis` (rows) and `run_mean_analysis_from_sums` (per-arm sums) give the same probabilities for revenue per visitor or per order. When every arm's positive values look lognormal, a hurdle model on their logs is used; it keeps both tails of P(beat control) at about 5% on lognormal revenue with unequal arms. Otherwise the values are modelled as normal, which holds with equal arms but can reach 7–10% on one side on heavy tails with a 1:4 split. The result's `route` says which model was used.
 
 ### 2. Sequential Analysis
 Two ways to look at a running test more than once:

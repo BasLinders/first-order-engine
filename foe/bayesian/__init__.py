@@ -17,6 +17,7 @@ from foe.bayesian.priors import (
     MIN_PAST_EXPERIMENTS,
     MIXTURE_SCALES,
     MixtureLiftPrior,
+    NormalInverseGammaPrior,
     estimate_lift_prior,
     get_beta_prior,
     get_lift_prior,
@@ -38,5 +39,6 @@ __all__ = [
     "MIN_PAST_EXPERIMENTS",
     "MIXTURE_SCALES",
     "MixtureLiftPrior",
+    "NormalInverseGammaPrior",
     "prior_prob_positive_lift",
 ]

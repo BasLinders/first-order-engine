@@ -1,0 +1,77 @@
+{
+  "description": "The Normal-Inverse-chi^2 prior of every arm's mean and variance on the route's scale (the\nvalues, or the logs of the positive values): mu | sigma^2 ~ N(mu0, sigma^2 / kappa0),\nsigma^2 ~ Inv-chi^2(nu0, sigma0_sq).",
+  "properties": {
+    "kappa0": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Kappa0"
+    },
+    "mu0": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Mu0"
+    },
+    "nu0": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Nu0"
+    },
+    "sigma0_sq": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Sigma0 Sq"
+    }
+  },
+  "required": [
+    "mu0",
+    "kappa0",
+    "nu0",
+    "sigma0_sq"
+  ],
+  "title": "MeanPriorSettings",
+  "type": "object"
+}

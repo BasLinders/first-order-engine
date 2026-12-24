@@ -19,6 +19,7 @@ from foe.core.models.settings import (
     Correction,
     LiftPriorSettings,
     HistorySettings,
+    MeanPriorSettings,
 )
 from foe.core.models.rows import (
     InteractionScreenTerm,
@@ -38,6 +39,9 @@ from foe.core.models.frequentist import (
 )
 from foe.core.models.bayesian import (
     BayesianResult,
+)
+from foe.core.models.bayesian_options import (
+    MeanRoute,
 )
 from foe.core.models.continuous import (
     AnalysisUnit,
@@ -149,6 +153,7 @@ __all__ = [
     "Correction",
     "LiftPriorSettings",
     "HistorySettings",
+    "MeanPriorSettings",
     "LinAdjustmentRow",
     "SrmCheck",
     "SrmSegmentRow",
@@ -158,6 +163,7 @@ __all__ = [
     "BoschlooResult",
     "DecisionRiskResult",
     "BayesianResult",
+    "MeanRoute",
     "AnalysisUnit",
     "ContinuousApproach",
     "VarianceScaling",

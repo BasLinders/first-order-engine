@@ -3,7 +3,7 @@ foe.schemas: JSON schemas of FOE's inputs and outputs, and JSON helpers
 (roadmap item A3).
 
 - ``all_schemas()`` / ``schema(name)``: the JSON schema of every public model,
-  and of the two prior dataclasses, keyed by name.
+  and of the prior dataclasses, keyed by name.
 - ``to_json(value)``: serializes a model, or a list of models.
   Non-finite floats become "Infinity", "-Infinity" and "NaN", so the output is
   valid JSON (``json.dumps`` would write bare ``Infinity`` / ``NaN``).
@@ -26,7 +26,7 @@ from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
 
 import foe.core.models as _models
-from foe.bayesian import BetaPrior, History, LiftPrior, MixtureLiftPrior
+from foe.bayesian import BetaPrior, History, LiftPrior, MixtureLiftPrior, NormalInverseGammaPrior
 
 NON_FINITE_STRINGS = ("Infinity", "-Infinity", "NaN")
 
@@ -53,6 +53,7 @@ def _registry() -> Dict[str, Any]:
     types["LiftPrior"] = LiftPrior
     types["History"] = History
     types["MixtureLiftPrior"] = MixtureLiftPrior
+    types["NormalInverseGammaPrior"] = NormalInverseGammaPrior
     return dict(sorted(types.items()))
 
 
