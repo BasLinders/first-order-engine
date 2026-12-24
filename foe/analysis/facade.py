@@ -7,12 +7,13 @@ It runs the sample ratio mismatch check and then one method, and returns one
 the engine's input, calls it and collects the results. It keeps no state and writes no files.
 """
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
+from foe.analysis.roles import attach
 from foe.analysis.sensitivity import verdicts
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
@@ -23,9 +24,11 @@ from foe.core.models import (
     AnalysisSettings,
     ArmSummary,
     BayesianOptions,
+    Correction,
     ExactOptions,
     ExperimentInput,
     GroupSequentialOptions,
+    MetricSpec,
     RiskFlag,
     SensitivityCheck,
     SequentialDataPoint,
@@ -59,6 +62,10 @@ def analyze(
     plan: Union[AnalysisPlan, Dict[str, Any], None] = None,
     plan_hash: Optional[str] = None,
     metric: Optional[str] = None,
+    secondary: Optional[Mapping[str, Any]] = None,
+    guardrails: Optional[Mapping[str, Any]] = None,
+    metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]] = None,
+    metric_correction: Union[Correction, str, None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -100,15 +107,36 @@ def analyze(
             differs. Needs ``plan``.
         metric: The metric analysed, checked against the plan's ``primary_metric``; None:
             the plan's. Needs ``plan``.
+        secondary: Secondary metrics: a mapping from a name to that metric's result from any
+            engine (an ``AnalysisResult``, a list of comparisons of one kind, a
+            ``ContinuousMetricResult`` with ``mean_comparisons``, or a list of
+            ``MetricEffect``), with the same control and challengers. Their two-sided p-values
+            are corrected as one family over metrics and challengers (``metric_correction``)
+            and reported in ``secondary``; they never change the recommendation.
+        guardrails: Guardrail metrics, given as ``secondary``; each needs a ``MetricSpec`` with
+            its margin (``metrics`` or the plan's). Each challenger gets ``non_inferior`` (the
+            interval's lower end above -margin), ``regressed`` (its upper end below -margin) or
+            ``inconclusive``, at the one-sided level of the interval's ends, with no correction
+            across guardrails. ``guardrail_inconclusive`` is added when one is inconclusive.
+            With ``recommend``, ship needs every guardrail non_inferior.
+        metrics: ``MetricSpec`` of the secondary and guardrail metrics: role, direction
+            (``lower_is_better`` turns the effects around) and scale (``relative``, the
+            default, or ``difference``); a guardrail's margin. A secondary without one is
+            higher-is-better on the relative scale. With a plan, a spec must equal the plan's.
+        metric_correction: ``holm`` (default), ``benjamini_hochberg``,
+            ``benjamini_yekutieli``, ``e_bh`` (the mixture sequential test's e-values) or
+            ``none``; with a plan, its ``metric_correction`` when not given.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
-        ``srm_alpha``, ``expected_ratio`` and ``sensitivity_methods``; ``sensitivity``, one
-        ``SensitivityCheck`` per sensitivity method; ``recommendation`` when ``recommend`` is
-        true (from the primary only); ``plan_check`` with a plan, its hash also in
-        ``analysis_settings.plan_hash``.
+        ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction`` and
+        ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
+        ``secondary`` and ``guardrails``, one entry per metric; ``recommendation`` when
+        ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
+        plan, its hash also in ``analysis_settings.plan_hash``, and ``metric_added_post_hoc``
+        for a secondary or guardrail metric the plan does not list.
 
     Raises:
         ValueError: On invalid counts or labels, options of another method, an ``alpha``
@@ -118,7 +146,10 @@ def analyze(
             method raises above ``max_visitors_per_arm``, as a check too. Also on an invalid
             plan, a ``plan_hash`` that is not the plan's, ``plan_hash`` or ``metric`` without
             a plan, and other variants than the plan's with no ``expected_split`` when the
-            plan has one.
+            plan has one. For secondary and guardrail metrics: a result FOE cannot read, other
+            arms than the primary's, a level above the primary's, a one-sided secondary test,
+            a guardrail without a spec or an interval, a spec or correction that differs from
+            the plan's, and ``e_bh`` without an e-value for every secondary effect.
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -217,6 +248,10 @@ def analyze(
         result = result.model_copy(
             update={"sensitivity": done, "risk_flags": ordered_flags(flags)}
         )
+    if secondary or guardrails or metrics or metric_correction is not None or (
+        plan is not None and plan.metrics
+    ):
+        result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

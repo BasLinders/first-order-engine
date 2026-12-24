@@ -12,7 +12,9 @@
         "z_score",
         "status",
         "always_valid_p_value",
-        "repeated_p_value"
+        "repeated_p_value",
+        "guardrail_ci_low",
+        "guardrail_ci_high"
       ],
       "title": "EvidenceKind",
       "type": "string"
@@ -21,7 +23,7 @@
   "description": "One value of the result that the action rests on, and what it was compared with.",
   "properties": {
     "field": {
-      "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value' or 'comparisons[1].looks[4].llr'.",
+      "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'.",
       "title": "Field",
       "type": "string"
     },
@@ -59,7 +61,7 @@
         }
       ],
       "default": null,
-      "description": "What the value was compared with: alpha per comparison, probability level or boundary; None when there is no comparison (an interval limit, a status).",
+      "description": "What the value was compared with: alpha per comparison, probability level, boundary or a guardrail's -margin; None when there is no comparison (an interval limit, a status).",
       "title": "Threshold"
     },
     "value": {

@@ -1,7 +1,7 @@
 # Metric roles, corrections across metrics and a region of practical equivalence (roadmap items B3 and B4)
 
-Status: **decisions made 2026-12-24 (§12), the lead option in each; not implemented yet.** Sources
-checked at the tiers listed in §11. Prototype in §7.
+Status: **decisions made 2026-12-24 (§12), the lead option in each. B3 implemented (§13); B4
+not yet.** Sources checked at the tiers listed in §11. Prototype in §7.
 
 B3 and B4 are written as one note because they share an input and a construction. A guardrail's
 non-inferiority margin and the ROPE's limits are both "the smallest effect that matters", set
@@ -458,3 +458,36 @@ alternatives.
     Alternative: the difference by default, which has an interval in every engine.
 13. **Release:** `added` fragments; `rule_version` "4" is a `changed` fragment, since the same call
     with guardrails can give a different action. No field removed; `schema_version` unchanged.
+
+## 13. Settled during implementation (B3)
+
+The design of §9 holds, with these points settled while writing the code:
+
+- **A common input.** Every engine's result is read into a `MetricEffect` per challenger:
+  estimate, interval, the interval's one-sided level `alpha_side`, p-value and, for the mSPRT,
+  the e-value exp(Λ) at the last look. `SecondaryMetric` and `GuardrailMetric` carry `effects`
+  instead of the engine's own comparisons, so a lower-is-better metric can be turned around in
+  one place and a caller can pass effects built by hand.
+- **Levels per method.** The fixed, exact, continuous and group-sequential (repeated) intervals
+  are two-sided, so `alpha_side` is half the per-comparison level. The mSPRT's always-valid
+  interval holds Ville's bound at the full per-comparison level at each end, so its `alpha_side`
+  is that level, not half of it. A guardrail's `alpha` is the largest `alpha_side` of its effects,
+  echoed as `AnalysisSettings.guardrail_alpha`.
+- **Continuous results** are read from `mean_comparisons` (lognormal and delta-method routes). The
+  p-value counts per challenger only with one challenger. The Welch route reports no interval per
+  challenger and is refused, with a message that says so.
+- **Refusals.** A source analysed at an alpha above the primary's; a one-sided secondary (its
+  p-value is not the two-sided one the family assumes); a guardrail without an interval (a
+  Bayesian result; as a secondary it is reported untested); the mSPRT on the relative scale (it
+  has no relative interval); a spec or correction that differs from the plan's; e-BH with an
+  effect that has no e-value.
+- **Direction of the primary** is not supported yet: the primary is higher-is-better, as before.
+- **Flags.** `guardrail_inconclusive` is diagnostic. The recommendation acts on the guardrail
+  outcomes directly (decision 7), so the flag is not repeated among the diagnostic flags named in
+  the rationale. Each metric row has its own `risk_flags`, copied from its source.
+- **Calibration module** `tests/calibration/test_metric_role_rates.py` (test basenames are unique
+  across the suite). Over 2,000 to 4,000 replicates per design, the largest gated rates are
+  Holm 5.1% and BH 5.2% at a nominal 5%, a guardrail at its margin `non_inferior` in up to 2.7% at
+  2.5%, and `ship` with a guardrail at its margin in 2.5%. e-BH over the mSPRT is conservative
+  (at most 0.1%) at τ = 1e-4.
+- **R notebook 25**: 11,029 checks in base R (§10).

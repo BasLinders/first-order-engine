@@ -26,12 +26,19 @@ from foe.core.version import __version__
 
 
 class Correction(str, Enum):
-    """How ``alpha_per_comparison`` follows from ``alpha``."""
+    """
+    A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows
+    from ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values
+    are adjusted (roadmap item B3).
+    """
 
     NONE = "none"
     SIDAK = "sidak"
     BONFERRONI = "bonferroni"
     BENJAMINI_HOCHBERG = "benjamini_hochberg"
+    HOLM = "holm"
+    BENJAMINI_YEKUTIELI = "benjamini_yekutieli"
+    E_BH = "e_bh"
 
 
 class BetaPriorSettings(FoeModel):
@@ -130,6 +137,17 @@ class AnalysisSettings(FoeModel):
         default=None, description="How alpha_per_comparison follows from alpha."
     )
     alternative: Optional[AlternativeHypothesis] = None
+    metric_correction: Optional[Correction] = Field(
+        default=None,
+        description=(
+            "Correction across the secondary metrics (holm, benjamini_hochberg, "
+            "benjamini_yekutieli, e_bh or none); None without secondary metrics."
+        ),
+    )
+    guardrail_alpha: Optional[float] = Field(
+        default=None,
+        description="One-sided level of the guardrail outcomes; None without guardrails.",
+    )
     reduction_factor: Optional[float] = Field(
         default=None, description="Variance factor φ applied to the arm variances."
     )

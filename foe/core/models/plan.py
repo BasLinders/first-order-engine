@@ -22,6 +22,8 @@ from pydantic import Field, field_validator, model_validator
 from foe.core.models.base import FoeModel
 from foe.core.models.flags import RiskFlag
 from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON, AnalysisMethod
+from foe.core.models.metrics import MetricRole, MetricSpec
+from foe.core.models.settings import Correction
 from foe.core.models.options import OPTIONS_FOR, MethodOptions, SequentialOptions
 
 _METHOD_OF = {cls: method for method, cls in OPTIONS_FOR.items()}
@@ -119,6 +121,17 @@ class AnalysisPlan(FoeModel):
         default=None, gt=0.0, lt=1.0, description="Planned power at the MDE; recorded."
     )
     notes: Optional[str] = Field(default=None, description="Free text; recorded, hashed.")
+    metrics: List[MetricSpec] = Field(
+        default_factory=list,
+        description=(
+            "Secondary and guardrail metrics (B3), with direction and, for a guardrail, its "
+            "margin; the primary is primary_metric."
+        ),
+    )
+    metric_correction: Optional[Correction] = Field(
+        default=None,
+        description="Correction across the secondary metrics; None: holm.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -194,6 +207,7 @@ class AnalysisPlan(FoeModel):
                 f"method {method.value!r} takes no planned_visitors; its horizon is "
                 "max_visitors in its options."
             )
+        _check_metrics(self.primary_metric, self.metrics, self.metric_correction)
         if (
             isinstance(self.options, SequentialOptions)
             and self.mde is not None
@@ -217,6 +231,37 @@ class AnalysisPlan(FoeModel):
         text = json.dumps(self.canonical(), sort_keys=True, separators=(",", ":"),
                           ensure_ascii=False, allow_nan=False)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+METRIC_CORRECTIONS = (
+    Correction.HOLM,
+    Correction.BENJAMINI_HOCHBERG,
+    Correction.BENJAMINI_YEKUTIELI,
+    Correction.E_BH,
+    Correction.NONE,
+)
+
+
+def _check_metrics(
+    primary: Optional[str], metrics: List[MetricSpec], correction: Optional[Correction]
+) -> None:
+    """Secondary and guardrail specs only, each name once and not the primary's; a correction
+    across metrics that FOE offers."""
+    names = [m.name for m in metrics]
+    if len(set(names)) != len(names):
+        raise ValueError(f"metric names must be unique; got {names}.")
+    for spec in metrics:
+        if spec.role == MetricRole.PRIMARY:
+            raise ValueError(
+                f"metric {spec.name!r}: the primary metric is primary_metric, not in metrics."
+            )
+        if primary is not None and spec.name == primary:
+            raise ValueError(f"metric {spec.name!r} is the primary metric.")
+    if correction is not None and correction not in METRIC_CORRECTIONS:
+        raise ValueError(
+            f"metric_correction {correction.value!r} is not a correction across metrics; use "
+            + ", ".join(c.value for c in METRIC_CORRECTIONS) + "."
+        )
 
 
 def options_dump(options: Any) -> Dict[str, Any]:
@@ -272,4 +317,4 @@ class PlanCheck(FoeModel):
         return self
 
 
-__all__ = ["AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck"]
+__all__ = ["METRIC_CORRECTIONS", "AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck"]

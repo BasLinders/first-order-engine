@@ -29,6 +29,7 @@
         "options_changed",
         "arms_changed",
         "stopped_before_plan",
+        "guardrail_inconclusive",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

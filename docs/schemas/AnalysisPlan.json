@@ -128,6 +128,29 @@
       "title": "BetaPriorSettings",
       "type": "object"
     },
+    "Correction": {
+      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values\nare adjusted (roadmap item B3).",
+      "enum": [
+        "none",
+        "sidak",
+        "bonferroni",
+        "benjamini_hochberg",
+        "holm",
+        "benjamini_yekutieli",
+        "e_bh"
+      ],
+      "title": "Correction",
+      "type": "string"
+    },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
     "ExactOptions": {
       "description": "Options of ``method=\"exact\"``: Boschloo's exact test (``BoschlooEngine``).",
       "properties": {
@@ -351,6 +374,75 @@
       "title": "LiftPriorSettings",
       "type": "object"
     },
+    "MetricDirection": {
+      "description": "Whether a higher value of the metric is better.",
+      "enum": [
+        "higher_is_better",
+        "lower_is_better"
+      ],
+      "title": "MetricDirection",
+      "type": "string"
+    },
+    "MetricRole": {
+      "description": "What a metric is for in the decision.",
+      "enum": [
+        "primary",
+        "secondary",
+        "guardrail"
+      ],
+      "title": "MetricRole",
+      "type": "string"
+    },
+    "MetricSpec": {
+      "description": "One metric's role, direction and, for a guardrail, its margin: the largest loss that still\ncounts as no loss, on ``scale`` (0.02 with the relative scale: 2% of the control's value).",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/MetricDirection",
+          "default": "higher_is_better"
+        },
+        "margin": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Guardrails only: the margin m > 0, on scale.",
+          "title": "Margin"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/MetricRole"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the effect and of the margin."
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ],
+      "title": "MetricSpec",
+      "type": "object"
+    },
     "PlannedCheck": {
       "description": "One sensitivity method of a plan, with its options (defaults filled in).",
       "properties": {
@@ -537,6 +629,26 @@
     "method": {
       "$ref": "#/$defs/AnalysisMethod",
       "description": "The primary method."
+    },
+    "metric_correction": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Correction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Correction across the secondary metrics; None: holm."
+    },
+    "metrics": {
+      "description": "Secondary and guardrail metrics (B3), with direction and, for a guardrail, its margin; the primary is primary_metric.",
+      "items": {
+        "$ref": "#/$defs/MetricSpec"
+      },
+      "title": "Metrics",
+      "type": "array"
     },
     "notes": {
       "anyOf": [

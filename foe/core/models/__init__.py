@@ -88,6 +88,16 @@ from foe.core.models.analysis import (
     SequentialOptions,
 )
 from foe.core.models.sensitivity import Verdict, VerdictKind
+from foe.core.models.metrics import (
+    EffectScale,
+    GuardrailMetric,
+    GuardrailOutcome,
+    MetricDirection,
+    MetricEffect,
+    MetricRole,
+    MetricSpec,
+    SecondaryMetric,
+)
 from foe.core.models.plan import AnalysisPlan, PlanCheck, PlanDeviation, PlannedCheck
 from foe.core.models.recommendation import (
     Evidence,
@@ -197,6 +207,14 @@ __all__ = [
     "FixedOptions",
     "GroupSequentialOptions",
     "SequentialOptions",
+    "EffectScale",
+    "GuardrailMetric",
+    "GuardrailOutcome",
+    "MetricDirection",
+    "MetricEffect",
+    "MetricRole",
+    "MetricSpec",
+    "SecondaryMetric",
     "Evidence",
     "EvidenceKind",
     "Recommendation",
