@@ -143,7 +143,8 @@ def calculate_mde_table_rpv(
             ),
         }
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_mde_table_continuous(
         num_variants=num_variants,
         weekly_units=weekly_visitors,

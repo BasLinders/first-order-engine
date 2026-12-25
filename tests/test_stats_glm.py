@@ -38,7 +38,8 @@ def test_saturated_fit_is_the_closed_form():
     n = np.array([25000, 24800, 25100, 24900.0])
     log_odds = np.log(k / (n - k))
     fit = binomial_glm(X, k, n)
-    assert fit.params[3] == pytest.approx(log_odds[3] - log_odds[2] - log_odds[1] + log_odds[0], rel=1e-10)
+    assert fit.params[3] == pytest.approx(
+        log_odds[3] - log_odds[2] - log_odds[1] + log_odds[0], rel=1e-10)
     assert fit.bse[3] == pytest.approx(np.sqrt(np.sum(1 / k + 1 / (n - k))), rel=1e-10)
     assert fit.fitted == pytest.approx(k / n, rel=1e-10)
 

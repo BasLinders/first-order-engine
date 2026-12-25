@@ -86,7 +86,8 @@ class AnalysisPlan(FoeModel):
     primary_metric: str = Field(
         ..., min_length=1, description="The metric analyze() decides on (analyze(metric=...))."
     )
-    variants: List[str] = Field(..., min_length=2, description="Variant labels, control first.")
+    variants: List[str] = Field(..., min_length=2,
+                                description="Variant labels, control first.")
     expected_split: Optional[List[float]] = Field(
         default=None, description="Planned traffic weights per variant; None: equal."
     )
@@ -120,7 +121,8 @@ class AnalysisPlan(FoeModel):
     power: Optional[float] = Field(
         default=None, gt=0.0, lt=1.0, description="Planned power at the MDE; recorded."
     )
-    notes: Optional[str] = Field(default=None, description="Free text; recorded, hashed.")
+    notes: Optional[str] = Field(
+        default=None, description="Free text; recorded, hashed.")
     metrics: List[MetricSpec] = Field(
         default_factory=list,
         description=(
@@ -152,7 +154,8 @@ class AnalysisPlan(FoeModel):
             data["alpha"] = DEFAULT_ALPHA
         items = data.get("sensitivity") or []
         if isinstance(items, (str, AnalysisMethod)) or not isinstance(items, (list, tuple)):
-            raise ValueError("sensitivity takes a list of method names or options models.")
+            raise ValueError(
+                "sensitivity takes a list of method names or options models.")
         checks = []
         for item in items:
             if isinstance(item, (str, AnalysisMethod)):
@@ -178,7 +181,8 @@ class AnalysisPlan(FoeModel):
         method = self.method
         if method == AnalysisMethod.BAYESIAN:
             if self.alpha is not None:
-                raise ValueError("The Bayesian method has no significance level; leave alpha None.")
+                raise ValueError(
+                    "The Bayesian method has no significance level; leave alpha None.")
         elif not 0.0 < self.alpha < 1.0:
             raise ValueError(f"alpha must be between 0 and 1; got {self.alpha}.")
         if self.expected_split is not None:
@@ -192,13 +196,16 @@ class AnalysisPlan(FoeModel):
         seen = []
         for check in self.sensitivity:
             if method not in FIXED_HORIZON:
-                raise ValueError(f"method {method.value!r} takes no sensitivity checks.")
+                raise ValueError(
+                    f"method {method.value!r} takes no sensitivity checks.")
             if check.method not in FIXED_HORIZON:
-                raise ValueError(f"{check.method.value!r} cannot be a sensitivity check.")
+                raise ValueError(
+                    f"{check.method.value!r} cannot be a sensitivity check.")
             if check.method == method:
                 raise ValueError(f"{check.method.value!r} is the primary method.")
             if check.method in seen:
-                raise ValueError(f"{check.method.value!r} appears twice in sensitivity.")
+                raise ValueError(
+                    f"{check.method.value!r} appears twice in sensitivity.")
             seen.append(check.method)
         if method in FIXED_HORIZON:
             if self.planned_visitors is None:
@@ -317,8 +324,10 @@ class PlanCheck(FoeModel):
     @model_validator(mode="after")
     def _consistent(self) -> "PlanCheck":
         if self.follows_plan != (not self.deviations):
-            raise ValueError("follows_plan must be true exactly when deviations is empty.")
+            raise ValueError(
+                "follows_plan must be true exactly when deviations is empty.")
         return self
 
 
-__all__ = ["METRIC_CORRECTIONS", "AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck"]
+__all__ = ["METRIC_CORRECTIONS", "AnalysisPlan",
+    "PlanCheck", "PlanDeviation", "PlannedCheck"]

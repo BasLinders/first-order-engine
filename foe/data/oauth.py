@@ -103,7 +103,8 @@ def build_auth_url(
     """
     _require_oauth_deps()
     config = _client_config(client_id, client_secret, redirect_uri)
-    flow = _Flow.from_client_config(config, scopes=scopes or DEFAULT_SCOPES, redirect_uri=redirect_uri)
+    flow = _Flow.from_client_config(
+        config, scopes=scopes or DEFAULT_SCOPES, redirect_uri=redirect_uri)
 
     auth_url, _ = flow.authorization_url(
         access_type="offline",
@@ -163,7 +164,8 @@ def exchange_code(
     extra_state = state_data.get("extra", {}) or {}
 
     config = _client_config(client_id, client_secret, redirect_uri)
-    flow = _Flow.from_client_config(config, scopes=DEFAULT_SCOPES, redirect_uri=redirect_uri)
+    flow = _Flow.from_client_config(
+        config, scopes=DEFAULT_SCOPES, redirect_uri=redirect_uri)
     fetch_kwargs = {"code": code}
     if verifier:
         fetch_kwargs["code_verifier"] = verifier

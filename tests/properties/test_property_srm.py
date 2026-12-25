@@ -30,7 +30,8 @@ def test_permuting_arms_with_their_weights_keeps_p(data, order):
     observed, weights = data
     perm = order.sample(range(len(observed)), len(observed))
     a = SRMEngine.calculate_chi_squared(observed, weights)
-    b = SRMEngine.calculate_chi_squared([observed[i] for i in perm], [weights[i] for i in perm])
+    b = SRMEngine.calculate_chi_squared(
+        [observed[i] for i in perm], [weights[i] for i in perm])
     assert close(a.p_value, b.p_value, rel=SUM), (a.p_value, b.p_value)
     assert a.is_mismatch == b.is_mismatch or close(a.p_value, 0.01, rel=1e-9)
     if perm[0] == 0:
@@ -66,7 +67,8 @@ ROW_FIELDS = ["total_segment_visitors", "p_value", "severity", "status", "risk_f
 
 
 def _diagnose(df):
-    rows = SRMEngine().diagnose_segments(df, ["device", "country"], "variant", [1.0, 1.0])
+    rows = SRMEngine().diagnose_segments(
+        df, ["device", "country"], "variant", [1.0, 1.0])
     return {(r.dimension, r.segment): r for r in rows}
 
 
@@ -83,7 +85,8 @@ def test_shuffled_rows_give_the_same_row_per_segment(df, seed):
 
 @given(df=segmented())
 def test_renamed_segments_give_the_same_rows(df):
-    names = {"mobile": "Mobiel 'app'", "desktop": "bureau d\u00e9sktop", "tablet": "t a b"}
+    names = {"mobile": "Mobiel 'app'",
+        "desktop": "bureau d\u00e9sktop", "tablet": "t a b"}
     a = _diagnose(df)
     b = _diagnose(df.assign(device=df["device"].map(names)))
     for (dim, seg), row in a.items():

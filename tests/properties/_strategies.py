@@ -24,7 +24,8 @@ def counts(draw, min_arms=2, max_arms=4, max_visitors=200_000, min_visitors=1):
         lo, hi = 0, n
         centre = int(round(n * rate))
         width = max(1, int(3 * math.sqrt(n * rate * (1 - rate))) + 2)
-        conversions.append(draw(st.integers(max(lo, centre - width), min(hi, centre + width))))
+        conversions.append(
+            draw(st.integers(max(lo, centre - width), min(hi, centre + width))))
     return visitors, conversions
 
 

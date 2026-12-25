@@ -171,7 +171,8 @@ class KpiEvent(FoeModel):
         pattern=r"^[A-Za-z][A-Za-z0-9_]{0,59}$",
         description="KPI name (letters, digits, underscore); the output column is kpi_<name>.",
     )
-    event_name: str = Field(..., min_length=1, description="GA4 event_name that counts toward this KPI.")
+    event_name: str = Field(..., min_length=1,
+                            description="GA4 event_name that counts toward this KPI.")
     param_key: Optional[str] = Field(
         default=None,
         pattern=r"^[A-Za-z0-9_]+$",
@@ -190,7 +191,8 @@ class KpiEvent(FoeModel):
     @model_validator(mode="after")
     def check_param_key_and_value_together(self) -> "KpiEvent":
         if (self.param_key is None) != (self.param_value is None):
-            raise ValueError("param_key and param_value must be given together (or neither).")
+            raise ValueError(
+                "param_key and param_value must be given together (or neither).")
         return self
 
     @property
@@ -204,7 +206,8 @@ def _check_unique_kpi_names(kpis: List[KpiEvent]) -> List[KpiEvent]:
     for k in kpis:
         key = k.name.lower()
         if key in seen:
-            raise ValueError(f"custom_kpis has two KPIs named '{k.name}' (names are case-insensitive).")
+            raise ValueError(
+                f"custom_kpis has two KPIs named '{k.name}' (names are case-insensitive).")
         seen.add(key)
     return kpis
 
@@ -295,17 +298,22 @@ class BaselineExtractionParams(FoeModel):
         min_length=1,
         description="Event counted as a conversion in binomial output (e.g. 'sign_up' for a SaaS site).",
     )
-    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    revenue_event: str = Field(default="purchase", min_length=1,
+                               description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
     # Binomial only, like kpi_add_to_cart.
-    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(
+        default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE
     )
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EVENT_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_per_user_is_revenue_only(self) -> "BaselineExtractionParams":
@@ -313,7 +321,8 @@ class BaselineExtractionParams(FoeModel):
             self.output_shape == BaselineOutputShape.PER_USER
             and self.output_type != BaselineOutputType.REVENUE
         ):
-            raise ValueError("output_shape='per_user' is only meaningful for output_type='revenue'.")
+            raise ValueError(
+                "output_shape='per_user' is only meaningful for output_type='revenue'.")
         return self
 
 
@@ -351,16 +360,21 @@ class BinomialExtractionParams(FoeModel):
     # historical output columns; for anything else, use custom_kpis.
     kpi_login: bool = False
     kpi_create_account: bool = False
-    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
-    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    revenue_event: str = Field(default="purchase", min_length=1,
+                               description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(
+        default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE
     )
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
 
 class ContinuousQueryMode(str, Enum):
@@ -390,12 +404,16 @@ class ContinuousExtractionParams(FoeModel):
     )
     query_mode: ContinuousQueryMode = ContinuousQueryMode.ALL_USERS
     post_exposure_filter: bool = True
-    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    revenue_event: str = Field(default="purchase", min_length=1,
+                               description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
     filter_type: Optional[UserFilterType] = None
     filter_value: str = ""
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
 
 class SequentialExtractionParams(FoeModel):
@@ -429,12 +447,16 @@ class SequentialExtractionParams(FoeModel):
     kpi_device_split: bool = True
     kpi_login: bool = False
     kpi_create_account: bool = False
-    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    revenue_event: str = Field(default="purchase", min_length=1,
+                               description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
     # With use_persistence, each KPI is a column in the cumulative table:
     # changing the KPI set needs reset_cumulative_data or a new cumulative_table.
-    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(
+        default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL,
         description=(
@@ -490,14 +512,19 @@ class InteractionExtractionParams(FoeModel):
     )
     kpi_transactions: bool = True
     kpi_add_to_cart: bool = True
-    revenue_event: str = Field(default="purchase", min_length=1, description=_REVENUE_EVENT_DESCRIPTION)
-    revenue_source: RevenueSource = Field(default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
-    revenue_param: str = Field(default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
-    custom_kpis: CustomKpis = Field(default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
+    revenue_event: str = Field(default="purchase", min_length=1,
+                               description=_REVENUE_EVENT_DESCRIPTION)
+    revenue_source: RevenueSource = Field(
+        default=RevenueSource.ECOMMERCE, description=_REVENUE_SOURCE_DESCRIPTION)
+    revenue_param: str = Field(
+        default="value", pattern=r"^[A-Za-z0-9_]+$", description=_REVENUE_PARAM_DESCRIPTION)
+    custom_kpis: CustomKpis = Field(
+        default_factory=list, description=_CUSTOM_KPIS_DESCRIPTION)
     device_filter: DeviceFilter = Field(
         default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE
     )
-    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
+    country_filter: str = Field(
+        default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
 
     @model_validator(mode="after")
     def check_each_experiment_has_a_and_b_variants(self) -> "InteractionExtractionParams":

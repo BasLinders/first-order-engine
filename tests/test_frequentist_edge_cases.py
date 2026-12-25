@@ -203,7 +203,8 @@ def test_lin_binary_outcome_uses_the_corrected_score():
     assert res.p_value == pytest.approx(2 * norm.sf(abs(z0)), rel=1e-12)
     z = norm.ppf(0.975)
     assert lin_score_z(arm1, arm0, res.ci[0], 1.0, spread) == pytest.approx(z, abs=1e-9)
-    assert lin_score_z(arm1, arm0, res.ci[1], 1.0, spread) == pytest.approx(-z, abs=1e-9)
+    assert lin_score_z(arm1, arm0, res.ci[1], 1.0,
+                       spread) == pytest.approx(-z, abs=1e-9)
     for limit, target in zip(res.ci_relative, (z, -z)):
         assert lin_score_z(arm1, arm0, 0.0, 1.0 + limit, spread) == pytest.approx(
             target, abs=1e-9)
@@ -247,7 +248,8 @@ def test_phi_unbiased_under_binomial_null_with_uneven_traffic(date_col):
     phis = [
         FrequentistEngine.calculate_aggregate_variance_factor(
             pd.DataFrame(
-                {"date": dates, "visitors": traffic, "conversions": rng.binomial(traffic, 0.03)}
+                {"date": dates, "visitors": traffic,
+                    "conversions": rng.binomial(traffic, 0.03)}
             ),
             date_col=date_col,
         )["phi"]

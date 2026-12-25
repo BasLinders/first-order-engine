@@ -57,7 +57,8 @@ def challenger_frames(
             raise ValueError(
                 f"Control {control_group_name!r} not found in variant_name."
             )
-        ctrl = df[df["variant_name"] == control_group_name].set_index("measurement_date")
+        ctrl = df[df["variant_name"] == control_group_name].set_index(
+            "measurement_date")
         ctrl = ctrl[columns].rename(columns={c: f"control_{c}" for c in columns})
         for variant in variants:
             var = df[df["variant_name"] == variant].set_index("measurement_date")
@@ -109,4 +110,5 @@ def look_counts(
     ]
 
 
-__all__ = ["COUNT_COLUMNS", "TestType", "challenger_frames", "look_counts", "trajectory_hash"]
+__all__ = ["COUNT_COLUMNS", "TestType",
+    "challenger_frames", "look_counts", "trajectory_hash"]

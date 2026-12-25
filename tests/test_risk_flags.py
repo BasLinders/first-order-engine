@@ -97,7 +97,8 @@ def test_every_model_result_has_the_field_defaulting_empty(model):
 
 
 def test_docs_page_lists_exactly_the_codes_with_their_severity():
-    rows = re.findall(r"^\| `([a-z_]+)` \| (gating|diagnostic) \|", DOCS_PAGE.read_text("utf-8"), re.M)
+    rows = re.findall(r"^\| `([a-z_]+)` \| (gating|diagnostic) \|",
+                      DOCS_PAGE.read_text("utf-8"), re.M)
     assert [c for c, _ in rows] == [f.value for f in RiskFlag]
     assert {c for c, s in rows if s == "gating"} == {f.value for f in GATING_FLAGS}
 
@@ -138,13 +139,16 @@ def test_relative_interval_flags():
     for visitors, conversions in (([1000, 1000], [20, 0]), ([200, 200], [1, 4])):
         r = synth(visitors, conversions)
         assert r.ci_relative is not None
-        assert not {RiskFlag.RELATIVE_INTERVAL_UNDEFINED, RiskFlag.RELATIVE_INTERVAL_UNBOUNDED} & set(r.risk_flags)
+        assert not {RiskFlag.RELATIVE_INTERVAL_UNDEFINED,
+            RiskFlag.RELATIVE_INTERVAL_UNBOUNDED} & set(r.risk_flags)
     assert relative_interval_flags(0.5, None) == [RiskFlag.RELATIVE_INTERVAL_UNDEFINED]
-    assert relative_interval_flags(0.5, (-math.inf, math.inf)) == [RiskFlag.RELATIVE_INTERVAL_UNBOUNDED]
+    assert relative_interval_flags(
+        0.5, (-math.inf, math.inf)) == [RiskFlag.RELATIVE_INTERVAL_UNBOUNDED]
     # Control rate 0: no relative lift at all, so no relative-interval flag.
     no_lift = synth([1000, 1000], [0, 5])
     assert no_lift.uplift is None
-    assert not {RiskFlag.RELATIVE_INTERVAL_UNDEFINED, RiskFlag.RELATIVE_INTERVAL_UNBOUNDED} & set(no_lift.risk_flags)
+    assert not {RiskFlag.RELATIVE_INTERVAL_UNDEFINED,
+        RiskFlag.RELATIVE_INTERVAL_UNBOUNDED} & set(no_lift.risk_flags)
 
 
 def test_one_sided_interval_is_not_unbounded():
@@ -183,7 +187,8 @@ def test_lin_flags_inferred_control():
 
 def test_high_false_positive_risk():
     weak = risk.assess_risk(0.04, alpha=0.05, power=0.8, prior=0.1)
-    assert weak.fpr_at_p > 0.20 and weak.risk_flags == [RiskFlag.HIGH_FALSE_POSITIVE_RISK]
+    assert weak.fpr_at_p > 0.20 and weak.risk_flags == [
+        RiskFlag.HIGH_FALSE_POSITIVE_RISK]
     strong = risk.assess_risk(1e-6, alpha=0.05, power=0.8, prior=0.1)
     assert strong.fpr_at_p < 0.20 and strong.risk_flags == []
     not_sig = risk.assess_risk(0.5)
@@ -241,13 +246,15 @@ def test_not_converged_is_set_on_every_term(monkeypatch):
         return dataclasses.replace(real(*args, **kwargs), converged=False)
 
     monkeypatch.setattr(_interaction_engine, "binomial_glm", stalled)
-    results, warnings = InteractionEngine().run_interaction_analysis(two_tests(), ["t1", "t2"])
+    results, warnings = InteractionEngine(
+    ).run_interaction_analysis(two_tests(), ["t1", "t2"])
     assert any("did not converge" in w for w in warnings)
     assert all(r.risk_flags == ["not_converged"] for r in results)
 
 
 def test_screen_without_correction_has_no_flags():
-    results, warnings = InteractionEngine().screen_pairwise_interactions(two_tests(), ["t1", "t2"])
+    results, warnings = InteractionEngine(
+    ).screen_pairwise_interactions(two_tests(), ["t1", "t2"])
     assert warnings == [] and all(r.risk_flags == [] for r in results)
 
 

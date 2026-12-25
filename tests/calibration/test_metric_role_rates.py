@@ -126,7 +126,8 @@ def _family(design, start, reps):
                      for j in range(len(FAMILY_RATES))}
         primary = rng.binomial(FAMILY_N, 0.10, k + 1)
         for c in CORRECTIONS:
-            r = _fixed(arms, FAMILY_N, primary, secondary=secondary, metric_correction=c)
+            r = _fixed(arms, FAMILY_N, primary,
+                       secondary=secondary, metric_correction=c)
             hits = np.array([bool(s) for m in r.secondary for s in m.significant])
             false = int((hits & ~true).sum())
             out[c]["fwer"] += false > 0
@@ -166,8 +167,10 @@ def _ebh(design, start, reps):
         r = _fixed(arms, EBH_N, primary, secondary=secondary, metrics=specs,
                    metric_correction="e_bh")
         out["last"] += any(m.significant[0] for m in r.secondary)
-        llr = np.array([[p.llr for p in s.comparisons[0].looks] for s in secondary.values()])
-        out["any"] += any((e_bh(np.exp(llr[:, t])) <= ALPHA).any() for t in range(llr.shape[1]))
+        llr = np.array([[p.llr for p in s.comparisons[0].looks]
+                       for s in secondary.values()])
+        out["any"] += any((e_bh(np.exp(llr[:, t])) <= ALPHA).any()
+                          for t in range(llr.shape[1]))
     return out
 
 
@@ -207,12 +210,15 @@ def _rec(design, start, reps):
         at = _fixed(arms, GUARD_N, rng.binomial(GUARD_N, [g0, g0 * (1 - m)]))
         null = _fixed(arms, GUARD_N, rng.binomial(GUARD_N, [g0, g0]))
         ship = RecommendedAction.SHIP
-        r = _fixed(arms, GUARD_N, primary, recommend=True, metrics=spec, guardrails={"g": at})
+        r = _fixed(arms, GUARD_N, primary, recommend=True,
+                   metrics=spec, guardrails={"g": at})
         out["alpha"] = r.guardrails[0].alpha
         out["margin"] += r.recommendation.action == ship
-        r = _fixed(arms, GUARD_N, primary, recommend=True, metrics=spec, guardrails={"g": null})
+        r = _fixed(arms, GUARD_N, primary, recommend=True,
+                   metrics=spec, guardrails={"g": null})
         out["null"] += r.recommendation.action == ship
-        out["none"] += _fixed(arms, GUARD_N, primary, recommend=True).recommendation.action == ship
+        out["none"] += _fixed(arms, GUARD_N, primary,
+                              recommend=True).recommendation.action == ship
     return out
 
 
@@ -288,7 +294,8 @@ def test_corrections_across_metrics(calibration_report, design):
     rows = []
     for c in CORRECTIONS:
         fwer, fdr = out[c]["fwer"] / reps, out[c]["fdp"] / reps
-        gate_fdr = c == "benjamini_yekutieli" or (c == "benjamini_hochberg" and rho >= 0)
+        gate_fdr = c == "benjamini_yekutieli" or (
+            c == "benjamini_hochberg" and rho >= 0)
         if c == "holm":
             rows.append(_cell(calibration_report, "fwer_holm", AT_MOST, ALPHA, fwer, reps,
                               design=design))

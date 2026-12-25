@@ -87,7 +87,8 @@ def ratio_estimates(
         dev = np.maximum(ss - 2.0 * r * sn + r * r * nn, 0.0)
         nbar = n / np.where(defined, k, 1.0)
         variance = np.where(
-            estimable, dev / np.where(estimable, (k - 1.0) * k * nbar * nbar, 1.0), np.nan
+            estimable, dev / np.where(estimable, (k - 1.0) * \
+                                      k * nbar * nbar, 1.0), np.nan
         )
     return r, variance, defined, estimable
 

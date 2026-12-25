@@ -40,9 +40,11 @@ def always_valid(
     else:
         low, high = -float(baseline_cr), 1.0 - float(baseline_cr)
     if two_sample:
-        own_low, own_high = mixture_intervals_difference(x_var, n_var, x_ctrl, n_ctrl, tau, bound)
+        own_low, own_high = mixture_intervals_difference(
+            x_var, n_var, x_ctrl, n_ctrl, tau, bound)
     else:
-        own_low, own_high = mixture_intervals_rate(x_var, n_var, float(baseline_cr), tau, bound)
+        own_low, own_high = mixture_intervals_rate(
+            x_var, n_var, float(baseline_cr), tau, bound)
     return p_value, running_intersection(own_low, own_high, low, high)
 
 

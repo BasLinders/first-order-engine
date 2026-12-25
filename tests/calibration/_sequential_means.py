@@ -115,7 +115,8 @@ def _ratio_arm(rng, reps, days, per_day, kind, sigma_u, scale):
 def ratio_looks(rng, reps, days, per_day, ratio, kind, sigma_u, lift=0.0) -> Looks:
     """Revenue-per-order trajectories, buyers as units."""
     c = _ratio_arm(rng, reps, days, per_day, kind, sigma_u, 1.0)
-    v = _ratio_arm(rng, reps, days, max(1, round(per_day * ratio)), kind, sigma_u, 1.0 + lift)
+    v = _ratio_arm(rng, reps, days, max(
+        1, round(per_day * ratio)), kind, sigma_u, 1.0 + lift)
     r_c, v_c, _, _ = ratio_estimates(*c)
     r_v, v_v, _, _ = ratio_estimates(*v)
     return Looks(v[0], c[0], r_v, r_c, v_v, v_c)
@@ -153,7 +154,8 @@ def _adjusted_arm(rng, reps, days, per_day, k, lam, sigma, linked, scale):
     shape = (reps, days, per_day)
     v = rng.gamma(k, 1.0 / k, shape)
     w = _lognormal_sums(rng, rng.poisson(lam * v), sigma)
-    y = scale * _lognormal_sums(rng, rng.poisson(BUY * v if linked else BUY, shape), sigma)
+    y = scale * _lognormal_sums(rng, rng.poisson(BUY * \
+                                v if linked else BUY, shape), sigma)
 
     def cum(x):
         return x.sum(2).cumsum(1)

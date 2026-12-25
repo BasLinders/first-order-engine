@@ -85,7 +85,8 @@ WINSOR_SHAPES = ((1.0, 1.0), (1.5, 1.5))
 WINSOR_METHODS = (("Percentile", 1.0), ("Standard Deviation", 3.0))
 
 NB_MEANS = (0.5, 3.0)
-NB_DISPERSIONS = ((0.5, 0.5), (2.0, 2.0), (2.0, 0.5), (0.5, 2.0))  # control, challengers
+NB_DISPERSIONS = ((0.5, 0.5), (2.0, 2.0), (2.0, 0.5),
+                  (0.5, 2.0))  # control, challengers
 NB_CONTROL_N = (200,)
 NB_CHALLENGERS = (1,)
 WINSOR_VISITORS = (2_000,)
@@ -134,7 +135,8 @@ TXN_GRID = _with_three(CONTROL_N, 200)  # three challengers everywhere
 VISITOR_GRID = _with_three(CONTROL_VISITORS, 2_000)
 LOMAX_TXN_GRID = _with_three(CONTROL_N, 200, LOMAX_SHAPES)
 LOMAX_VISITOR_GRID = _with_three(CONTROL_VISITORS, 2_000, LOMAX_SHAPES)
-NB_GRID = list(itertools.product(NB_MEANS, NB_DISPERSIONS, NB_CONTROL_N, RATIOS, NB_CHALLENGERS))
+NB_GRID = list(itertools.product(NB_MEANS, NB_DISPERSIONS,
+               NB_CONTROL_N, RATIOS, NB_CHALLENGERS))
 WINSOR_GRID = list(itertools.product(WINSOR_SHAPES, WINSOR_VISITORS, RATIOS))
 
 # Expected failures, keyed by the kind of cell and its parameters. HEAVY_TAILS: more than 5 MC
@@ -690,7 +692,8 @@ def _gv_two_p(k, L, visitors, nodes=GV_NODES):
     ybar, s2, lp, vp, _ = _gv_terms(k, L, visitors)
     x, w = np.polynomial.legendre.leggauss(nodes)
     q, w = (x + 1) / 2, w / 2
-    u = 2 * gammaincinv(((k - 1) / 2)[..., None], q) / (k - 1)[..., None]  # (2, r, nodes)
+    u = 2 * gammaincinv(((k - 1) / 2)[..., None], q) / \
+                        (k - 1)[..., None]  # (2, r, nodes)
     a = ybar + lp  # the s^2 / (2 U) terms depend on the U's
     m = ((a[1] - a[0])[:, None, None] + (s2[1] / 2)[:, None, None] / u[1][:, None, :]
          - (s2[0] / 2)[:, None, None] / u[0][:, :, None])
@@ -770,7 +773,8 @@ def _normal_residuals(n, s):
     m = s[1] / n
     c = [0.0, 0.0, 0.0]
     for g in range(n.shape[0]):
-        c = [a + b for a, b in zip(c, _central_sums(n[g], [None] + [x[g] for x in s[1:]], m[g]))]
+        c = [a + b for a, b in zip(c, _central_sums(n[g],
+                                   [None] + [x[g] for x in s[1:]], m[g]))]
     N = n.sum(0)
     return _dagostino_p(N, c[0] / N, c[1] / N, c[2] / N) >= 0.05
 
@@ -819,7 +823,8 @@ def _gamma_p(n_pos, s1, s2, n_visitors=None):
 def _levene_from_rows(groups):
     """Levene's test (median centre) on (replicates, rows) arrays, for the rows in a mask."""
     def levene(mask):
-        z = [np.abs(g[mask] - np.median(g[mask], axis=1, keepdims=True)) for g in groups]
+        z = [np.abs(g[mask] - np.median(g[mask], axis=1, keepdims=True))
+                    for g in groups]
         n = np.array([[a.shape[1]] * a.shape[0] for a in z], dtype=float)
         return _anova_p(n, np.array([a.sum(1) for a in z]), np.array([(a * a).sum(1) for a in z]))
     return levene
@@ -928,11 +933,13 @@ def _per_transaction(s0, s1, n0, ratio, k, family="lognormal"):
         n = np.array([[g.shape[1]] * r for g in groups], dtype=float)
         s = _power_sums(groups)
         k_pos, L = _log_sums([np.log(g) for g in groups])
-        heuristic = _heuristic_p(n, s, _levene_from_rows(groups), (k_pos, L, None), gv_rng)
+        heuristic = _heuristic_p(n, s, _levene_from_rows(
+            groups), (k_pos, L, None), gv_rng)
         out["heuristic"] += int((heuristic < ALPHA).sum())
         out["gamma"] += int((_gamma_p(n, s[1], s[2]) < ALPHA).sum())
         if k == 3 and family == "lognormal":
-            out["games_howell"] += int(_games_howell_miss(n, s[1], s[2], np.ones(4)).sum())
+            out["games_howell"] += int(_games_howell_miss(n,
+                                       s[1], s[2], np.ones(4)).sum())
     return {key: v / REPS for key, v in out.items()}, seed
 
 
@@ -966,7 +973,8 @@ def _visitor_sums(k, idx, values, visitors):
     n = np.repeat(np.asarray(visitors, float)[:, None], reps, axis=1)
     n_buyers = k.T.astype(float)
     if np.any(n_buyers >= n / 2):
-        raise ValueError("Levene's median shortcut needs more zeros than buyers in every arm.")
+        raise ValueError(
+            "Levene's median shortcut needs more zeros than buyers in every arm.")
     return n, n_buyers, sums(values), sums(np.log(values))
 
 
@@ -1036,7 +1044,8 @@ def _per_visitor(s0, s1, v0, ratio, k, lift, family="lognormal"):
         n, n_buyers, s, L = _visitor_sums(
             *_buyers(rng, visitors, sigmas, scales, r, family), visitors)
         if lift == 0.0:
-            heuristic = _heuristic_p(n, s, _median_zero_levene(n, s), (n_buyers, L, n), gv_rng)
+            heuristic = _heuristic_p(n, s, _median_zero_levene(
+                n, s), (n_buyers, L, n), gv_rng)
             out["heuristic"] += int((heuristic < ALPHA).sum())
             out["gamma"] += int((_gamma_p(n_buyers, s[1], s[2], n) < ALPHA).sum())
         if k == 1 and family == "lognormal":
@@ -1044,7 +1053,8 @@ def _per_visitor(s0, s1, v0, ratio, k, lift, family="lognormal"):
             out["below"] += int(below.sum())
             out["above"] += int(above.sum())
         if intervals:
-            below, above = _lognormal_interval_tails(gv_rng, n_buyers, L, n, CONVERSION * lift)
+            below, above = _lognormal_interval_tails(
+                gv_rng, n_buyers, L, n, CONVERSION * lift)
             out["gv_below"] += int(below.sum())
             out["gv_above"] += int(above.sum())
     return {key: v / REPS for key, v in out.items()}, seed
@@ -1066,7 +1076,8 @@ def _pooled_caps(idx, values, reps, G, method, param):
                      / (m - 1))
         return mean - param * sd, mean + param * sd
     start = np.cumsum(m) - m
-    rows = np.full((reps, int(m.max())), np.inf)  # idx is sorted, so each replicate is a run
+    # idx is sorted, so each replicate is a run
+    rows = np.full((reps, int(m.max())), np.inf)
     rows[rep, np.arange(values.size) - start[rep]] = values
     rows.sort(axis=1)
     r = np.arange(reps)
@@ -1101,7 +1112,8 @@ def _population_caps(weights, scales, sigmas, method, param):
     """The caps the pooled-buyer caps estimate: those of the mixture of the arms' buyers."""
     if method == "Standard Deviation":
         mean = sum(w * c for w, c in zip(weights, scales))
-        second = sum(w * c * c * math.exp(s * s) for w, c, s in zip(weights, scales, sigmas))
+        second = sum(w * c * c * math.exp(s * s)
+                     for w, c, s in zip(weights, scales, sigmas))
         sd = math.sqrt(second - mean * mean)
         return mean - param * sd, mean + param * sd
 
@@ -1139,7 +1151,8 @@ def _winsorized(s0, s1, v0, ratio, lift):
             capped = np.clip(values, lo[idx // 2], hi[idx // 2])
             n, n_buyers, s, L = _visitor_sums(k, idx, capped, visitors)
             row = out[method]
-            heuristic = _heuristic_p(n, s, _median_zero_levene(n, s), (n_buyers, L, n), rng)
+            heuristic = _heuristic_p(
+                n, s, _median_zero_levene(n, s), (n_buyers, L, n), rng)
             row["heuristic"] += int((heuristic < ALPHA).sum())
             below, above = _monetary_tails(n, s, truth[method])
             row["below"] += int(below.sum())
@@ -1178,7 +1191,8 @@ def _nb_counts(rng, ns, mean, dispersions, reps):
     top = max(int(y.max()) for y in ys)
     offset = (np.arange(reps) * (top + 1))[:, None]
     hists = np.stack([
-        np.bincount((y + offset).ravel(), minlength=reps * (top + 1)).reshape(reps, top + 1)
+        np.bincount((y + offset).ravel(), minlength=reps * \
+                    (top + 1)).reshape(reps, top + 1)
         for y in ys
     ])
     return ys, hists
@@ -1197,7 +1211,8 @@ def _negbin(mean, a0, a1, n0, ratio, k):
         r = min(chunk, REPS - start)
         _, hists = _nb_counts(rng, ns, mean, [a0] + [a1] * k, r)
         if not _passes_count_gate(hists).all():
-            raise ValueError("A replicate fails the count gate; the cell assumes the NB route.")
+            raise ValueError(
+                "A replicate fails the count gate; the cell assumes the NB route.")
         rejected += int((_count_welch_p(hists) < ALPHA).sum())
     return rejected / REPS, seed
 
@@ -1212,7 +1227,8 @@ def _tukey(n0, ratio):
     groups = [rng.standard_normal((REPS, n)) for n in ns]
     n = np.array([[v] * REPS for v in ns], dtype=float)
     m = np.array([g.mean(1) for g in groups])
-    mse = sum(((g - g.mean(1, keepdims=True)) ** 2).sum(1) for g in groups) / (sum(ns) - 4)
+    mse = sum(((g - g.mean(1, keepdims=True)) ** 2).sum(1)
+              for g in groups) / (sum(ns) - 4)
     q = studentized_range.ppf(1 - ALPHA, 4, sum(ns) - 4)
     miss = np.zeros(REPS, dtype=bool)
     for i, j in itertools.combinations(range(4), 2):
@@ -1243,8 +1259,10 @@ TXN_FP = [("per_transaction", route, *d) for d in TXN_GRID for route in ROUTES]
 # Larger per-visitor designs, one challenger with a quarter of the control's visitors: the error
 # of the tests of means shrinks with the sample once each arm has its own dispersion (C1.11).
 LARGE_VISITORS = (40_000, 160_000)
-LARGE_GRID = [(s0, s1, v0, 0.25, 1) for (s0, s1) in ((1.5, 1.5), (0.75, 1.5)) for v0 in LARGE_VISITORS]
-VISITOR_FP = [("per_visitor", route, *d) for d in VISITOR_GRID + LARGE_GRID for route in ROUTES]
+LARGE_GRID = [(s0, s1, v0, 0.25, 1)
+               for (s0, s1) in ((1.5, 1.5), (0.75, 1.5)) for v0 in LARGE_VISITORS]
+VISITOR_FP = [("per_visitor", route, *d)
+               for d in VISITOR_GRID + LARGE_GRID for route in ROUTES]
 
 
 @_params("false_positive_rate", "unit,route,s0,s1,n0,ratio,k", TXN_FP + VISITOR_FP)
@@ -1326,7 +1344,8 @@ def test_lognormal_interval_tails(calibration_report, s0, s1, v0, ratio, lift, t
             tail=tail)
 
 
-WINSOR_FP = [(m, s0, s1, v0, r) for (s0, s1), v0, r in WINSOR_GRID for m, _ in WINSOR_METHODS]
+WINSOR_FP = [(m, s0, s1, v0, r)
+              for (s0, s1), v0, r in WINSOR_GRID for m, _ in WINSOR_METHODS]
 WINSOR_TAILS = [(m, s0, s1, v0, r, lift, tail) for m, s0, s1, v0, r in WINSOR_FP
                 for lift in LIFTS for tail in ("below", "above")]
 
@@ -1406,14 +1425,16 @@ def _key_args(name, args):
 def _engine_p(groups, approach, unit):
     labels = np.concatenate([[f"g{i}"] * len(g) for i, g in enumerate(groups)])
     df = pd.DataFrame({"experience_variant_label": labels, "y": np.concatenate(groups)})
-    config = ContinuousMetricConfig(kpi="y", approach=approach, unit=unit, control_label="g0")
+    config = ContinuousMetricConfig(
+        kpi="y", approach=approach, unit=unit, control_label="g0")
     return run_comparison_suite(df, config)
 
 
 def _gv_tolerance(p, G):
     """Monte Carlo error of the engine's p-value (and, with more arms, of this module's)."""
     draws = lognormal_route.DRAWS
-    sd = 2 * math.sqrt(p * (1 - p) / draws) if G == 2 else math.sqrt(2 * p * (1 - p) / draws)
+    sd = 2 * math.sqrt(p * (1 - p) / \
+                       draws) if G == 2 else math.sqrt(2 * p * (1 - p) / draws)
     return 5 * sd + 1e-4
 
 
@@ -1434,7 +1455,8 @@ def test_routes_match_the_engine():
         G = (2, 4)[trial % 2]
         family = "lomax" if trial >= 12 else "lognormal"
         ns = rng.choice([30, 60, 200, 800], size=G)
-        shapes = rng.choice([0.2, 0.4] if family == "lomax" else [0.3, 0.5, 1.0, 1.5], size=G)
+        shapes = rng.choice([0.2, 0.4] if family == "lomax" else [
+                            0.3, 0.5, 1.0, 1.5], size=G)
         rows = [_spend(rng, (1, n), family, s) for n, s in zip(ns, shapes)]
         n = np.array([[g.shape[1]] for g in rows], dtype=float)
         s = _power_sums(rows)
@@ -1453,9 +1475,11 @@ def test_routes_match_the_engine():
                                   games_howell([f"g{i}" for i in range(4)], raw, ALPHA)):
                 m = s[1][:, 0] / n[:, 0]
                 v = (s[2][:, 0] - s[1][:, 0] * m) / (n[:, 0] - 1) / n[:, 0]
-                df = (v[i] + v[j]) ** 2 / (v[i] ** 2 / (n[i, 0] - 1) + v[j] ** 2 / (n[j, 0] - 1))
+                df = (v[i] + v[j]) ** 2 / (v[i] ** 2 / \
+                      (n[i, 0] - 1) + v[j] ** 2 / (n[j, 0] - 1))
                 if df >= DF_MIN:
-                    half = _range_quantile()(1 / df) / math.sqrt(2) * math.sqrt(v[i] + v[j])
+                    half = _range_quantile()(1 / df) / math.sqrt(2) * \
+                                           math.sqrt(v[i] + v[j])
                     assert ph.ci_high - ph.mean_diff == pytest.approx(half, rel=1e-7)
 
         visitors = [int(10 * x) for x in ns]
@@ -1474,9 +1498,11 @@ def test_routes_match_the_engine():
         if G == 2 and res.mean_comparisons:
             row = res.mean_comparisons[0]
             t = _gv_draws(gv_rng, n_buyers, Lv, nv, lognormal_route.DRAWS)[:, 0]
-            limits = np.quantile(np.exp(t[1]) - np.exp(t[0]), [ALPHA / 2, 1 - ALPHA / 2])
+            limits = np.quantile(np.exp(t[1]) - np.exp(t[0]),
+                                 [ALPHA / 2, 1 - ALPHA / 2])
             width = row.ci_high - row.ci_low
-            assert tuple(limits) == pytest.approx((row.ci_low, row.ci_high), abs=0.03 * width)
+            assert tuple(limits) == pytest.approx(
+                (row.ci_low, row.ci_high), abs=0.03 * width)
         res = _engine_p(vrows, ContinuousApproach.GAMMA_GLM, AnalysisUnit.PER_VISITOR)
         assert hurdle == pytest.approx(res.p_value, rel=1e-9, abs=1e-300)
 
@@ -1489,8 +1515,10 @@ def test_routes_match_the_engine():
         )
         z = dist.norm.ppf(1 - ALPHA / 2)
         se = math.sqrt(stats[0][1] ** 2 / stats[0][2] + stats[1][1] ** 2 / stats[1][2])
-        assert money["ci_low"] == pytest.approx(money["point_estimate"] - z * se, rel=1e-12)
-        assert money["ci_high"] == pytest.approx(money["point_estimate"] + z * se, rel=1e-12)
+        assert money["ci_low"] == pytest.approx(
+            money["point_estimate"] - z * se, rel=1e-12)
+        assert money["ci_high"] == pytest.approx(
+            money["point_estimate"] + z * se, rel=1e-12)
 
         for method, param in WINSOR_METHODS:
             pooled = pd.Series(np.concatenate(vrows))
@@ -1504,7 +1532,8 @@ def test_routes_match_the_engine():
         res = _engine_p([y[0].astype(float) for y in ys], ContinuousApproach.HEURISTIC,
                         AnalysisUnit.PER_VISITOR)
         assert res.test_name == "Welch test on counts"
-        assert _count_welch_p(hists)[0] == pytest.approx(res.p_value, rel=1e-7, abs=1e-300)
+        assert _count_welch_p(hists)[0] == pytest.approx(
+            res.p_value, rel=1e-7, abs=1e-300)
     assert {lognormal_route.TEST_NAME, "Welch's ANOVA"} <= routes
 
 

@@ -377,7 +377,8 @@ def test_gamma_three_groups_significant_without_control_label_warns(engine):
         "Winner": rng.gamma(shape=2.0, scale=35.0, size=n),
         "BigWinner": rng.gamma(shape=2.0, scale=45.0, size=n),
     })
-    config = ContinuousMetricConfig(kpi="revenue", approach=ContinuousApproach.GAMMA_GLM)
+    config = ContinuousMetricConfig(
+        kpi="revenue", approach=ContinuousApproach.GAMMA_GLM)
     result = engine.run_comparison_suite(df, config)
 
     assert result.posthoc_results is None
@@ -474,9 +475,11 @@ def test_gamma_means_test_dispersion_per_group_by_hand():
     df, Welch's F on the log-means; post-hocs are Welch t vs the control (scipy's t).
     """
     rng = np.random.default_rng(42)
-    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
+    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(
+        1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
     labels = ["A", "B", "C"]
-    t = ContinuousMetricEngine.gamma_means_test(labels, groups, AnalysisUnit.PER_TRANSACTION)
+    t = ContinuousMetricEngine.gamma_means_test(
+        labels, groups, AnalysisUnit.PER_TRANSACTION)
     mu = np.array([g.mean() for g in groups])
     phi = np.array([g.var(ddof=1) for g in groups]) / mu ** 2
     n = np.array([g.size for g in groups], dtype=float)
@@ -509,7 +512,8 @@ def test_gamma_means_per_visitor_delta_method_by_hand():
     rng = np.random.default_rng(5)
     a = np.where(rng.random(2000) < 0.05, rng.gamma(2.0, 25.0, 2000), 0.0)
     b = np.where(rng.random(2500) < 0.07, rng.gamma(1.5, 30.0, 2500), 0.0)
-    fit = ContinuousMetricEngine.fit_gamma_means(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
+    fit = ContinuousMetricEngine.fit_gamma_means(
+        ["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
     v, d = [], []
     for i, x in enumerate([a, b]):
         xp = x[x > 0]
@@ -523,7 +527,8 @@ def test_gamma_means_per_visitor_delta_method_by_hand():
         assert fit.dfs[i] == pytest.approx(df, rel=1e-12)
         v.append(vm + vp)
         d.append(df)
-    t = ContinuousMetricEngine.gamma_means_test(["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
+    t = ContinuousMetricEngine.gamma_means_test(
+        ["A", "B"], [a, b], AnalysisUnit.PER_VISITOR)
     tt = (fit.log_means[1] - fit.log_means[0]) / math.sqrt(sum(v))
     df = sum(v) ** 2 / (v[0] ** 2 / d[0] + v[1] ** 2 / d[1])
     assert t.statistic == pytest.approx(tt ** 2, rel=1e-12)
@@ -538,8 +543,10 @@ def test_gamma_means_shared_dispersion_would_understate_the_wide_arm():
     """
     rng = np.random.default_rng(9)
     narrow, wide = rng.lognormal(0, 0.5, 4000), rng.lognormal(0, 1.5, 1000)
-    fit = ContinuousMetricEngine.fit_gamma_means(["A", "B"], [narrow, wide], AnalysisUnit.PER_TRANSACTION)
-    pooled = sum((((g - g.mean()) / g.mean()) ** 2).sum() for g in (narrow, wide)) / (5000 - 2)
+    fit = ContinuousMetricEngine.fit_gamma_means(
+        ["A", "B"], [narrow, wide], AnalysisUnit.PER_TRANSACTION)
+    pooled = sum((((g - g.mean()) / g.mean()) ** 2).sum()
+                 for g in (narrow, wide)) / (5000 - 2)
     assert fit.dispersion[1] > 3 * pooled
     assert fit.variances[1] == pytest.approx(fit.dispersion[1] / 1000, rel=1e-12)
 
@@ -547,15 +554,18 @@ def test_gamma_means_shared_dispersion_would_understate_the_wide_arm():
 def test_gamma_means_needs_two_positive_values_per_group():
     with pytest.raises(ValueError, match="one positive value"):
         ContinuousMetricEngine.fit_gamma_means(
-            ["A", "B"], [np.array([0.0, 3.0]), np.array([1.0, 2.0, 4.0])], AnalysisUnit.PER_VISITOR
+            ["A", "B"], [np.array([0.0, 3.0]), np.array(
+                [1.0, 2.0, 4.0])], AnalysisUnit.PER_VISITOR
         )
 
 
 def test_gamma_means_per_visitor_without_zeros_equals_per_transaction():
     rng = np.random.default_rng(6)
     groups = [rng.gamma(2.0, 25.0, 300), rng.gamma(2.0, 28.0, 300)]
-    pv = ContinuousMetricEngine.gamma_means_test(["A", "B"], groups, AnalysisUnit.PER_VISITOR)
-    pt = ContinuousMetricEngine.gamma_means_test(["A", "B"], groups, AnalysisUnit.PER_TRANSACTION)
+    pv = ContinuousMetricEngine.gamma_means_test(
+        ["A", "B"], groups, AnalysisUnit.PER_VISITOR)
+    pt = ContinuousMetricEngine.gamma_means_test(
+        ["A", "B"], groups, AnalysisUnit.PER_TRANSACTION)
     assert pv.statistic == pytest.approx(pt.statistic, rel=1e-12)
 
 
@@ -574,7 +584,8 @@ def test_gamma_means_variant_without_buyers_is_reported_not_raised(engine):
 def test_gamma_goodness_of_fit_matches_scipy_kstest():
     """Reference: scipy.stats.kstest(x, "gamma", args=(k, 0, theta), method="asymp")."""
     rng = np.random.default_rng(42)
-    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
+    groups = [rng.gamma(2.0, 25.0, 150), rng.gamma(
+        1.5, 40.0, 120), rng.gamma(2.5, 22.0, 180)]
     gof = ContinuousMetricEngine.gamma_goodness_of_fit(["A", "B", "C"], groups)
     assert gof["A"] == pytest.approx(0.7818316779942635, rel=1e-10)
     assert gof["B"] == pytest.approx(0.8679611479875264, rel=1e-10)
@@ -586,7 +597,8 @@ def test_gamma_goodness_of_fit_matches_scipy_kstest():
 def test_gamma_poor_fit_warns(engine):
     rng = np.random.default_rng(4)
     # Lognormal orders with a heavy tail: not Gamma.
-    df = make_df({"A": rng.lognormal(3.5, 1.2, 2000), "B": rng.lognormal(3.5, 1.2, 2000)})
+    df = make_df({"A": rng.lognormal(3.5, 1.2, 2000),
+                 "B": rng.lognormal(3.5, 1.2, 2000)})
     result = engine.run_comparison_suite(df, ContinuousMetricConfig(
         kpi="revenue", approach=ContinuousApproach.GAMMA_GLM,
     ))
@@ -629,7 +641,8 @@ def test_negbin_two_groups_detects_winner(engine):
         "Control": rng.negative_binomial(n=3, p=3 / (3 + 1.5), size=n).astype(float),
         "Winner": rng.negative_binomial(n=3, p=3 / (3 + 2.5), size=n).astype(float),
     }, kpi="items")
-    config = ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control")
+    config = ContinuousMetricConfig(
+        kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control")
     result = engine.run_comparison_suite(df, config)
 
     assert result.test_name == "Welch test on counts"
@@ -669,7 +682,8 @@ def test_negbin_three_groups_triggers_posthoc(engine):
         "Winner": rng.negative_binomial(n=3, p=3 / (3 + 2.0), size=n).astype(float),
         "BigWinner": rng.negative_binomial(n=3, p=3 / (3 + 3.0), size=n).astype(float),
     }, kpi="items")
-    config = ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control")
+    config = ContinuousMetricConfig(
+        kpi="items", unit=AnalysisUnit.PER_VISITOR, control_label="Control")
     result = engine.run_comparison_suite(df, config)
 
     assert result.is_significant is True
@@ -741,7 +755,8 @@ def test_negbin_gate_thresholds_are_configurable(engine):
         "B": rng.integers(0, 80, n).astype(float),
     }, kpi="tickets")
 
-    default_result = engine.run_comparison_suite(df, ContinuousMetricConfig(kpi="tickets"))
+    default_result = engine.run_comparison_suite(
+        df, ContinuousMetricConfig(kpi="tickets"))
     custom_result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="tickets", count_max_unique=100)
     )
@@ -755,7 +770,8 @@ def test_negbin_gate_thresholds_are_configurable(engine):
 
 
 def test_is_count_kpi_true_for_small_integer_range(engine):
-    assert ContinuousMetricEngine.is_count_kpi(pd.Series([0, 1, 2, 3, 1, 2, 0, 4])) is True
+    assert ContinuousMetricEngine.is_count_kpi(
+        pd.Series([0, 1, 2, 3, 1, 2, 0, 4])) is True
 
 
 def test_is_count_kpi_false_for_negative_values(engine):
@@ -782,7 +798,8 @@ def test_is_count_kpi_ratio_threshold_overrides_absolute_cap(engine):
     absolute terms but few relative to total rows).
     """
     s = pd.Series(list(range(60)) * 100)  # 60 distinct values, 6000 rows -> ratio 0.01
-    assert ContinuousMetricEngine.is_count_kpi(s, max_unique_for_check=50, max_unique_ratio=0.05) is True
+    assert ContinuousMetricEngine.is_count_kpi(
+        s, max_unique_for_check=50, max_unique_ratio=0.05) is True
 
 
 # --------------------------------------------------------------------- #
@@ -848,7 +865,8 @@ def test_gamma_rejects_negative_values(engine):
     df = make_df({"A": [-5.0, 1.0, 2.0], "B": [1.0, 2.0, 3.0]})
     with pytest.raises(ValueError, match="non-negative values"):
         engine.run_comparison_suite(
-            df, ContinuousMetricConfig(kpi="revenue", approach=ContinuousApproach.GAMMA_GLM)
+            df, ContinuousMetricConfig(
+                kpi="revenue", approach=ContinuousApproach.GAMMA_GLM)
         )
 
 
@@ -1201,7 +1219,8 @@ def test_welch_anova_with_one_constant_group_is_the_limit():
 
 def test_welch_anova_rejects_two_constant_groups():
     with pytest.raises(ValueError, match="more than one group has zero variance"):
-        ContinuousMetricEngine.welch_anova([[1.0, 2.0, 3.0], [5.0, 5.0, 5.0], [2.0, 2.0]])
+        ContinuousMetricEngine.welch_anova(
+            [[1.0, 2.0, 3.0], [5.0, 5.0, 5.0], [2.0, 2.0]])
 
 
 def test_welch_anova_rejects_group_with_one_row():
@@ -1281,7 +1300,8 @@ def test_dunn_test_matches_reference_with_ties():
 
 def test_heuristic_anova_reports_f_eta_squared_and_diagnostics(engine):
     rng = np.random.default_rng(0)
-    groups = {k: rng.normal(m, 15, 200) for k, m in [("A", 100), ("B", 100), ("C", 115)]}
+    groups = {k: rng.normal(m, 15, 200)
+                            for k, m in [("A", 100), ("B", 100), ("C", 115)]}
     result = engine.run_comparison_suite(
         make_df(groups), ContinuousMetricConfig(kpi="revenue")
     )
@@ -1513,7 +1533,8 @@ def test_fit_gamma_never_worse_than_generic_optimiser():
     rng = np.random.default_rng(1)
     shortfalls = []
     for _ in range(150):
-        x = rng.gamma(rng.uniform(0.5, 4), rng.uniform(5, 80), int(rng.integers(200, 3000)))
+        x = rng.gamma(rng.uniform(0.5, 4), rng.uniform(
+            5, 80), int(rng.integers(200, 3000)))
         _, _, ll_exact = ContinuousMetricEngine.fit_gamma(x)
         m, v = x.mean(), x.var(ddof=1)
         res = minimize(ContinuousMetricEngine.neg_log_likelihood, [m * m / v, v / m],
@@ -1526,7 +1547,8 @@ def test_fit_gamma_never_worse_than_generic_optimiser():
 def test_fit_gamma_drops_missing_values():
     x = np.random.default_rng(2).gamma(2.0, 5.0, 500)
     with_nan = np.r_[x, np.nan, np.nan]
-    assert ContinuousMetricEngine.fit_gamma(with_nan) == ContinuousMetricEngine.fit_gamma(x)
+    assert ContinuousMetricEngine.fit_gamma(
+        with_nan) == ContinuousMetricEngine.fit_gamma(x)
 
 
 @pytest.mark.parametrize("data, match", [
@@ -1543,14 +1565,16 @@ def test_fit_gamma_rejects_invalid_input(data, match):
 
 def test_fit_unit_model_per_transaction_degenerate_returns_nan(engine):
     """Fewer than 2 positive values can't fit a Gamma; returns (nan, 2)."""
-    ll, n_params = ContinuousMetricEngine.fit_unit_model([5.0], AnalysisUnit.PER_TRANSACTION)
+    ll, n_params = ContinuousMetricEngine.fit_unit_model(
+        [5.0], AnalysisUnit.PER_TRANSACTION)
     assert math.isnan(ll)
     assert n_params == 2
 
 
 def test_fit_unit_model_per_visitor_all_zero_returns_bernoulli_only(engine):
     """All-zero per_visitor data has a degenerate Bernoulli (p=0) and no Gamma part."""
-    ll, n_params = ContinuousMetricEngine.fit_unit_model(np.zeros(50), AnalysisUnit.PER_VISITOR)
+    ll, n_params = ContinuousMetricEngine.fit_unit_model(
+        np.zeros(50), AnalysisUnit.PER_VISITOR)
     assert ll == 0.0
     assert n_params == 3
 
@@ -1627,10 +1651,12 @@ def test_run_negbin_lrt_tests_an_all_zero_variant(engine):
     LR = 2 * [ll(means 0, 1) - ll(mean 0.5)] = 4 log 2, df = 1.
     """
     df = pd.DataFrame({GROUP_COL: ["A", "A", "B", "B"], "items": [0.0, 0.0, 1.0, 1.0]})
-    p_value, lr_stat, disp_alpha = ContinuousMetricEngine._run_negbin_lrt(df, "items", GROUP_COL)
+    p_value, lr_stat, disp_alpha = ContinuousMetricEngine._run_negbin_lrt(
+        df, "items", GROUP_COL)
     assert disp_alpha == 0.0
     assert lr_stat == pytest.approx(4.0 * math.log(2.0), rel=1e-12)
-    assert p_value == pytest.approx(float(stats.chi2.sf(4.0 * math.log(2.0), 1)), rel=1e-12)
+    assert p_value == pytest.approx(
+        float(stats.chi2.sf(4.0 * math.log(2.0), 1)), rel=1e-12)
 
 
 def test_negbin_global_test_unfittable_treated_as_non_significant(engine):
@@ -1652,7 +1678,8 @@ def test_negbin_posthoc_unfittable_pair_reports_non_significant(engine):
         GROUP_COL: ["Control", "Control", "Tiny", "Tiny"],
         "items": [0.0, 0.0, 0.0, 0.0],
     })
-    results = ContinuousMetricEngine.run_negbin_posthoc(df, "items", GROUP_COL, "Control")
+    results = ContinuousMetricEngine.run_negbin_posthoc(
+        df, "items", GROUP_COL, "Control")
     assert len(results) == 1
     assert results[0].comparison == "Tiny vs Control"
     assert results[0].p_value == 1.0
@@ -1677,7 +1704,8 @@ def test_negbin_underdispersed_counts_fit_at_poisson_boundary(engine):
     assert y.var() / y.mean() < 1  # the scenario under test
 
     result = engine.run_comparison_suite(
-        df, ContinuousMetricConfig(kpi="total_item_quantity", unit=AnalysisUnit.PER_TRANSACTION)
+        df, ContinuousMetricConfig(kpi="total_item_quantity",
+                                   unit=AnalysisUnit.PER_TRANSACTION)
     )
     ref = stats.ttest_ind(
         df.loc[df[GROUP_COL] == "B", "total_item_quantity"],
@@ -1719,7 +1747,8 @@ def test_negbin_posthoc_underdispersed_three_variants(engine):
     # The global test routes through the same LRT and then the posthoc.
     result = engine.run_comparison_suite(
         df,
-        ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_TRANSACTION, control_label="Control"),
+        ContinuousMetricConfig(
+            kpi="items", unit=AnalysisUnit.PER_TRANSACTION, control_label="Control"),
     )
     assert result.is_significant is True
     assert not any("could not be fit" in w for w in result.warnings)
@@ -1829,16 +1858,20 @@ def test_monetary_impact_zero_n_variant_treated_as_zero_se(engine):
 
 
 def test_monetary_conclusion_positive_reads_as_gain(engine):
-    result = {"point_estimate": 292800.0, "ci_low": -2273.0, "ci_high": 587873.0, "projection_period": 183}
-    msg = ContinuousMetricEngine.generate_monetary_conclusion("Winner", result, is_significant=True)
+    result = {"point_estimate": 292800.0, "ci_low": -2273.0,
+        "ci_high": 587873.0, "projection_period": 183}
+    msg = ContinuousMetricEngine.generate_monetary_conclusion(
+        "Winner", result, is_significant=True)
     assert "gain" in msg
     assert "Winner" in msg
     assert "not statistically significant" not in msg
 
 
 def test_monetary_conclusion_negative_reads_as_loss(engine):
-    result = {"point_estimate": -100.0, "ci_low": -2273.0, "ci_high": 587873.0, "projection_period": 183}
-    msg = ContinuousMetricEngine.generate_monetary_conclusion("Loser", result, is_significant=False)
+    result = {"point_estimate": -100.0, "ci_low": -2273.0,
+        "ci_high": 587873.0, "projection_period": 183}
+    msg = ContinuousMetricEngine.generate_monetary_conclusion(
+        "Loser", result, is_significant=False)
     assert "loss" in msg
     assert "not statistically significant" in msg
 
@@ -1939,7 +1972,8 @@ def test_conversion_test_rejects_invalid_counts():
 
 
 def test_zero_share_ignores_missing_values():
-    assert ContinuousMetricEngine.zero_share([[0, 1, np.nan], [0, 0]]) == pytest.approx(0.75)
+    assert ContinuousMetricEngine.zero_share(
+        [[0, 1, np.nan], [0, 0]]) == pytest.approx(0.75)
     assert ContinuousMetricEngine.zero_share([[]]) == 0.0
 
 
@@ -1957,7 +1991,8 @@ def test_heuristic_zero_inflated_reports_two_part_instead_of_rank_test(engine):
     pos = {k: v[v > 0] for k, v in groups.items()}
     all_vals = np.concatenate(list(groups.values()))
     assert tp.zero_share == pytest.approx(np.mean(all_vals == 0))
-    assert tp.conversion_rates == {k: pytest.approx(len(pos[k]) / len(v)) for k, v in groups.items()}
+    assert tp.conversion_rates == {k: pytest.approx(
+        len(pos[k]) / len(v)) for k, v in groups.items()}
     assert tp.spend_means == {k: pytest.approx(p.mean()) for k, p in pos.items()}
 
     table = np.array([[len(pos[k]), len(v) - len(pos[k])] for k, v in groups.items()])
@@ -2025,7 +2060,8 @@ def test_two_part_threshold_is_configurable(engine):
 
 def test_two_part_skips_count_kpis_routed_to_negbin(engine):
     rng = np.random.default_rng(5)
-    df = make_df({"A": rng.poisson(0.1, 3000), "B": rng.poisson(0.12, 3000)}, kpi="items")
+    df = make_df({"A": rng.poisson(0.1, 3000),
+                 "B": rng.poisson(0.12, 3000)}, kpi="items")
     result = engine.run_comparison_suite(
         df, ContinuousMetricConfig(kpi="items", unit=AnalysisUnit.PER_VISITOR)
     )
@@ -2069,7 +2105,8 @@ def test_negbin_route_posthoc_is_welch_vs_control(engine):
         assert r.statistic == pytest.approx(ref.statistic, rel=1e-10)
         assert r.p_value == pytest.approx(ref.pvalue, rel=1e-9)
         assert r.p_adj == pytest.approx(min(2 * ref.pvalue, 1.0), rel=1e-9)
-        assert r.mean_diff == pytest.approx(groups[name].mean() - groups["Control"].mean())
+        assert r.mean_diff == pytest.approx(
+            groups[name].mean() - groups["Control"].mean())
     assert by["Lift vs Control"].is_significant is True
     assert result.dispersion_alpha is not None
 
@@ -2097,5 +2134,6 @@ def test_negbin_route_variant_with_only_zero_counts(engine):
     by = {r.comparison: r for r in result.posthoc_results}
     ref = stats.ttest_1samp(groups["Control"], 0.0)
     assert by["Broken vs Control"].statistic == pytest.approx(-ref.statistic, rel=1e-10)
-    assert by["Broken vs Control"].p_value == pytest.approx(ref.pvalue, rel=1e-9, abs=1e-300)
+    assert by["Broken vs Control"].p_value == pytest.approx(
+        ref.pvalue, rel=1e-9, abs=1e-300)
     assert by["Broken vs Control"].is_significant is True

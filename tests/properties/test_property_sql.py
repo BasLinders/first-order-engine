@@ -77,10 +77,12 @@ def _scan(sql):
                     raise UnclosedLiteral(sql)
                 ch = sql[i]
                 if ch in "\n\r":
-                    raise UnclosedLiteral(f"line break inside a literal: {sql[max(0, i - 40):i]!r}")
+                    raise UnclosedLiteral(
+                        f"line break inside a literal: {sql[max(0, i - 40):i]!r}")
                 if ch == "\\":
                     nxt = sql[i + 1]
-                    buf.append(ch + nxt if raw else {"n": "\n", "r": "\r", "t": "\t"}.get(nxt, nxt))
+                    buf.append(
+                        ch + nxt if raw else {"n": "\n", "r": "\r", "t": "\t"}.get(nxt, nxt))
                     i += 2
                     continue
                 if ch == quote:
@@ -131,7 +133,8 @@ def test_event_log_carries_filter_values_and_event_names_as_literals(kind, value
 @given(kind=st.sampled_from(list(UserFilterType)), value=hostile)
 def test_timeseries_carries_filter_values_as_literals(kind, value):
     sql = _build(ts_sql.build_timeseries, TimeSeriesExtractionParams, connection=CONN,
-                 date_range=RANGE, metrics=[TimeSeriesMetric.VISITORS], filter_type=kind,
+                 date_range=RANGE, metrics=[
+                     TimeSeriesMetric.VISITORS], filter_type=kind,
                  filter_value=value)
     _assert_carried(sql, value)
 

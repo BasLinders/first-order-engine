@@ -51,7 +51,8 @@ def test_bootstrap_power_is_within_monte_carlo_error_of_the_analytical(b, n, m, 
     assume(_fits(b, m, AlternativeHypothesis.TWO_SIDED))
     analytical = _power(b, n, m)
     draws = 4_000
-    simulated = run_vectorized_bootstrap_power(b, n, n, m, n_bootstraps=draws, random_state=seed)
+    simulated = run_vectorized_bootstrap_power(
+        b, n, n, m, n_bootstraps=draws, random_state=seed)
     # Monte Carlo error, plus the normal approximation's own error at these sizes.
     tolerance = 5 * math.sqrt(analytical * (1 - analytical) / draws) + 0.02
     assert abs(simulated - analytical) <= tolerance, (simulated, analytical)
@@ -67,9 +68,12 @@ def test_risks_are_probabilities_and_monotone(a1, a2, p1, p2, q1, q2):
             assert 0.0 <= f(*args) <= 1.0
     eps = 1e-12
     # FPR = alpha P(H0) / (alpha P(H0) + power P(H1)): up with alpha, down with power and prior.
-    assert false_positive_risk(hi_a, lo_p, lo_q) >= false_positive_risk(lo_a, lo_p, lo_q) - eps
-    assert false_positive_risk(lo_a, hi_p, lo_q) <= false_positive_risk(lo_a, lo_p, lo_q) + eps
-    assert false_positive_risk(lo_a, lo_p, hi_q) <= false_positive_risk(lo_a, lo_p, lo_q) + eps
+    assert false_positive_risk(
+        hi_a, lo_p, lo_q) >= false_positive_risk(lo_a, lo_p, lo_q) - eps
+    assert false_positive_risk(
+        lo_a, hi_p, lo_q) <= false_positive_risk(lo_a, lo_p, lo_q) + eps
+    assert false_positive_risk(
+        lo_a, lo_p, hi_q) <= false_positive_risk(lo_a, lo_p, lo_q) + eps
     # FNDR = beta P(H1) / (beta P(H1) + (1 - alpha) P(H0)): up with alpha and prior, down with
     # power.
     fndr = false_negative_discovery_rate

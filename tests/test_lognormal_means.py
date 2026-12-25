@@ -53,9 +53,11 @@ def test_per_visitor_adds_the_conversion_share():
 def test_overall_test_does_not_depend_on_the_group_order():
     """The ellipse p-value is invariant to the reference group; only the draws' order differs."""
     rng = np.random.default_rng(4)
-    groups = [rng.lognormal(0, 1, 150), rng.lognormal(0.2, 1, 150), rng.lognormal(0.1, 0.8, 200)]
+    groups = [rng.lognormal(0, 1, 150), rng.lognormal(
+        0.2, 1, 150), rng.lognormal(0.1, 0.8, 200)]
     a = ln.lognormal_means_test(["A", "B", "C"], groups, AnalysisUnit.PER_TRANSACTION)
-    b = ln.lognormal_means_test(["C", "A", "B"], [groups[2], groups[0], groups[1]], AnalysisUnit.PER_TRANSACTION)
+    b = ln.lognormal_means_test(
+        ["C", "A", "B"], [groups[2], groups[0], groups[1]], AnalysisUnit.PER_TRANSACTION)
     assert a.p_value == pytest.approx(b.p_value, abs=0.01)
     # with the same draws and variances reordered, exactly the same
     order = [2, 0, 1]
@@ -73,7 +75,8 @@ def test_overall_test_is_stable_with_few_values():
     fourth moment below ten values, so other seeds move the p-value by Monte Carlo error only.
     """
     rng = np.random.default_rng(6)
-    groups = [rng.lognormal(0, 1.5, 7), rng.lognormal(0, 1.5, 7), rng.lognormal(0, 1.5, 200)]
+    groups = [rng.lognormal(0, 1.5, 7), rng.lognormal(
+        0, 1.5, 7), rng.lognormal(0, 1.5, 200)]
     ps = []
     for seed in range(5):
         old, ln.SEED = ln.SEED, seed
@@ -87,7 +90,8 @@ def test_overall_test_is_stable_with_few_values():
 
 def test_posthoc_interval_agrees_with_its_test():
     rng = np.random.default_rng(5)
-    groups = [rng.lognormal(0, 1, 300), rng.lognormal(0.0, 1, 300), rng.lognormal(0.5, 1, 300)]
+    groups = [rng.lognormal(0, 1, 300), rng.lognormal(
+        0.0, 1, 300), rng.lognormal(0.5, 1, 300)]
     t = ln.lognormal_means_test(["C", "S", "L"], groups, AnalysisUnit.PER_TRANSACTION)
     rows = {r.group_a: r for r in ln.lognormal_vs_control(t, "C", alpha=0.05)}
     for r in rows.values():
@@ -103,8 +107,10 @@ def test_check_passes_lognormal_and_rejects_other_tails():
     assert looks_lognormal([rng.lognormal(0, 1, 400), rng.lognormal(0, 1.5, 400)])
     pareto = (1 - rng.random(400)) ** -0.4 - 1  # generalized Pareto, shape 0.4
     assert not looks_lognormal([rng.lognormal(0, 1, 400), pareto])
-    assert not looks_lognormal([rng.lognormal(0, 1, 7), rng.lognormal(0, 1, 400)])  # too few
-    assert not looks_lognormal([np.r_[rng.lognormal(0, 1, 400), -1.0], rng.lognormal(0, 1, 400)])
+    assert not looks_lognormal(
+        [rng.lognormal(0, 1, 7), rng.lognormal(0, 1, 400)])  # too few
+    assert not looks_lognormal(
+        [np.r_[rng.lognormal(0, 1, 400), -1.0], rng.lognormal(0, 1, 400)])
 
 
 def test_check_level_holds_five_percent_over_all_groups():
@@ -127,7 +133,8 @@ def _frame(groups, kpi="revenue"):
 
 def test_engine_routes_lognormal_data_to_the_lognormal_test():
     rng = np.random.default_rng(7)
-    groups = {"A": rng.lognormal(3, 1, 800), "B": rng.lognormal(3.3, 1, 800), "C": rng.lognormal(3, 1, 800)}
+    groups = {"A": rng.lognormal(3, 1, 800), "B": rng.lognormal(
+        3.3, 1, 800), "C": rng.lognormal(3, 1, 800)}
     result = ContinuousMetricEngine.run_comparison_suite(
         _frame(groups), ContinuousMetricConfig(kpi="revenue", control_label="A"),
     )
@@ -147,7 +154,8 @@ def test_engine_per_visitor_with_zeros():
         "B": np.where(rng.random(20000) < 0.05, rng.lognormal(3, 1, 20000), 0.0),
     }
     result = ContinuousMetricEngine.run_comparison_suite(
-        _frame(groups), ContinuousMetricConfig(kpi="revenue", unit=AnalysisUnit.PER_VISITOR),
+        _frame(groups), ContinuousMetricConfig(
+            kpi="revenue", unit=AnalysisUnit.PER_VISITOR),
     )
     assert result.test_name == "Lognormal test of means"
     assert result.two_part is not None
@@ -156,7 +164,8 @@ def test_engine_per_visitor_with_zeros():
 
 def test_engine_keeps_welch_for_heavy_tails_that_are_not_lognormal():
     rng = np.random.default_rng(9)
-    groups = {"A": (1 - rng.random(800)) ** -0.4 - 1, "B": (1 - rng.random(800)) ** -0.4 - 1}
+    groups = {"A": (1 - rng.random(800)) ** -0.4 - 1,
+                    "B": (1 - rng.random(800)) ** -0.4 - 1}
     result = ContinuousMetricEngine.run_comparison_suite(
         _frame(groups), ContinuousMetricConfig(kpi="revenue"),
     )
@@ -171,7 +180,8 @@ def test_mean_comparisons_from_the_draws():
     )
     assert result.test_name == "Lognormal test of means"
     (row,) = result.mean_comparisons
-    assert (row.variant, row.control, row.method, row.confidence_level) == ("B", "A", "lognormal", 0.95)
+    assert (row.variant, row.control, row.method,
+            row.confidence_level) == ("B", "A", "lognormal", 0.95)
     assert row.ci_low < row.mean_diff < row.ci_high
     assert row.ratio_ci_low < row.ratio < row.ratio_ci_high
     assert row.ratio == pytest.approx(row.mean_variant / row.mean_control)
@@ -187,7 +197,8 @@ def test_mean_comparisons_from_the_draws():
 def test_no_mean_comparisons_without_a_control_or_off_the_route():
     rng = np.random.default_rng(11)
     groups = {"A": rng.lognormal(3, 1, 600), "B": rng.lognormal(3, 1, 600)}
-    result = ContinuousMetricEngine.run_comparison_suite(_frame(groups), ContinuousMetricConfig(kpi="revenue"))
+    result = ContinuousMetricEngine.run_comparison_suite(
+        _frame(groups), ContinuousMetricConfig(kpi="revenue"))
     assert result.test_name == "Lognormal test of means"
     assert result.mean_comparisons is None
     normal = {"A": rng.normal(50, 5, 600), "B": rng.normal(50, 5, 600)}
@@ -205,14 +216,16 @@ def test_business_case_uses_the_lognormal_interval():
     }
     result = ContinuousMetricEngine.run_comparison_suite(
         _frame(groups),
-        ContinuousMetricConfig(kpi="revenue", unit=AnalysisUnit.PER_VISITOR, control_label="A"),
+        ContinuousMetricConfig(
+            kpi="revenue", unit=AnalysisUnit.PER_VISITOR, control_label="A"),
     )
     assert result.test_name == "Lognormal test of means"
     stats_ = {r[GROUP_COL]: r for r in result.summary_stats}
     kwargs = dict(group_stats=stats_, control_label="A", unit=AnalysisUnit.PER_VISITOR,
                   daily_visitors=1000, projection_period=10)
     (delta,) = ContinuousMetricEngine.run_business_case(**kwargs)
-    (gv,) = ContinuousMetricEngine.run_business_case(**kwargs, mean_comparisons=result.mean_comparisons)
+    (gv,) = ContinuousMetricEngine.run_business_case(
+        **kwargs, mean_comparisons=result.mean_comparisons)
     row = result.mean_comparisons[0]
     assert delta["interval_method"] == "delta" and gv["interval_method"] == "lognormal"
     assert gv["ci_low"] == pytest.approx(row.ci_low * 1000 * 10)
@@ -224,4 +237,5 @@ def test_business_case_uses_the_lognormal_interval():
             visitor_counts={"A": 20000, "B": 20000}, mean_comparisons=result.mean_comparisons,
         )
     with pytest.raises(ValueError, match="1 - alpha"):
-        ContinuousMetricEngine.run_business_case(**kwargs, alpha=0.1, mean_comparisons=result.mean_comparisons)
+        ContinuousMetricEngine.run_business_case(
+            **kwargs, alpha=0.1, mean_comparisons=result.mean_comparisons)

@@ -35,18 +35,22 @@ class SequentialLook(FoeModel):
 
     measurement_date: LookDate = Field(..., description=_DATE)
     visitors: int = Field(..., description="Cumulative visitors of the challenger.")
-    conversions: int = Field(..., description="Cumulative conversions of the challenger.")
-    control_visitors: Optional[int] = Field(default=None, description="None in a one-sample test.")
+    conversions: int = Field(...,
+                             description="Cumulative conversions of the challenger.")
+    control_visitors: Optional[int] = Field(
+        default=None, description="None in a one-sample test.")
     control_conversions: Optional[int] = Field(
         default=None, description="None in a one-sample test."
     )
     llr: float = Field(..., description="Log of the mixture likelihood ratio.")
-    upper_bound: float = Field(..., description="Success boundary on the LLR (Bonferroni).")
+    upper_bound: float = Field(...,
+                               description="Success boundary on the LLR (Bonferroni).")
     lower_bound: float = Field(..., description="Futility boundary on the LLR.")
     observed_diff: float = Field(
         ..., description="Challenger rate minus control rate (or minus baseline_cr)."
     )
-    power: float = Field(..., description="Approximate power at this look (optimistic).")
+    power: float = Field(...,
+                         description="Approximate power at this look (optimistic).")
     est_beta: float = Field(..., description="1 - power.")
     status: SequentialStatus
     always_valid_p_value: Optional[float] = Field(
@@ -77,8 +81,10 @@ class GroupSequentialLook(FoeModel):
 
     measurement_date: LookDate = Field(..., description=_DATE)
     visitors: int = Field(..., description="Cumulative visitors of the challenger.")
-    conversions: int = Field(..., description="Cumulative conversions of the challenger.")
-    control_visitors: Optional[int] = Field(default=None, description="None in a one-sample test.")
+    conversions: int = Field(...,
+                             description="Cumulative conversions of the challenger.")
+    control_visitors: Optional[int] = Field(
+        default=None, description="None in a one-sample test.")
     control_conversions: Optional[int] = Field(
         default=None, description="None in a one-sample test."
     )
@@ -92,7 +98,8 @@ class GroupSequentialLook(FoeModel):
             "the statistic compared with z_bound."
         ),
     )
-    alpha_spent: float = Field(..., description="Cumulative alpha spent by the last look.")
+    alpha_spent: float = Field(...,
+                               description="Cumulative alpha spent by the last look.")
     z_bound: float = Field(
         ...,
         description=(
@@ -134,8 +141,10 @@ class _MeanSums(FoeModel):
     """The cumulative sums of one look of a sequential test of a mean or ratio metric."""
 
     measurement_date: LookDate = Field(..., description=_DATE)
-    units: int = Field(..., description="Cumulative units (visitors, or buyers) of the challenger.")
-    sum: float = Field(..., description="Sum over the challenger's units of their value to date.")
+    units: int = Field(...,
+                       description="Cumulative units (visitors, or buyers) of the challenger.")
+    sum: float = Field(...,
+                       description="Sum over the challenger's units of their value to date.")
     sum_sq: float = Field(
         ..., description="Sum of the squares of the units' values to date (not of daily values)."
     )
@@ -196,10 +205,13 @@ class _MeanSums(FoeModel):
 class SequentialMeanLook(_MeanSums):
     """One look (date) of a mixture sequential test (mSPRT) of a mean or ratio metric."""
 
-    llr: float = Field(..., description="Log of the mixture likelihood ratio; 0 without variance.")
-    upper_bound: float = Field(..., description="Success boundary on the LLR (Bonferroni).")
+    llr: float = Field(...,
+                       description="Log of the mixture likelihood ratio; 0 without variance.")
+    upper_bound: float = Field(...,
+                               description="Success boundary on the LLR (Bonferroni).")
     lower_bound: float = Field(..., description="Futility boundary on the LLR.")
-    power: float = Field(..., description="Approximate power at this look (optimistic).")
+    power: float = Field(...,
+                         description="Approximate power at this look (optimistic).")
     est_beta: float = Field(..., description="1 - power.")
     status: SequentialStatus
     always_valid_p_value: float = Field(
@@ -234,7 +246,8 @@ class GroupSequentialMeanLook(_MeanSums):
         ...,
         description="observed_diff / sqrt(variance), compared with z_bound; 0 without variance.",
     )
-    alpha_spent: float = Field(..., description="Cumulative alpha spent by the last look.")
+    alpha_spent: float = Field(...,
+                               description="Cumulative alpha spent by the last look.")
     z_bound: float = Field(
         ...,
         description=(
@@ -268,7 +281,8 @@ class GroupSequentialMeanLook(_MeanSums):
 
 class _Trajectory(FoeModel):
     variant_name: Label
-    control_name: Optional[Label] = Field(default=None, description="None in a one-sample test.")
+    control_name: Optional[Label] = Field(
+        default=None, description="None in a one-sample test.")
     baseline_cr: Optional[float] = Field(
         default=None, description="Fixed baseline rate of a one-sample test."
     )
@@ -331,7 +345,8 @@ class GroupSequentialTrajectory(_Trajectory):
 
 
 class _MeanTrajectory(_Trajectory):
-    control_name: Label = Field(..., description="The control the challenger is compared with.")
+    control_name: Label = Field(...,
+                                description="The control the challenger is compared with.")
 
 
 class SequentialMeanTrajectory(_MeanTrajectory):

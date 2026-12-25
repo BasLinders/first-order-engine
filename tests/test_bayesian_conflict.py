@@ -106,7 +106,8 @@ def test_weights_are_bounded_by_the_defensive_share():
     log_g = lift_prior_logpdf(NARROW, lifts).sum(axis=0)
     finite = np.isfinite(log_w)
     assert finite.mean() > 0.99
-    assert np.all(log_w[finite] <= log_g[finite] - math.log(conflict.DEFENSIVE_SHARE) + 1e-9)
+    assert np.all(log_w[finite] <= log_g[finite] - \
+                  math.log(conflict.DEFENSIVE_SHARE) + 1e-9)
 
 
 def test_laplace_components_sit_at_the_restricted_modes():
@@ -168,7 +169,8 @@ def test_posterior_with_b_at_most_one_keeps_the_beta_posterior_draws():
 def test_five_arms_run_with_a_fitted_like_prior():
     visitors = [20_000] * 5
     conversions = [600, 640, 610, 700, 590]
-    s, w = weighted_draws(visitors, conversions, (np.ones(5), np.ones(5)), NARROW, 20_000, 1)
+    s, w = weighted_draws(visitors, conversions,
+                          (np.ones(5), np.ones(5)), NARROW, 20_000, 1)
     assert s.shape[0] == 5
     assert effective_sample_size(w) > 0.5 * s.shape[1]
 

@@ -210,7 +210,8 @@ def _record(report, claim, nominal, estimate, seed, **grid):
 @pytest.fixture(scope="module", autouse=True)
 def _precomputed(request):
     selected = sum(1 for item in request.session.items if item.module is request.module)
-    jobs = [("_null", d) for d in NULL_DESIGNS] + [("_coverage", d) for d in COVERAGE_DESIGNS]
+    jobs = [("_null", d) for d in NULL_DESIGNS] + [("_coverage", d)
+             for d in COVERAGE_DESIGNS]
     DESIGNS.precompute(jobs, selected, __name__)
     yield
 
@@ -244,7 +245,8 @@ def test_simulation_matches_the_engines():
         s = scale * np.bincount(owner, weights=np.exp(4.0 + rng.normal(0, 0.8, owner.size)),
                                 minlength=k)
         n = n.astype(float)
-        cum = [x.reshape(days, per_day).sum(1).cumsum() for x in (s, n, s * s, n * n, s * n)]
+        cum = [x.reshape(days, per_day).sum(1).cumsum()
+                         for x in (s, n, s * s, n * n, s * n)]
         sums[label] = (np.arange(1, days + 1) * per_day, *cum)
     rows = [dict(measurement_date=i, variant_name=label, units=int(u[i]), sum=s[i],
                  sum_denominator=n[i], sum_sq=ss[i], sum_denominator_sq=nn[i], sum_cross=sn[i])
@@ -258,10 +260,13 @@ def test_simulation_matches_the_engines():
     a = m.to_arrays()
     np.testing.assert_allclose(a["observed_diff"], r_v - r_c, rtol=1e-12)
     np.testing.assert_allclose(a["variance"], v_v + v_c, rtol=1e-12)
-    np.testing.assert_allclose(a["llr"], mixture_llr(r_v - r_c, v_v + v_c, tau), rtol=1e-10)
-    (g,) = GSDEngine().process_mean_trajectory(df, alpha=ALPHA, max_units=2 * days * per_day)
+    np.testing.assert_allclose(a["llr"], mixture_llr(
+        r_v - r_c, v_v + v_c, tau), rtol=1e-10)
+    (g,) = GSDEngine().process_mean_trajectory(
+        df, alpha=ALPHA, max_units=2 * days * per_day)
     b = g.to_arrays()
-    np.testing.assert_allclose(b["z_score"], (r_v - r_c) / np.sqrt(v_v + v_c), rtol=1e-12)
+    np.testing.assert_allclose(b["z_score"], (r_v - r_c) / \
+                               np.sqrt(v_v + v_c), rtol=1e-12)
     c = _bounds(sums["B"][0].astype(float), sums["Control"][0].astype(float))
     crossed = np.abs(b["z_score"]) >= c
     stop = int(crossed.argmax()) if crossed.any() else days - 1

@@ -156,14 +156,16 @@ class MetricEffect(FoeModel):
         default=None, ge=0.0,
         description="The mixture likelihood ratio at the last look (mixture sequential test).",
     )
-    field: str = Field(..., description="Path of the source in the result, e.g. '[0].ci_relative'.")
+    field: str = Field(...,
+                       description="Path of the source in the result, e.g. '[0].ci_relative'.")
 
     @model_validator(mode="after")
     def _interval(self) -> "MetricEffect":
         if self.ci is not None:
             low, high = self.ci
             if math.isnan(low) or math.isnan(high) or low > high:
-                raise ValueError(f"ci must be an ordered pair of numbers, got {self.ci}.")
+                raise ValueError(
+                    f"ci must be an ordered pair of numbers, got {self.ci}.")
             if self.alpha_side is None:
                 raise ValueError("an interval needs alpha_side.")
         return self
@@ -178,7 +180,8 @@ class SecondaryMetric(FoeModel):
     name: str
     direction: MetricDirection
     scale: EffectScale
-    effects: List[MetricEffect] = Field(..., min_length=1, description="One per challenger.")
+    effects: List[MetricEffect] = Field(..., min_length=1,
+                                        description="One per challenger.")
     adjusted_p_values: List[Optional[float]] = Field(
         ...,
         description=(
@@ -199,7 +202,8 @@ class SecondaryMetric(FoeModel):
     def _lengths(self) -> "SecondaryMetric":
         n = len(self.effects)
         if len(self.adjusted_p_values) != n or len(self.significant) != n:
-            raise ValueError("adjusted_p_values and significant need one entry per effect.")
+            raise ValueError(
+                "adjusted_p_values and significant need one entry per effect.")
         if self.rope_status is not None and len(self.rope_status) != n:
             raise ValueError("rope_status needs one entry per effect.")
         return self
@@ -220,7 +224,8 @@ class GuardrailMetric(FoeModel):
         ..., gt=0.0, lt=1.0,
         description="One-sided level of each outcome: the largest alpha_side of the effects.",
     )
-    effects: List[MetricEffect] = Field(..., min_length=1, description="One per challenger.")
+    effects: List[MetricEffect] = Field(..., min_length=1,
+                                        description="One per challenger.")
     outcomes: List[GuardrailOutcome] = Field(..., description="One per challenger.")
     harm_shown: List[bool] = Field(
         ..., description="The interval's upper end is below 0: the metric got worse."
@@ -250,7 +255,8 @@ class RopeCheck(FoeModel):
         default=None, gt=0.0, lt=1.0,
         description="One-sided level of each status: the largest alpha_side of the effects.",
     )
-    effects: List[MetricEffect] = Field(..., min_length=1, description="One per challenger.")
+    effects: List[MetricEffect] = Field(..., min_length=1,
+                                        description="One per challenger.")
     statuses: List[RopeStatus] = Field(
         ..., description="One per challenger; inconclusive when the effect has no interval."
     )

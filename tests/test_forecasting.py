@@ -41,7 +41,8 @@ def make_daily_df(
     if revenue_col:
         data[revenue_col] = conversions * (25 + rng.normal(0, 2, n_days))
     if regressor_col:
-        data[regressor_col] = 15 + 5 * np.sin(np.arange(n_days) / 15) + rng.normal(0, 1, n_days)
+        data[regressor_col] = 15 + 5 * \
+            np.sin(np.arange(n_days) / 15) + rng.normal(0, 1, n_days)
     return pd.DataFrame(data)
 
 
@@ -96,7 +97,8 @@ def test_config_valid_defaults():
 
 
 def test_custom_holiday_window_signs():
-    holiday = CustomHoliday(holiday="Park Event", ds="2023-06-01", lower_window=-2, upper_window=1)
+    holiday = CustomHoliday(holiday="Park Event", ds="2023-06-01",
+                            lower_window=-2, upper_window=1)
     assert holiday.lower_window == -2
     assert holiday.upper_window == 1
     with pytest.raises(ValidationError):
@@ -172,7 +174,8 @@ def test_fit_missing_column_raises():
 
 def test_fit_empty_data_raises():
     df = make_daily_df(n_days=0)
-    config = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=7)
+    config = ForecastingEngineConfig(
+        date_col="date", conversions_col="conversions", periods=7)
     with pytest.raises(ValueError, match="empty"):
         ForecastingEngine.fit(df, config)
 
@@ -259,7 +262,8 @@ def test_fit_regressor_with_future_values_succeeds():
         periods=7,
         regressors=["temp"],
     )
-    future_dates = pd.date_range(df["date"].max() + pd.Timedelta(days=1), periods=7, freq="D")
+    future_dates = pd.date_range(
+        df["date"].max() + pd.Timedelta(days=1), periods=7, freq="D")
     future_regressors = pd.DataFrame({"ds": future_dates, "temp": 18.0})
 
     result = ForecastingEngine.fit(df, config, future_regressors=future_regressors)
@@ -285,7 +289,8 @@ def test_fit_logistic_growth_applies_cap():
 #  Yearly terms by the history (docs/dev/design/short-history-forecasts.md)
 # --------------------------------------------------------------------- #
 
-GRANULARITIES = [ForecastGranularity.DAILY, ForecastGranularity.WEEKLY, ForecastGranularity.MONTHLY]
+GRANULARITIES = [ForecastGranularity.DAILY,
+    ForecastGranularity.WEEKLY, ForecastGranularity.MONTHLY]
 PERIODS = {ForecastGranularity.DAILY: 14, ForecastGranularity.WEEKLY: 4,
            ForecastGranularity.MONTHLY: 2}
 
@@ -326,7 +331,8 @@ def test_from_a_year_on_the_holdout_chooses(granularity):
 def test_the_holdout_keeps_a_strong_yearly_pattern():
     config = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=60,
                                      interval_method="map")
-    target = ForecastingEngine.fit(make_yearly_df(3 * 365), config).targets["conversions"]
+    target = ForecastingEngine.fit(make_yearly_df(
+        3 * 365), config).targets["conversions"]
     assert target.yearly_seasonality is True
     assert target.yearly_seasonality_reason == YearlySeasonalityReason.HOLDOUT
 
@@ -370,15 +376,19 @@ def test_the_rule_without_the_model():
     assert choose_yearly(363, None, lambda on: mae(on, {True: 0, False: 1})) == (
         False, "short_history")
     assert calls == []
-    assert choose_yearly(364, None, lambda on: mae(on, {True: 1, False: 2})) == (True, "holdout")
-    assert choose_yearly(364, None, lambda on: mae(on, {True: 2, False: 2})) == (False, "holdout")
-    assert choose_yearly(364, None, lambda on: mae(on, {True: 3, False: 2})) == (False, "holdout")
+    assert choose_yearly(364, None, lambda on: mae(
+        on, {True: 1, False: 2})) == (True, "holdout")
+    assert choose_yearly(364, None, lambda on: mae(
+        on, {True: 2, False: 2})) == (False, "holdout")
+    assert choose_yearly(364, None, lambda on: mae(
+        on, {True: 3, False: 2})) == (False, "holdout")
     assert choose_yearly(30, True, lambda on: mae(on, {})) == (True, "caller")
     assert holdout_length(10, 30) == 5 and holdout_length(400, 30) == 30
 
 
 def test_the_new_fields_round_trip_through_json():
-    result = ForecastingEngine.fit(make_daily_df(n_days=60), _config(ForecastGranularity.DAILY))
+    result = ForecastingEngine.fit(make_daily_df(
+        n_days=60), _config(ForecastGranularity.DAILY))
     assert result.interval_method == IntervalMethod.MAP and result.seed == 0
     back = ForecastingResult.model_validate_json(result.model_dump_json())
     assert back == result
@@ -395,7 +405,8 @@ def test_the_new_fields_round_trip_through_json():
 
 def test_posterior_intervals_follow_the_seed():
     df = make_daily_df(n_days=30)
-    config = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=7)
+    config = ForecastingEngineConfig(
+        date_col="date", conversions_col="conversions", periods=7)
     assert config.interval_method == IntervalMethod.POSTERIOR
     a = ForecastingEngine.fit(df, config)
     b = ForecastingEngine.fit(df, config)
@@ -409,7 +420,8 @@ def test_posterior_intervals_without_seasonal_terms():
     # Weekly data under a year has no seasonal terms; the draws keep their column (C1.14).
     config = _config(ForecastGranularity.WEEKLY).model_copy(
         update={"interval_method": IntervalMethod.POSTERIOR})
-    target = ForecastingEngine.fit(make_daily_df(n_days=150), config).targets["conversions"]
+    target = ForecastingEngine.fit(make_daily_df(
+        n_days=150), config).targets["conversions"]
     assert all(p.yhat_lower <= p.yhat <= p.yhat_upper for p in target.forecast)
 
 

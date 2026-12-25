@@ -39,7 +39,8 @@ def _run(df, **kw):
 def _same(a_rows, b_rows, rel, lift_scale=1.0):
     for a, b in zip(a_rows, b_rows):
         assert a.variant == b.variant
-        assert close(a.p_value, b.p_value, rel=rel, abs_tol=1e-12), (a.p_value, b.p_value)
+        assert close(a.p_value, b.p_value, rel=rel,
+                     abs_tol=1e-12), (a.p_value, b.p_value)
         assert close(a.absolute_lift * lift_scale, b.absolute_lift, rel=rel, abs_tol=1e-12), \
             (a.absolute_lift, b.absolute_lift)
 

@@ -71,9 +71,11 @@ def metric_frames(
             given, both sets are given, units are not whole numbers >= 0, or units decrease
             between dates in an arm.
     """
-    missing = sorted({"measurement_date", "variant_name", *MEAN_COLUMNS} - set(df.columns))
+    missing = sorted({"measurement_date", "variant_name",
+                     *MEAN_COLUMNS} - set(df.columns))
     if missing:
-        raise ValueError(f"df lacks the columns {missing}; see process_mean_trajectory.")
+        raise ValueError(
+            f"df lacks the columns {missing}; see process_mean_trajectory.")
     given = [c for c in RATIO_COLUMNS if c in df.columns]
     if given and len(given) < len(RATIO_COLUMNS):
         raise ValueError(
@@ -98,7 +100,8 @@ def metric_frames(
     units = df["units"].to_numpy(dtype=float)
     if not (np.all(np.isfinite(units)) and np.all(units >= 0) and np.all(units == np.round(units))):
         raise ValueError("units must be whole numbers >= 0.")
-    frames = challenger_frames(df, TestType.MULTI_SAMPLE, control_group_name, None, columns)
+    frames = challenger_frames(df, TestType.MULTI_SAMPLE,
+                               control_group_name, None, columns)
     for _, frame in frames:
         for col in ("units", "control_units"):
             if np.any(np.diff(frame[col].to_numpy(dtype=float)) < 0):
@@ -122,7 +125,8 @@ def _arm(frame: pd.DataFrame, prefix: str, kind: MetricKind):
 def _adjusted(frame: pd.DataFrame) -> MeanLooks:
     """Lin's adjusted means at the pair's covariate mean, with the population term."""
     sums = [
-        tuple(frame[prefix + c].to_numpy(dtype=float) for c in MEAN_COLUMNS + COVARIATE_COLUMNS)
+        tuple(frame[prefix + c].to_numpy(dtype=float)
+              for c in MEAN_COLUMNS + COVARIATE_COLUMNS)
         for prefix in ("", "control_")
     ]
     a = adjusted_means(*sums)
@@ -231,7 +235,8 @@ def msprt_mean_trajectories(
         )
         units = frame["units"].to_numpy(dtype=float)
         status = engine._assign_status(
-            pd.DataFrame({"llr": llr, "observed_diff": looks.observed_diff, "units": units}),
+            pd.DataFrame(
+                {"llr": llr, "observed_diff": looks.observed_diff, "units": units}),
             upper, lower, "units", max_units,
         )
         trajectory_looks = [
@@ -340,12 +345,14 @@ def gsd_mean_trajectories(
             ok, looks.observed_diff / np.sqrt(np.where(ok, looks.variance, 1.0)), 0.0
         )
         cols = engine._evaluate(
-            frame["units"].to_numpy(dtype=float), frame["control_units"].to_numpy(dtype=float),
+            frame["units"].to_numpy(
+                dtype=float), frame["control_units"].to_numpy(dtype=float),
             z, level, max_units, spending_method, alternative,
         )
         intervals = {
             row: _repeated_interval(
-                looks, row, float(cols["z_bound"][row]) if row >= 0 else math.inf, alternative
+                looks, row, float(cols["z_bound"][row]
+                                  ) if row >= 0 else math.inf, alternative
             )
             for row in set(cols["look"])
         }

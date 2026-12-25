@@ -100,7 +100,8 @@ class ErrorSpendingBoundary:
         self._info: Optional[float] = None
         self._spent = 0.0
         self._grid: Optional[np.ndarray] = None
-        self._mass: Optional[np.ndarray] = None  # Simpson weight * sub-density on the grid
+        # Simpson weight * sub-density on the grid
+        self._mass: Optional[np.ndarray] = None
 
     def _exit(self, c: float, root: float, sd: float) -> float:
         b = c * root
@@ -159,7 +160,8 @@ def boundaries(
     info = np.asarray(information, dtype=float)
     spent = np.asarray(cumulative_alpha, dtype=float)
     if info.shape != spent.shape or info.ndim != 1:
-        raise ValueError("information and cumulative_alpha must be 1-D and of equal length.")
+        raise ValueError(
+            "information and cumulative_alpha must be 1-D and of equal length.")
     rec = ErrorSpendingBoundary(sides)
     return np.array([rec.add_look(i, a) for i, a in zip(info, spent)])
 

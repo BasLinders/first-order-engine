@@ -113,7 +113,8 @@ def anova(groups: Sequence[Sequence[float]]) -> OneWayAnova:
     # numpy division: zero within-group variance gives F = inf (p = 0), or
     # nan when the group means are also equal, instead of raising.
     with np.errstate(divide="ignore", invalid="ignore"):
-        f_stat = float(np.float64(ss_between / df_between) / np.float64(ss_within / df_within))
+        f_stat = float(np.float64(ss_between / df_between) / \
+                       np.float64(ss_within / df_within))
     p_value = float(f.sf(f_stat, df_between, df_within))
     return OneWayAnova(ss_between, ss_within, df_between, df_within, f_stat, p_value)
 
@@ -155,7 +156,8 @@ def welch_from_summaries(means, mean_variances, dfs) -> WelchTest:
             "Welch's test needs a positive variance in every group but at most one."
         )
     if np.any(~(d[~zero] > 0)):
-        raise ValueError("Welch's test needs a positive df for every group with a variance.")
+        raise ValueError(
+            "Welch's test needs a positive df for every group with a variance.")
     if zero.any():
         rest = ~zero
         w = 1.0 / v[rest]

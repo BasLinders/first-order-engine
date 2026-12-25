@@ -313,7 +313,8 @@ def _score_z(arm1, arm0, theta, ratio, spread):
                      (arm["c"] ** 3 * q * (1.0 - 2.0 * mu)).sum(axis=1)))
     (v1, k1), (v0, k0) = sums
     big_n = arm1["n"] + arm0["n"]
-    v = (v1 + r * r * v0) * big_n / (big_n - 1.0) + (fits[0][2] - r * fits[1][2]) ** 2 * spread
+    v = (v1 + r * r * v0) * big_n / (big_n - 1.0) + \
+         (fits[0][2] - r * fits[1][2]) ** 2 * spread
     return corrected_score(d, v, k1 - r**3 * k0)
 
 
@@ -402,7 +403,8 @@ def _design(fn):
 
 
 def _empty():
-    keys = ALTERNATIVES + ("ci_below", "ci_above", "rel_below", "rel_above", "rel_undefined")
+    keys = ALTERNATIVES + ("ci_below", "ci_above", "rel_below",
+                           "rel_above", "rel_undefined")
     return dict.fromkeys(keys, 0)
 
 
@@ -483,7 +485,8 @@ def _rows(family, shape, n0, ratio, k, lift):
         arms = [_draw_rows(rng, family, shape, (r, n), lift if j else 0.0, j > 0)
                 for j, n in enumerate(ns)]
         xbar = sum(x.sum(axis=1) for x, _ in arms) / sum(ns)
-        spread = sum(((x - xbar[:, None]) ** 2).sum(axis=1) for x, _ in arms) / sum(ns) ** 2
+        spread = sum(((x - xbar[:, None]) ** 2).sum(axis=1)
+                     for x, _ in arms) / sum(ns) ** 2
         stats = [_arm_from_rows(x, y, xbar) for x, y in arms]
         m, v, b = (np.array([s[i] for s in stats]) for i in range(3))
         _tally(out, m, v, b, spread, k, truth_diff, truth_ratio)
@@ -607,7 +610,8 @@ def _traffic(kind, days):
     d = np.arange(days)
     if kind == "flat":
         return (1_000 + np.round(200 * np.sin(2 * np.pi * d / 7))).astype(int)
-    return np.where(d % 10 == 3, 20_000, 1_000)  # one day in ten at 20 times the traffic
+    # one day in ten at 20 times the traffic
+    return np.where(d % 10 == 3, 20_000, 1_000)
 
 
 def _raw_phi(c, v, weekdays):
@@ -641,7 +645,8 @@ def _history_frame(c, v):
 
 @_design
 def _phi_null(days, traffic, weekdays):
-    seed = seed_for(cell_id(PHI_ENGINE, "draws", days=days, traffic=traffic, weekdays=weekdays))
+    seed = seed_for(cell_id(PHI_ENGINE, "draws", days=days,
+                    traffic=traffic, weekdays=weekdays))
     rng = np.random.default_rng(seed)
     v = _traffic(traffic, days)
     c = rng.binomial(v, PHI_RATE, size=(REPS, days))
@@ -657,7 +662,8 @@ def _phi_null(days, traffic, weekdays):
                          list(itertools.product(PHI_DAYS, PHI_TRAFFIC, PHI_WEEKDAYS)))
 def test_phi_mean_on_binomial_history(calibration_report, days, traffic, weekdays):
     mean, sd, seed = _phi_null(days, traffic, weekdays)
-    cid = cell_id(PHI_ENGINE, "mean_raw_phi", days=days, traffic=traffic, weekdays=weekdays)
+    cid = cell_id(PHI_ENGINE, "mean_raw_phi", days=days,
+                  traffic=traffic, weekdays=weekdays)
     row = evaluate(PHI_ENGINE, "mean_raw_phi", EXACTLY, 1.0, mean, REPS, seed, cid,
                    se=sd / math.sqrt(REPS))
     calibration_report.append(row)
@@ -697,7 +703,8 @@ def _shared_shock(shock, ratio):
             r = run_synthesis(ExperimentInput(
                 visitors=[n0, n1], conversions=[int(x0[i]), int(x1[i])],
                 reduction_factor=float(phi[i]), alternative=AlternativeHypothesis(alt)))[0]
-            assert math.isclose(_p_values(z[i], alt), r.p_value, rel_tol=1e-9, abs_tol=1e-15)
+            assert math.isclose(_p_values(z[i], alt),
+                                r.p_value, rel_tol=1e-9, abs_tol=1e-15)
     out["mean_phi"] = float(phi.mean())
     return out, seed
 
@@ -752,7 +759,8 @@ def _designs():
         jobs.append(("_binary", (shape, n0, ratio, 1, lift)) if outcome == "binary"
                     else ("_rows", (outcome, shape, n0, ratio, 1, lift)))
     jobs += [("_rows", ("normal", s, n0, r, 1, 0.0)) for s, n0, r in SLOPE_DESIGNS]
-    jobs += [("_phi_null", d) for d in itertools.product(PHI_DAYS, PHI_TRAFFIC, PHI_WEEKDAYS)]
+    jobs += [("_phi_null", d)
+              for d in itertools.product(PHI_DAYS, PHI_TRAFFIC, PHI_WEEKDAYS)]
     jobs += [("_shared_shock", d) for d in itertools.product(SHOCKS, SHOCK_RATIOS)]
     jobs = list(dict.fromkeys(jobs))
 
@@ -818,28 +826,33 @@ def _check_against_engine(arms, k, alternative, counts=None):
         m1, v1, b1 = (t[0] for t in stats[j])
         diff = m1 - m0
         se = math.sqrt(v1 + v0 + (b1 - b0) ** 2 * spread)
-        assert _close(diff, row.absolute_lift) and _close(se, row.std_err), (j, diff, row)
+        assert _close(diff, row.absolute_lift) and _close(
+            se, row.std_err), (j, diff, row)
         assert math.isclose(row.alpha, a, rel_tol=1e-12)
         if scores is not None:
             def z_at(theta=0.0, ratio=1.0):
                 return float(_score_z(scores[j], scores[0], theta, ratio, spread)[0])
 
             p = float(_p_values(np.array(z_at()), alternative))
-            assert math.isclose(p, row.p_value, rel_tol=1e-9, abs_tol=1e-15), (j, p, row)
+            assert math.isclose(p, row.p_value, rel_tol=1e-9,
+                                abs_tol=1e-15), (j, p, row)
             ends = [(row.ci[0], zc), (row.ci[1], -zc)]
             rel = [(row.ci_relative[0], zc), (row.ci_relative[1], -zc)]
             for (limit, target), (r_limit, r_target) in zip(ends, rel):
                 if math.isfinite(limit) and abs(limit) < 1:
-                    assert math.isclose(z_at(theta=limit), target, abs_tol=1e-7), (j, row)
+                    assert math.isclose(z_at(theta=limit), target,
+                                        abs_tol=1e-7), (j, row)
                 if math.isfinite(r_limit) and r_limit > -1:
                     assert math.isclose(z_at(ratio=1 + r_limit), r_target, abs_tol=1e-7)
             assert row.ci_relative_method == "scas"
             continue
         z = diff / se
         p = float(_p_values(np.array(z), alternative))
-        assert math.isclose(p, row.p_value, rel_tol=1e-9, abs_tol=1e-15), (j, p, row.p_value)
+        assert math.isclose(p, row.p_value, rel_tol=1e-9,
+                            abs_tol=1e-15), (j, p, row.p_value)
         if alternative == "two-sided":
-            assert _close(diff - zc * se, row.ci[0]) and _close(diff + zc * se, row.ci[1])
+            assert _close(diff - zc * se, row.ci[0]
+                          ) and _close(diff + zc * se, row.ci[1])
         low, high, bounded, undefined = (
             float(t) for t in _fieller(np.array(m1), np.array(m0),
                                        np.array(v1 + b1**2 * spread),
@@ -847,7 +860,8 @@ def _check_against_engine(arms, k, alternative, counts=None):
         if undefined:
             assert row.ci_relative is None
         elif alternative == "two-sided":
-            assert _close(low - 1, row.ci_relative[0]) and _close(high - 1, row.ci_relative[1])
+            assert _close(low - 1, row.ci_relative[0]
+                          ) and _close(high - 1, row.ci_relative[1])
 
 
 def _counts_to_rows(counts):
@@ -874,11 +888,13 @@ def test_arrays_match_the_engine(outcome, shape):
                 c = c.reshape(SESSIONS_MAX + 1, 2)
                 counts.append(c[None])
                 arms.append(_counts_to_rows(c))
-            xbar = np.array([sum(x.sum() for x, _ in arms) / sum(len(x) for x, _ in arms)])
+            xbar = np.array([sum(x.sum() for x, _ in arms) / sum(len(x)
+                            for x, _ in arms)])
             for c, (x, y) in zip(counts, arms):
                 mc, vc, bc = _arm_from_counts(c, xbar)
                 mr, vr, br = _arm_from_rows(x[None, :], y[None, :], xbar)
-                assert _close(mc[0], mr[0]) and _close(vc[0], vr[0]) and _close(bc[0], br[0])
+                assert _close(mc[0], mr[0]) and _close(
+                    vc[0], vr[0]) and _close(bc[0], br[0])
             _check_against_engine(arms, k, alternative, counts)
         else:
             arms = [_draw_rows(rng, outcome, shape, n, 0.3 if j else 0.0, j > 0)

@@ -189,7 +189,8 @@ class TrafficForecastingEngine:
         # way, labelling outputs generically as 'count' and 'value'.
         for role, source_col in (("count", resolved_count), ("value", resolved_value)):
             train_df = (
-                df[["ds", source_col]].rename(columns={source_col: "y"}).sort_values("ds")
+                df[["ds", source_col]].rename(
+                    columns={source_col: "y"}).sort_values("ds")
             )
 
             def holdout_mae(yearly: bool, train_df: pd.DataFrame = train_df) -> float:

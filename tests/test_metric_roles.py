@@ -111,9 +111,11 @@ def test_read_fixed_result_on_both_scales():
     diff = read(r, EffectScale.DIFFERENCE, "m").effects[0]
     rel = read(r, EffectScale.RELATIVE, "m").effects[0]
     c = r.comparisons[0]
-    assert diff.ci == pytest.approx(c.ci_diff) and diff.field == "comparisons[0].ci_diff"
+    assert diff.ci == pytest.approx(
+        c.ci_diff) and diff.field == "comparisons[0].ci_diff"
     assert diff.estimate == pytest.approx(700 / 20000 - 600 / 20000)
-    assert rel.ci == pytest.approx(c.ci_relative) and rel.estimate == pytest.approx(c.uplift)
+    assert rel.ci == pytest.approx(
+        c.ci_relative) and rel.estimate == pytest.approx(c.uplift)
     assert diff.alpha_side == pytest.approx(0.025) and diff.p_value == c.p_value
     # A plain list of comparisons reads the same, without the arms for the estimate.
     listed = read(list(r.comparisons), EffectScale.DIFFERENCE, "m").effects[0]
@@ -134,8 +136,10 @@ def test_read_exact_and_bayesian():
     bayes = analyze(ARMS, N, [600, 700], method="bayesian", options={"seed": 1})
     b = read(bayes, EffectScale.RELATIVE, "m")
     c = bayes.comparisons[0]
-    assert b.effects[0].ci == pytest.approx(c.ci_relative) and b.effects[0].p_value is None
-    assert b.effects[0].alpha_side == pytest.approx(0.05) and b.alpha is None and b.bayesian
+    assert b.effects[0].ci == pytest.approx(
+        c.ci_relative) and b.effects[0].p_value is None
+    assert b.effects[0].alpha_side == pytest.approx(
+        0.05) and b.alpha is None and b.bayesian
 
 
 def test_read_sequential_and_group_sequential():
@@ -257,14 +261,16 @@ def test_secondary_e_bh_on_sequential_results():
 def test_secondary_without_p_value_is_reported_untested():
     bayes = analyze(ARMS, N, [300, 330], method="bayesian", options={"seed": 2})
     r = fixed([600, 700], secondary={"b": bayes, "s": fixed([300, 360])})
-    assert r.secondary[0].adjusted_p_values == [None] and r.secondary[0].significant == [None]
+    assert r.secondary[0].adjusted_p_values == [
+        None] and r.secondary[0].significant == [None]
     assert r.secondary[1].adjusted_p_values[0] == pytest.approx(
         r.secondary[1].effects[0].p_value)  # a family of one
 
 
 def test_secondary_refusals():
     with pytest.raises(ValueError, match="one-sided"):
-        fixed([600, 700], secondary={"s": fixed([300, 330], options={"alternative": "greater"})})
+        fixed([600, 700], secondary={"s": fixed(
+            [300, 330], options={"alternative": "greater"})})
     with pytest.raises(ValueError, match="challengers"):
         fixed([600, 700], secondary={"s": fixed([300, 330, 310], ["A", "B", "C"])})
     with pytest.raises(ValueError, match="compares against"):
@@ -322,7 +328,8 @@ def test_guardrail_from_given_effects():
     effects = [effect("B", -0.01, 0.02), effect("C", -0.2, -0.12)]
     r = fixed([600, 700, 620], ["A", "B", "C"], guardrails={"latency": effects},
               metrics=[guard("latency", 0.05, scale="difference")])
-    assert r.guardrails[0].outcomes == [GuardrailOutcome.NON_INFERIOR, GuardrailOutcome.REGRESSED]
+    assert r.guardrails[0].outcomes == [
+        GuardrailOutcome.NON_INFERIOR, GuardrailOutcome.REGRESSED]
 
 
 # --------------------------------------------------------------------- #

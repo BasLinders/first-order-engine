@@ -33,7 +33,8 @@ def cells(draw, min_tests=2, max_tests=3):
     for combo in itertools.product(*levels):
         n = draw(st.integers(200, 5000))
         rate = 0.1 + 0.02 * sum(LEVELS.index(v) for v in combo)
-        x = draw(st.integers(max(1, int(n * rate * 0.8)), min(n - 1, int(n * rate * 1.2) + 1)))
+        x = draw(st.integers(max(1, int(n * rate * 0.8)),
+                 min(n - 1, int(n * rate * 1.2) + 1)))
         rows.append({**dict(zip(cols, combo)), "visitors": n, "conversions": x})
     return cols, pd.DataFrame(rows)
 

@@ -80,7 +80,8 @@ HISTORY_RATE = 0.03
 PSEUDO_N = (1_000, 10_000, 100_000)  # weight x historical visitors
 INFORMED_RATES = (0.02, 0.027, 0.03, 0.033, 0.04)  # true rates; 3% is the history's own
 INFORMED_N = (5_000, 20_000, 50_000)
-SHARED_PSEUDO_N = 10_000  # reference rows: the history shared by the arms (before C1.15)
+# reference rows: the history shared by the arms (before C1.15)
+SHARED_PSEUDO_N = 10_000
 SHARED_RATES = (0.027, 0.033)
 SHARED_N = (20_000, 50_000)
 SHARED_RATIOS = (0.25, 4.0)
@@ -141,7 +142,8 @@ def _log_beta_pdf(p, a, b):
 def p_beat(a0, b0, a1, b1, lift=None):
     """P(p1 > p0) for Beta(a0, b0) and Beta(a1, b1) posteriors; with lift = (mean, sd) each
     pair is weighted by the normal density of log(p1 / p0), as the engine's lift prior."""
-    a0, b0, a1, b1 = np.broadcast_arrays(*(np.asarray(v, float) for v in (a0, b0, a1, b1)))
+    a0, b0, a1, b1 = np.broadcast_arrays(
+        *(np.asarray(v, float) for v in (a0, b0, a1, b1)))
     if lift is None:
         p, w = _nodes(special.betaincinv(a1, b1, 1e-13), special.betaincinv(a1, b1, 1 - 1e-13),
                       GL1)
@@ -305,7 +307,8 @@ def _margin_hits(name, chunk):
     base = seed_for(cell_id(ENGINE, "mc_margin_coverage", case=name)) * MARGIN_SEEDS
     hits = 0
     for i in range(chunk * MARGIN_CHUNK, (chunk + 1) * MARGIN_CHUNK):
-        r = BayesianEngine().run_probability_analysis(data, lift_prior=lift, seed=base + i)[0]
+        r = BayesianEngine().run_probability_analysis(
+            data, lift_prior=lift, seed=base + i)[0]
         margin = mc_margin(se=r.prob_beat_control_mc_se)
         hits += abs(r.prob_beat_control - exact) <= margin
     return hits
@@ -317,7 +320,8 @@ def _money(p, n0, n1):
     seed = seed_for(cell_id(ENGINE, "monetary", rate=p, control_n=n0, challenger_n=n1))
     rng = np.random.default_rng(seed)
     engine = BayesianEngine(seed=seed)
-    biz = BusinessCaseInput(aovs={"A": 50.0, "B": 50.0}, runtime_days=14, projection_period=90)
+    biz = BusinessCaseInput(aovs={"A": 50.0, "B": 50.0},
+                            runtime_days=14, projection_period=90)
     counts = {"Likely better": 0, "Likely worse": 0, "Inconclusive": 0}
     for _ in range(MONEY_REPS):
         x = [int(rng.binomial(n0, p)), int(rng.binomial(n1, p))]
@@ -332,7 +336,8 @@ def _jobs():
     jobs = [("_exact", ("default", None, p, n0, r))
             for p, n0, r in itertools.product(FLAT_RATES, FLAT_N, RATIOS)]
     lift_grid = itertools.product(LIFT_PRIORS, LIFT_RATES, LIFT_N, RATIOS)
-    jobs += [("_exact", ("lift", name, p, n0, r)) for (name, _, _), p, n0, r in lift_grid]
+    jobs += [("_exact", ("lift", name, p, n0, r))
+              for (name, _, _), p, n0, r in lift_grid]
     jobs += [("_exact", ("informed", k, p, n0, r))
              for k, p, n0, r in itertools.product(PSEUDO_N, INFORMED_RATES, INFORMED_N, RATIOS)]
     jobs += [("_exact", ("shared", SHARED_PSEUDO_N, p, n0, r))
@@ -477,7 +482,8 @@ def test_quadrature_matches_the_engine(prior):
             n_samples=1_000_000, seed=7,
         )[0]
         tol = 5 * max(r.prob_beat_control_mc_se, 1e-6)
-        assert abs(r.prob_beat_control - exact) <= tol, (prior, n0, x0, n1, x1, exact, r)
+        assert abs(r.prob_beat_control - exact) <= tol, (prior,
+                   n0, x0, n1, x1, exact, r)
 
 
 def test_crossing_matches_a_full_scan():
@@ -498,4 +504,5 @@ def test_crossing_matches_a_full_scan():
             found = _crossing(n0, n1, p, priors, lift, x0, level, upper)
             hit = grid >= level if upper else grid > level
             first = np.where(hit.any(axis=1), x1[np.argmax(hit, axis=1)], hi1 + 1)
-            assert np.array_equal(found, first if upper else first - 1), (lift, priors, level)
+            assert np.array_equal(
+                found, first if upper else first - 1), (lift, priors, level)

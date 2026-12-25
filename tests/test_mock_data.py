@@ -24,7 +24,8 @@ def test_generate_mock_forecast_data_future_regressors_cover_horizon():
 
     last_history_date = dataset.data["date"].max()
     assert len(dataset.future_regressors) == 30
-    assert dataset.future_regressors["ds"].min() == last_history_date + pd.Timedelta(days=1)
+    assert dataset.future_regressors["ds"].min(
+    ) == last_history_date + pd.Timedelta(days=1)
     assert dataset.future_regressors["marketing_spend"].notna().all()
 
 
@@ -54,7 +55,8 @@ def test_generate_mock_forecast_data_end_to_end_fit():
 
     # Maximum a posteriori intervals keep the test fast; posterior sampling is tested in
     # tests/test_forecasting.py.
-    config = dataset.suggested_config.model_copy(update={"interval_method": IntervalMethod.MAP})
+    config = dataset.suggested_config.model_copy(
+        update={"interval_method": IntervalMethod.MAP})
     result = ForecastingEngine.fit(dataset.data, config, dataset.future_regressors)
 
     assert set(result.targets.keys()) == {"conversions", "revenue"}

@@ -53,8 +53,10 @@ BETA = 0.2
 BOUND = math.log(1.0 / ALPHA)
 LIFT = 0.10
 
-TAILS = [("lognormal", s) for s in ((0.5, 0.5), (1.0, 1.0), (1.5, 1.5), (0.75, 1.5), (1.5, 0.75))]
-TAILS += [("lomax", s) for s in ((0.2, 0.2), (0.3, 0.3), (0.4, 0.4), (0.2, 0.4), (0.4, 0.2))]
+TAILS = [("lognormal", s)
+          for s in ((0.5, 0.5), (1.0, 1.0), (1.5, 1.5), (0.75, 1.5), (1.5, 0.75))]
+TAILS += [("lomax", s)
+           for s in ((0.2, 0.2), (0.3, 0.3), (0.4, 0.4), (0.2, 0.4), (0.4, 0.2))]
 EQUAL_TAILS = [(f, s) for f, s in TAILS if s[0] == s[1]]
 DAILY = (200, 2_000, 10_000)
 DAYS = (14, 56)
@@ -126,7 +128,8 @@ def _null(family, s0, s1, daily, days, ratio):
             first = np.where(crossed.any(1), crossed.argmax(1), 0)
             sign = d[np.arange(reps), first]
             any_ = crossed.any(1)
-            hits[m] += [any_.sum(), (any_ & (sign > 0)).sum(), (any_ & (sign < 0)).sum()]
+            hits[m] += [any_.sum(), (any_ & (sign > 0)).sum(),
+                                 (any_ & (sign < 0)).sum()]
         ok = np.isfinite(v) & (v > 0)
         z = np.where(ok, d / np.sqrt(np.where(ok, v, 1.0)), 0.0)
         peek += int((np.abs(z) >= z_crit).any(1).sum())
@@ -187,7 +190,8 @@ def _precomputed(request):
 
 @_params("false_positive_rate", "family,s0,s1,daily,days,ratio,mde", FP_GRID)
 def test_false_positives(calibration_report, family, s0, s1, daily, days, ratio, mde):
-    grid = dict(family=family, s0=s0, s1=s1, daily=daily, days=days, ratio=ratio, mde=mde)
+    grid = dict(family=family, s0=s0, s1=s1, daily=daily,
+                days=days, ratio=ratio, mde=mde)
     rates, peek, seed = _null(family, s0, s1, daily, days, ratio)
     for side, rate in (("positive", rates[mde][1]), ("negative", rates[mde][2])):
         _record(calibration_report, "false_crossing_side", REFERENCE, ALPHA / 2, rate, seed,
@@ -216,7 +220,8 @@ def test_simulation_matches_the_engine():
         # Rebuild each arm's cumulative sums from the simulated estimates and variances.
         rows = []
         for label, n, est, var in (
-            ("Control", looks.control_units, looks.control_estimate[r], looks.variance_ctrl[r]),
+            ("Control", looks.control_units,
+             looks.control_estimate[r], looks.variance_ctrl[r]),
             ("B", looks.units, looks.estimate[r], looks.variance_var[r]),
         ):
             total = est * n

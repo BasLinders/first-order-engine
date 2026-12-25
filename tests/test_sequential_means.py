@@ -71,7 +71,8 @@ def _sums_row(date, label, n, mean, sd):
 
 def test_welch_variance_and_llr_from_the_raw_values(revenue):
     df, raw = revenue
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     for i, look in enumerate(t.looks):
         b = np.concatenate(raw["B"][0][: i + 1])
         c = np.concatenate(raw["Control"][0][: i + 1])
@@ -80,7 +81,8 @@ def test_welch_variance_and_llr_from_the_raw_values(revenue):
         assert look.observed_diff == pytest.approx(b.mean() - c.mean(), rel=1e-10)
         assert look.variance == pytest.approx(v, rel=1e-9)
         tau = 0.01 ** 2
-        llr = 0.5 * (math.log(v / (v + tau)) + look.observed_diff ** 2 / v * tau / (v + tau))
+        llr = 0.5 * (math.log(v / (v + tau)) + \
+                     look.observed_diff ** 2 / v * tau / (v + tau))
         assert look.llr == pytest.approx(llr, rel=1e-9, abs=1e-12)
     s = t.analysis_settings
     assert (s.tau, s.mde, s.metric_kind) == (pytest.approx(1e-4), 0.01, MetricKind.MEAN)
@@ -90,11 +92,13 @@ def test_welch_variance_and_llr_from_the_raw_values(revenue):
 def test_closed_form_interval_equals_the_inverted_llr():
     rng = np.random.default_rng(7)
     for _ in range(200):
-        d, v, tau = rng.normal(0, 0.02), 10 ** rng.uniform(-7, -3), 10 ** rng.uniform(-6, -3)
+        d, v, tau = rng.normal(0, 0.02), 10 ** rng.uniform(-7, - \
+                               3), 10 ** rng.uniform(-6, -3)
         bound = math.log(rng.choice([20, 40, 100]))
         (low,), (high,) = mixture_intervals_plugin(d, v, tau, bound)
         f = lambda th: float(mixture_llr(d - th, v, tau)) - bound  # noqa: E731
-        width = 2 * math.sqrt(2 * v * (v + tau) / tau * (bound + math.log((v + tau) / v)))
+        width = 2 * math.sqrt(2 * v * (v + tau) / tau * \
+                              (bound + math.log((v + tau) / v)))
         assert low == pytest.approx(brentq(f, d - width, d), abs=1e-12, rel=1e-10)
         assert high == pytest.approx(brentq(f, d, d + width), abs=1e-12, rel=1e-10)
 
@@ -108,7 +112,8 @@ def test_interval_excludes_zero_exactly_when_the_look_crosses():
     crossed = mixture_llr(d, v, tau) >= bound
     np.testing.assert_array_equal((low > 0) | (high < 0), crossed)
     # Ties: d exactly at an end of the closed form still agree with the LLR.
-    half = np.sqrt(2 * 1e-6 * (1e-6 + tau) / tau * (bound + 0.5 * np.log((1e-6 + tau) / 1e-6)))
+    half = np.sqrt(2 * 1e-6 * (1e-6 + tau) / tau * \
+                   (bound + 0.5 * np.log((1e-6 + tau) / 1e-6)))
     for dd in (half, -half, np.nextafter(half, 0), np.nextafter(half, 1)):
         (lo,), (hi,) = mixture_intervals_plugin(dd, 1e-6, tau, bound)
         assert ((lo > 0) or (hi < 0)) == bool(mixture_llr(dd, 1e-6, tau) >= bound)
@@ -116,7 +121,8 @@ def test_interval_excludes_zero_exactly_when_the_look_crosses():
 
 def test_engine_interval_is_the_running_intersection(revenue):
     df, _ = revenue
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     low, high = -math.inf, math.inf
     best = 1.0
     for look in t.looks:
@@ -135,18 +141,22 @@ def test_worked_example_of_the_note():
     """Section 7.6: 200,000 visitors an arm, means 0.0500 and 0.0575, sds 0.70 and 0.72."""
     df = pd.DataFrame([_sums_row(0, "Control", 200_000, 0.05, 0.70),
                        _sums_row(0, "B", 200_000, 0.0575, 0.72)])
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.005, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.005, alpha=ALPHA, beta=BETA)
     look = t.final
     assert look.variance == pytest.approx(5.042e-6, rel=1e-4)
-    assert look.observed_diff / math.sqrt(look.variance) == pytest.approx(3.34, abs=5e-3)
+    assert look.observed_diff / \
+        math.sqrt(look.variance) == pytest.approx(3.34, abs=5e-3)
     assert look.llr == pytest.approx(3.750, abs=5e-4)
     assert look.status == "winner"
     assert look.always_valid_p_value == pytest.approx(0.0235, abs=5e-5)
     assert look.ci_diff_low == pytest.approx(0.00064, abs=5e-6)
     assert look.ci_diff_high == pytest.approx(0.01436, abs=5e-6)
 
-    first = [_sums_row(0, "Control", 100_000, 0.05, 0.70), _sums_row(0, "B", 100_000, 0.05, 0.72)]
-    df = pd.DataFrame(first + [dict(r, measurement_date=1) for r in df.to_dict("records")])
+    first = [_sums_row(0, "Control", 100_000, 0.05, 0.70),
+                       _sums_row(0, "B", 100_000, 0.05, 0.72)]
+    df = pd.DataFrame(first + [dict(r, measurement_date=1)
+                      for r in df.to_dict("records")])
     (g,) = GSDEngine().process_mean_trajectory(df, alpha=ALPHA, max_units=800_000)
     one, two = g.looks
     assert one.z_bound == pytest.approx(4.333, abs=5e-4)
@@ -179,7 +189,8 @@ def test_a_ratio_with_denominator_one_is_the_mean(revenue):
 def test_ratio_variance_is_the_delta_method():
     rng = np.random.default_rng(5)
     df, raw = _frame({"Control": (1.0, 1.0), "B": (1.0, 0.5)}, 6, 400, rng, ratio=True)
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.05, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.05, alpha=ALPHA, beta=BETA)
     look = t.final
     var = []
     for label in ("B", "Control"):
@@ -187,7 +198,8 @@ def test_ratio_variance_is_the_delta_method():
         y = y + x
         r = y.sum() / x.sum()
         var.append(((y - r * x) ** 2).sum() / ((y.size - 1) * y.size * x.mean() ** 2))
-        assert (look.estimate if label == "B" else look.control_estimate) == pytest.approx(r)
+        assert (look.estimate if label ==
+                "B" else look.control_estimate) == pytest.approx(r)
     assert look.variance == pytest.approx(sum(var), rel=1e-9)
 
 
@@ -196,8 +208,10 @@ def test_binary_values_give_welch_not_the_pooled_variance():
     conversion engine's, which pools the rates under H0."""
     rows, conv = [], []
     for label, n, x in (("Control", 4000, 200), ("B", 1000, 70)):
-        rows.append(dict(measurement_date=0, variant_name=label, units=n, sum=x, sum_sq=x))
-        conv.append(dict(measurement_date=0, variant_name=label, visitors=n, conversions=x))
+        rows.append(dict(measurement_date=0, variant_name=label,
+                    units=n, sum=x, sum_sq=x))
+        conv.append(dict(measurement_date=0, variant_name=label,
+                    visitors=n, conversions=x))
     (m,) = SequentialEngine().process_mean_trajectory(pd.DataFrame(rows), mde=0.01, alpha=ALPHA,
                                                       beta=BETA)
     (c,) = SequentialEngine().process_test_trajectory(pd.DataFrame(conv), SequentialTestType.MULTI_SAMPLE,
@@ -219,7 +233,8 @@ def test_gsd_statistic_boundaries_and_intervals(revenue):
     np.testing.assert_allclose(a["z_score"], z, rtol=1e-12)
     n_v, n_c = a["units"], a["control_units"]
     t = (n_v + n_c) / 72_000
-    c = boundaries(n_v * n_c / (n_v + n_c), [2 * obrien_fleming_spent(x, ALPHA / 2) for x in t], 2)
+    c = boundaries(n_v * n_c / (n_v + n_c),
+                   [2 * obrien_fleming_spent(x, ALPHA / 2) for x in t], 2)
     for i, look in enumerate(g.looks):
         assert look.z_bound == pytest.approx(c[i], rel=1e-9)
         half = look.z_bound * math.sqrt(look.variance)
@@ -269,7 +284,8 @@ def test_several_challengers_share_the_correction():
         SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA,
                                                    num_variants=1)
     gsd = GSDEngine().process_mean_trajectory(df, alpha=ALPHA, max_units=20_000)
-    assert gsd[0].analysis_settings.alpha_per_comparison == pytest.approx(1 - 0.95 ** 0.5)
+    assert gsd[0].analysis_settings.alpha_per_comparison == pytest.approx(
+        1 - 0.95 ** 0.5)
 
 
 # ------------------------------------------------------------------ edge cases (note section 8)
@@ -291,7 +307,8 @@ def test_looks_without_variance():
         assert look.llr == 0.0 and look.status == "continue"
         assert (look.ci_diff_low, look.ci_diff_high) == (-math.inf, math.inf)
     assert t.risk_flags == [RiskFlag.INSUFFICIENT_VARIANCE]
-    (g,) = GSDEngine().process_mean_trajectory(pd.DataFrame(rows), alpha=ALPHA, max_units=100)
+    (g,) = GSDEngine().process_mean_trajectory(
+        pd.DataFrame(rows), alpha=ALPHA, max_units=100)
     assert [look.z_score for look in g.looks] == [0.0, 0.0]
     assert g.risk_flags == [RiskFlag.INSUFFICIENT_VARIANCE]
     assert (g.final.ci_diff_low, g.final.ci_relative_high) == (-math.inf, math.inf)
@@ -302,7 +319,8 @@ def test_zero_variance_in_one_arm_uses_the_other():
         dict(measurement_date=0, variant_name="Control", units=10, sum=0.0, sum_sq=0.0),
         dict(measurement_date=0, variant_name="B", units=10, sum=10.0, sum_sq=30.0),
     ])
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=1.0, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=1.0, alpha=ALPHA, beta=BETA)
     assert t.final.variance == pytest.approx((30 - 10) / 9 / 10)
     assert t.risk_flags == []
 
@@ -314,7 +332,8 @@ def test_ratio_without_orders_has_no_estimate():
         dict(measurement_date=0, variant_name="B", units=5, sum=50.0, sum_sq=600.0,
              sum_denominator=6.0, sum_denominator_sq=8.0, sum_cross=65.0),
     ])
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=1.0, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=1.0, alpha=ALPHA, beta=BETA)
     assert t.final.control_estimate is None and t.final.variance is None
     assert t.final.observed_diff == 0.0 and t.final.llr == 0.0
 
@@ -324,7 +343,8 @@ def test_a_control_date_not_reached_yet_repeats_its_sums():
         _sums_row(0, "Control", 100, 1.0, 2.0), _sums_row(0, "B", 100, 1.0, 2.0),
         _sums_row(1, "B", 200, 1.1, 2.0),
     ])
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.5, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.5, alpha=ALPHA, beta=BETA)
     assert [look.control_units for look in t.looks] == [100, 100]
 
 
@@ -381,10 +401,12 @@ def test_input_hash_follows_the_sums_not_the_labels(revenue):
 
 def test_json_round_trip_keeps_infinite_ends():
     df = pd.DataFrame([
-        dict(measurement_date="2026-01-01", variant_name="Control", units=1, sum=0.0, sum_sq=0.0),
+        dict(measurement_date="2026-01-01",
+             variant_name="Control", units=1, sum=0.0, sum_sq=0.0),
         dict(measurement_date="2026-01-01", variant_name="B", units=1, sum=1.0, sum_sq=1.0),
     ])
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=1.0, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=1.0, alpha=ALPHA, beta=BETA)
     back = from_json("SequentialMeanTrajectory", to_json(t))
     assert isinstance(back, SequentialMeanTrajectory)
     assert back.final.ci_diff_high == math.inf and back.final.variance is None
@@ -408,7 +430,8 @@ def _adjusted_frame(rng, days=6, daily=800, shares=(1.0, 0.5), slopes=(1.0, 1.0)
         for _ in range(days):
             v = rng.gamma(0.2, 5.0, n_day)
             w = rng.poisson(v) * rng.lognormal(-0.5, 1.0, n_day)
-            y = rng.poisson(0.05 * (slope * v + (1 - slope))) * rng.lognormal(-0.5, 1.0, n_day)
+            y = rng.poisson(0.05 * (slope * v + (1 - slope))) * \
+                            rng.lognormal(-0.5, 1.0, n_day)
             days_w.append(w)
             days_y.append(y)
         raw[label] = (days_w, days_y)
@@ -451,7 +474,8 @@ def _lin_by_hand(raw, i):
 
 def test_adjusted_estimate_and_variance_from_the_raw_values(adjusted):
     df, raw = adjusted
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     assert t.analysis_settings.metric_kind == MetricKind.ADJUSTED_MEAN
     for i, look in enumerate(t.looks):
         diff, var, (m_v, m_c), _, _ = _lin_by_hand(raw, i)
@@ -468,7 +492,8 @@ def test_adjusted_estimate_is_the_interacted_regression_coefficient(adjusted):
     from foe.frequentist.adjustment import run_lin_adjustment
 
     df, raw = adjusted
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     last = len(t.looks) - 1
     rows = pd.DataFrame({
         "w": np.concatenate([np.concatenate(raw[a][0]) for a in ("Control", "B")]),
@@ -484,7 +509,8 @@ def test_adjusted_estimate_is_the_interacted_regression_coefficient(adjusted):
 
 def test_slopes_that_differ_add_the_population_term(adjusted):
     df, raw = adjusted
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     i = len(t.looks) - 1
     _, var, _, _, _ = _lin_by_hand(raw, i)
     w = {a: np.concatenate(raw[a][0]) for a in ("Control", "B")}
@@ -504,11 +530,13 @@ def test_slopes_that_differ_add_the_population_term(adjusted):
 
 
 def test_an_informative_covariate_lowers_the_variance():
-    df, _ = _adjusted_frame(np.random.default_rng(7), days=4, daily=3000, shares=(1.0, 1.0))
+    df, _ = _adjusted_frame(np.random.default_rng(
+        7), days=4, daily=3000, shares=(1.0, 1.0))
     run = lambda d: SequentialEngine().process_mean_trajectory(  # noqa: E731
         d, mde=0.01, alpha=ALPHA, beta=BETA)[0]
     adj = run(df)
-    plain = run(df.drop(columns=["sum_covariate", "sum_covariate_sq", "sum_covariate_cross"]))
+    plain = run(
+        df.drop(columns=["sum_covariate", "sum_covariate_sq", "sum_covariate_cross"]))
     assert plain.analysis_settings.metric_kind == MetricKind.MEAN
     for a, p in zip(adj.looks, plain.looks):
         assert a.variance < p.variance
@@ -539,7 +567,8 @@ def test_a_covariate_constant_in_one_arm_leaves_its_plain_mean(adjusted):
     df.loc[ctrl, "sum_covariate"] = df.loc[ctrl, "units"] * 2.0
     df.loc[ctrl, "sum_covariate_sq"] = df.loc[ctrl, "units"] * 4.0
     df.loc[ctrl, "sum_covariate_cross"] = df.loc[ctrl, "sum"] * 2.0
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     for look in t.looks:
         assert look.control_estimate == pytest.approx(look.control_sum / look.control_units,
                                                       rel=1e-12)
@@ -554,7 +583,8 @@ def test_gsd_adjusted_relative_interval_has_the_covariance():
         if not math.isfinite(look.z_bound):
             continue
         _, var, (m_v, m_c), (var_v, var_c), cov = _lin_by_hand(raw, i)
-        assert look.z_score == pytest.approx(look.observed_diff / math.sqrt(var), rel=1e-8)
+        assert look.z_score == pytest.approx(
+            look.observed_diff / math.sqrt(var), rel=1e-8)
         fl = fieller_interval(m_v, m_c, var_v, var_c, cov, look.z_bound)
         assert look.ci_relative_low == pytest.approx(fl.low - 1, rel=1e-8)
         assert look.ci_relative_high == pytest.approx(fl.high - 1, rel=1e-8)
@@ -567,7 +597,8 @@ def test_gsd_adjusted_relative_interval_has_the_covariance():
 
 def test_adjusted_looks_carry_the_covariate_sums(adjusted):
     df, _ = adjusted
-    (t,) = SequentialEngine().process_mean_trajectory(df, mde=0.01, alpha=ALPHA, beta=BETA)
+    (t,) = SequentialEngine().process_mean_trajectory(
+        df, mde=0.01, alpha=ALPHA, beta=BETA)
     look = t.looks[-1]
     last = df[(df["variant_name"] == "B")].iloc[-1]
     assert look.sum_covariate == pytest.approx(last["sum_covariate"])

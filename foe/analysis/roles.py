@@ -34,8 +34,10 @@ def specs_of(metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]],
     if metrics is None:
         return {}
     if isinstance(metrics, (MetricSpec, dict)) or not isinstance(metrics, Sequence):
-        raise ValueError("metrics takes a list of MetricSpec (or dicts of their fields).")
-    specs = [m if isinstance(m, MetricSpec) else MetricSpec.model_validate(m) for m in metrics]
+        raise ValueError(
+            "metrics takes a list of MetricSpec (or dicts of their fields).")
+    specs = [m if isinstance(m, MetricSpec)
+                             else MetricSpec.model_validate(m) for m in metrics]
     _check_metrics(primary, specs, None)
     return {s.name: s for s in specs}
 
@@ -99,7 +101,8 @@ def _deviations(plan: AnalysisPlan, names: Mapping[str, MetricRole]) -> List[Pla
                                      flag=RiskFlag.METRIC_ADDED_POST_HOC))
     for name, role in planned.items():
         if name not in names:
-            out.append(PlanDeviation(field=f"metrics.{name}", planned=role.value, used=None))
+            out.append(PlanDeviation(
+                field=f"metrics.{name}", planned=role.value, used=None))
     return out
 
 
@@ -117,7 +120,8 @@ def attach(
     guardrails = dict(guardrails or {})
     for label, value in (("secondary", secondary), ("guardrails", guardrails)):
         if not all(isinstance(k, str) and k for k in value):
-            raise ValueError(f"{label} maps metric names (non-empty strings) to results.")
+            raise ValueError(
+                f"{label} maps metric names (non-empty strings) to results.")
     both = sorted(set(secondary) & set(guardrails))
     if both:
         raise ValueError(f"metrics {both} are both secondary and guardrail.")
@@ -127,7 +131,8 @@ def attach(
              **{n: MetricRole.GUARDRAIL for n in guardrails}}
     specs = _resolve(names, specs_of(metrics, primary), plan)
     if metric_correction is not None and not secondary:
-        raise ValueError("metric_correction applies to secondary metrics; none were given.")
+        raise ValueError(
+            "metric_correction applies to secondary metrics; none were given.")
     correction = _correction(metric_correction, plan) if secondary else None
 
     alpha = result.analysis_settings.alpha

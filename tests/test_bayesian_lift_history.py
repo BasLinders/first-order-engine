@@ -63,7 +63,8 @@ def test_fit_reports_its_size_and_likelihood():
     assert prior.n_experiments == 40
     assert prior.scales == MIXTURE_SCALES
     assert sum(prior.weights) == pytest.approx(1.0)
-    assert prior.log_likelihood == pytest.approx(marginal_loglik(rows, prior.weights), abs=1e-9)
+    assert prior.log_likelihood == pytest.approx(
+        marginal_loglik(rows, prior.weights), abs=1e-9)
 
 
 def _lik(rows):
@@ -156,7 +157,8 @@ def test_mixture_density_is_the_weighted_sum():
     x = np.array([-0.1, 0.0, 0.02, 0.3])
     want = np.log(0.3 * norm.pdf(x, 0, 0.01) + 0.7 * norm.pdf(x, 0, 0.05))
     assert np.allclose(lift_prior_logpdf(prior, x), want)
-    assert prior.std_log_lift == pytest.approx(np.sqrt(0.3 * 0.01 ** 2 + 0.7 * 0.05 ** 2))
+    assert prior.std_log_lift == pytest.approx(
+        np.sqrt(0.3 * 0.01 ** 2 + 0.7 * 0.05 ** 2))
 
 
 # --- In the engine ---
@@ -165,7 +167,8 @@ DATA = ExperimentInput(visitors=[5000, 5000], conversions=[250, 280])
 
 
 def test_one_scale_mixture_weights_like_the_normal_prior():
-    samples = np.random.default_rng(0).beta([[250], [280]], [[4750], [4720]], size=(2, 5000))
+    samples = np.random.default_rng(0).beta(
+        [[250], [280]], [[4750], [4720]], size=(2, 5000))
     a = joint_lift_weights(samples, MixtureLiftPrior(scales=(0.05,), weights=(1.0,)))
     b = joint_lift_weights(samples, LiftPrior(0.0, 0.05))
     assert np.allclose(a, b)
@@ -202,8 +205,10 @@ def test_draws_stop_at_the_cap():
 
 def test_top_up_is_seeded():
     prior = MixtureLiftPrior(scales=(0.01, 0.02), weights=(0.5, 0.5))
-    a = BayesianEngine().run_probability_analysis(DATA, lift_prior=prior, n_samples=10_000, seed=9)
-    b = BayesianEngine().run_probability_analysis(DATA, lift_prior=prior, n_samples=10_000, seed=9)
+    a = BayesianEngine().run_probability_analysis(
+        DATA, lift_prior=prior, n_samples=10_000, seed=9)
+    b = BayesianEngine().run_probability_analysis(
+        DATA, lift_prior=prior, n_samples=10_000, seed=9)
     assert a[0].model_dump() == b[0].model_dump()
 
 
@@ -226,7 +231,8 @@ def test_settings_echo_carries_the_mixture():
     assert echo.mean_log_lift == 0.0
     assert echo.std_log_lift == pytest.approx(prior.std_log_lift)
     assert r.analysis_settings.n_samples == 10_000
-    assert json.loads(r.model_dump_json())["analysis_settings"]["lift_prior"]["scales"] == [0.01, 0.02]
+    assert json.loads(r.model_dump_json())[
+                      "analysis_settings"]["lift_prior"]["scales"] == [0.01, 0.02]
 
 
 def test_uplift_draws_and_projection_accept_a_mixture():
@@ -251,7 +257,8 @@ def test_facade_takes_a_fitted_prior():
     direct = BayesianEngine().run_probability_analysis(
         DATA, lift_prior=MixtureLiftPrior(prior.scales, prior.weights), n_samples=10_000, seed=3,
     )[0]
-    assert res.comparisons[0].prob_beat_control == pytest.approx(direct.prob_beat_control)
+    assert res.comparisons[0].prob_beat_control == pytest.approx(
+        direct.prob_beat_control)
 
 
 def test_facade_takes_scales_and_weights_as_a_dict():

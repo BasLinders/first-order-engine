@@ -38,4 +38,5 @@ class MetricKind(str, Enum):
     ADJUSTED_MEAN = "adjusted_mean"
 
 
-__all__ = ["GSDSpendingMethod", "GroupSequentialStatus", "MetricKind", "SequentialStatus"]
+__all__ = ["GSDSpendingMethod", "GroupSequentialStatus",
+    "MetricKind", "SequentialStatus"]

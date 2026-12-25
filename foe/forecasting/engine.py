@@ -362,7 +362,8 @@ class ForecastingEngine:
         def holdout_mae(yearly: bool) -> float:
             h = holdout_length(len(fit_df), config.periods)
             head, tail = fit_df.iloc[:-h], fit_df.iloc[-h:]
-            m = cls._model(config, holidays_df, regressor_cols, yearly, uncertainty_samples=0)
+            m = cls._model(config, holidays_df, regressor_cols,
+                           yearly, uncertainty_samples=0)
             try:
                 m.fit(head, seed=config.seed, algorithm=MAP_OPTIMIZER)
                 yhat = m.predict(tail.drop(columns="y"))["yhat"].to_numpy()
@@ -391,7 +392,8 @@ class ForecastingEngine:
         last_ds = train_df["ds"].max()
         future_index = cls._future_index(last_ds, config.periods, config.granularity)
         for reg in regressor_cols:
-            cls._validate_regressor_horizon_coverage(reg, future_regressors, future_index)
+            cls._validate_regressor_horizon_coverage(
+                reg, future_regressors, future_index)
 
         with seeded(config.seed):
             if posterior:

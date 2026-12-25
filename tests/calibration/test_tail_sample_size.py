@@ -37,7 +37,8 @@ VALUES_PER_CHUNK = 4_000_000
 EXCESS = 0.4  # measured excess over eps at eps = 0.005, derivation note §5.3
 CONVERSION = 0.05
 
-DISTRIBUTIONS = (("lognormal", 0.5), ("lognormal", 1.0), ("gamma", 0.25), ("zi_lognormal", 0.75))
+DISTRIBUTIONS = (("lognormal", 0.5), ("lognormal", 1.0),
+                 ("gamma", 0.25), ("zi_lognormal", 0.75))
 RATIOS = (4.0, 9.0)
 TOLERANCES = (0.4, 0.2)
 GRID = [(kind, p, ratio, tol) for (kind, p), ratio, tol in
@@ -75,7 +76,8 @@ def _arm(rng, kind, p, n):
     for start in range(0, REPS, batch):
         stop = min(REPS, start + batch)
         size = (stop - start, n)
-        x = rng.lognormal(0.0, p, size) if kind == "lognormal" else rng.gamma(p, 1.0, size)
+        x = rng.lognormal(
+            0.0, p, size) if kind == "lognormal" else rng.gamma(p, 1.0, size)
         m = x.mean(axis=1)
         means[start:stop] = m
         variances[start:stop] = ((x - m[:, None]) ** 2).sum(axis=1) / (n - 1)
@@ -94,7 +96,8 @@ def _tails(rng, kind, p, n_x, n_y):
 
 
 def _record(report, claim, kind, estimate, cid, seed, slack):
-    row = evaluate(ENGINE, claim, kind, ALPHA / 2, estimate, REPS, seed, cid, slack=slack)
+    row = evaluate(ENGINE, claim, kind, ALPHA / 2,
+                   estimate, REPS, seed, cid, slack=slack)
     report.append(row)
     assert row.passed is not False, row.message()
 

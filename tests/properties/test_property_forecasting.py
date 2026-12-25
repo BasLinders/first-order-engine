@@ -27,7 +27,8 @@ from foe.pretest.forecasting import TrafficForecastingEngine
 logging.getLogger("cmdstanpy").setLevel(logging.WARNING)
 logging.getLogger("prophet").setLevel(logging.WARNING)
 
-CONFIG = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=30)
+CONFIG = ForecastingEngineConfig(
+    date_col="date", conversions_col="conversions", periods=30)
 FEW = settings(max_examples=2)
 
 
@@ -103,7 +104,8 @@ def test_a_fit_leaves_the_callers_random_state_as_it_was(method):
     ForecastingEngine.fit(_history(0), ForecastingEngineConfig(
         date_col="date", conversions_col="conversions", periods=30, interval_method=method))
     after = np.random.get_state()
-    assert before[0] == after[0] and np.array_equal(before[1], after[1]) and before[2:] == after[2:]
+    assert before[0] == after[0] and np.array_equal(
+        before[1], after[1]) and before[2:] == after[2:]
 
 
 # --------------------------------------------------------------------- #
@@ -111,7 +113,8 @@ def test_a_fit_leaves_the_callers_random_state_as_it_was(method):
 # --------------------------------------------------------------------- #
 
 # periods=14 lets the cross-validation run on 60 days (it needs three horizons of history).
-CV_CONFIG = ForecastingEngineConfig(date_col="date", conversions_col="conversions", periods=14)
+CV_CONFIG = ForecastingEngineConfig(
+    date_col="date", conversions_col="conversions", periods=14)
 
 
 @pytest.mark.parametrize("values,config", [

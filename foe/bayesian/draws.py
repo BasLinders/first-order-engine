@@ -152,7 +152,8 @@ def weighted_draws(
     """
     if isinstance(lift_prior, MixtureLiftPrior) and len(visitors) >= 2:
         a_post = priors[0] + np.asarray(conversions, dtype=float)
-        b_post = priors[1] + np.asarray(visitors, dtype=float) - np.asarray(conversions, dtype=float)
+        b_post = priors[1] + np.asarray(visitors, dtype=float) - \
+                                        np.asarray(conversions, dtype=float)
         if conflict.applicable(a_post, b_post):
             return _conflict_draws(visitors, conversions, a_post, b_post, lift_prior,
                                    n_samples, seed)
@@ -182,7 +183,8 @@ def _conflict_draws(visitors, conversions, a_post, b_post, lift_prior, n_samples
     order = conflict.canonical_order(visitors, conversions)
     a, b = a_post[order], b_post[order]
     keys = [int(v) for i in order for v in (visitors[i], conversions[i])]
-    rng = np.random.default_rng(np.random.SeedSequence([int(seed), *keys, CONFLICT_STREAM]))
+    rng = np.random.default_rng(np.random.SeedSequence(
+        [int(seed), *keys, CONFLICT_STREAM]))
     mix = conflict.laplace_mixture(a, b, lift_prior)
     inverse = np.argsort(order)
     samples, log_w = conflict.draw(rng, a, b, lift_prior, mix, n_samples)

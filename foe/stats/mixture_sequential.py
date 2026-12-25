@@ -70,7 +70,8 @@ def mixture_llr_rate(x, n, baseline: float, theta, tau: float) -> np.ndarray:
     (baseline + theta)(1 - baseline - theta) / n. n = 0 gives 0. At theta = 0 it equals the
     engine's one-sample statistic.
     """
-    x, n, theta = np.broadcast_arrays(*(np.asarray(a, dtype=float) for a in (x, n, theta)))
+    x, n, theta = np.broadcast_arrays(
+        *(np.asarray(a, dtype=float) for a in (x, n, theta)))
     ok = n > 0
     ns = np.where(ok, n, 1.0)
     p = baseline + theta
@@ -89,7 +90,8 @@ def _limits(f, args, bound: float, start: np.ndarray, end: np.ndarray) -> np.nda
     bracket is returned, where f < bound: the interval stays inside {f < bound}, so it excludes
     a point exactly when the test's statistic there has reached the bound.
     """
-    start, end = np.broadcast_arrays(np.asarray(start, dtype=float), np.asarray(end, dtype=float))
+    start, end = np.broadcast_arrays(np.asarray(
+        start, dtype=float), np.asarray(end, dtype=float))
     edge = end - np.copysign(_EDGE, end - start)
     search = ((edge - start) * (end - start) > 0) & (f(edge, *args) >= bound)
     inner, outer = start.copy(), edge.copy()
@@ -115,7 +117,8 @@ def mixture_intervals_difference(
         *(np.atleast_1d(np.asarray(a, dtype=float)) for a in (x_var, n_var, x_ctrl, n_ctrl))
     )
     ok = (n_var > 0) & (n_ctrl > 0)
-    d = np.where(ok, x_var / np.where(ok, n_var, 1.0) - x_ctrl / np.where(ok, n_ctrl, 1.0), 0.0)
+    d = np.where(ok, x_var / np.where(ok, n_var, 1.0) - \
+                 x_ctrl / np.where(ok, n_ctrl, 1.0), 0.0)
 
     def f(t, xv, nv, xc, nc):
         return mixture_llr_difference(xv, nv, xc, nc, t, tau)
@@ -133,7 +136,8 @@ def mixture_intervals_rate(
     outward from the observed difference; within [-baseline, 1 - baseline]. n = 0 gives that
     whole range.
     """
-    x, n = np.broadcast_arrays(*(np.atleast_1d(np.asarray(a, dtype=float)) for a in (x, n)))
+    x, n = np.broadcast_arrays(
+        *(np.atleast_1d(np.asarray(a, dtype=float)) for a in (x, n)))
     ok = n > 0
     d = np.where(ok, x / np.where(ok, n, 1.0) - baseline, 0.0)
 

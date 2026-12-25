@@ -81,12 +81,14 @@ def test_reduction_factor_keeps_the_standardized_skewness():
     low, high = score_interval_difference(x1, n1, x2, n2, Z95, phi)
     low1, high1 = score_interval_difference(x1, n1, x2, n2, Z95)
     assert high - low < high1 - low1
-    assert score_z_difference(x1, n1, x2, n2, 0.0, phi) == pytest.approx(scaled, abs=1e-9)
+    assert score_z_difference(
+        x1, n1, x2, n2, 0.0, phi) == pytest.approx(scaled, abs=1e-9)
 
 
 @pytest.mark.parametrize("alternative", list(AlternativeHypothesis))
 def test_run_synthesis_uses_the_score_test_and_intervals(alternative):
-    data = ExperimentInput(visitors=[5000, 1250], conversions=[50, 6], alternative=alternative)
+    data = ExperimentInput(visitors=[5000, 1250], conversions=[
+                           50, 6], alternative=alternative)
     r = run_synthesis(data)[0]
     z = float(two_sample_score_z(6, 1250, 50, 5000))
     expected = {
@@ -106,23 +108,27 @@ def test_run_synthesis_uses_the_score_test_and_intervals(alternative):
     assert r.ci_diff == pytest.approx((low, high), rel=1e-12)
     assert r.ci_relative == pytest.approx((r_low - 1, r_high - 1), rel=1e-12)
     # Unpooled SE, reported as a description of the estimate.
-    assert r.standard_error == pytest.approx(math.sqrt(0.01 * 0.99 / 5000 + 0.0048 * 0.9952 / 1250))
+    assert r.standard_error == pytest.approx(
+        math.sqrt(0.01 * 0.99 / 5000 + 0.0048 * 0.9952 / 1250))
 
 
 def test_run_synthesis_less_direction_with_a_small_challenger():
     # 1% against 0.56% with 5,000 : 1,250 visitors: the Wald z called this significant
     # ("less", p = 0.0414); the score test does not (p = 0.0662).
-    data = ExperimentInput(visitors=[5000, 1250], conversions=[50, 7], alternative="less")
+    data = ExperimentInput(visitors=[5000, 1250], conversions=[
+                           50, 7], alternative="less")
     r = run_synthesis(data)[0]
     assert not r.is_significant and r.p_value == pytest.approx(0.0662, abs=1e-4)
     assert r.ci_diff[1] > 0 and r.ci_relative[1] > 0
 
 
 def test_run_synthesis_sidak_alpha_reaches_the_intervals():
-    data = ExperimentInput(visitors=[4000, 4000, 4000, 4000], conversions=[200, 240, 210, 260])
+    data = ExperimentInput(visitors=[4000, 4000, 4000, 4000],
+                           conversions=[200, 240, 210, 260])
     alpha = 1 - 0.95 ** (1 / 3)
     for r, x in zip(run_synthesis(data), (240, 210, 260)):
-        low, high = score_interval_difference(x, 4000, 200, 4000, norm.ppf(1 - alpha / 2))
+        low, high = score_interval_difference(
+            x, 4000, 200, 4000, norm.ppf(1 - alpha / 2))
         assert r.ci_diff == pytest.approx((low, high), rel=1e-12)
         assert r.is_significant == (low > 0 or high < 0)
 
@@ -145,7 +151,8 @@ REFERENCE_LIMITS = [
 def test_limits_with_very_unequal_arms_match_a_60_digit_reference(counts, side, limit):
     x1, n1, x2, n2 = counts
     z = 1.959963984540054
-    assert score_interval_difference(x1, n1, x2, n2, z)[side] == pytest.approx(limit, abs=1e-10)
+    assert score_interval_difference(x1, n1, x2, n2, z)[
+                                     side] == pytest.approx(limit, abs=1e-10)
     swapped = score_interval_difference(x2, n2, x1, n1, z)
     complement = score_interval_difference(n1 - x1, n1, n2 - x2, n2, z)
     for mirror in (swapped, complement):

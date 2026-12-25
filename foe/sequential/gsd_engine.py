@@ -165,7 +165,8 @@ class GSDEngine:
             p = repeated_p(
                 [float(info[i]) for i in looks],
                 [float(t[i]) for i in looks],
-                lambda a, s: self.lan_demets_alpha_spent(a, s, spending_method, alternative),
+                lambda a, s: self.lan_demets_alpha_spent(
+                    a, s, spending_method, alternative),
                 float(abs(z_score[last]) if two_sided else sign * z_score[last]),
                 2 if two_sided else 1,
                 alpha,
@@ -377,7 +378,8 @@ def _interval(rows, row: int, bounds, baseline_cr, alternative) -> dict:
     ends = repeated_interval(
         c["conversions"], c["visitors"], c.get("control_conversions"),
         c.get("control_visitors"), baseline_cr,
-        float(bounds[row]) if row >= 0 else math.inf, AlternativeHypothesis(alternative).value,
+        float(bounds[row]) if row >= 0 else math.inf, AlternativeHypothesis(
+            alternative).value,
     )
     keys = ("ci_diff_low", "ci_diff_high", "ci_relative_low", "ci_relative_high")
     return {k: float(v) for k, v in zip(keys, ends)}

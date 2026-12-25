@@ -18,7 +18,8 @@ DIFF, RATIO = eu.DIFFERENCE, eu.RATIO
 
 
 def _brute_region(n1, n2, theta, kind, t_obs, upper):
-    t = eu.score(np.arange(n1 + 1)[:, None], n1, np.arange(n2 + 1)[None, :], n2, theta, kind)
+    t = eu.score(np.arange(n1 + 1)[:, None], n1,
+                 np.arange(n2 + 1)[None, :], n2, theta, kind)
     tol = eu.TIE_TOL * max(1.0, abs(t_obs))
     return (t >= t_obs - tol) if upper else (t <= t_obs + tol)
 
@@ -35,7 +36,8 @@ def test_staircase_region_equals_all_tables(n1, n2):
         for upper in (True, False):
             cut = eu.region_cut(n1, n2, theta, kind, t_obs, upper)[:, None]
             stair = (x2_axis < cut) if upper else (x2_axis >= cut)
-            np.testing.assert_array_equal(stair, _brute_region(n1, n2, theta, kind, t_obs, upper))
+            np.testing.assert_array_equal(
+                stair, _brute_region(n1, n2, theta, kind, t_obs, upper))
 
 
 @pytest.mark.parametrize(

@@ -141,7 +141,8 @@ def stats_from_sums(sums, unit: AnalysisUnit) -> ArmStats:
     for name in ("units", "positive_units", "negative_units"):
         value = float(sums[name])
         if not (value >= 0 and value == int(value)):
-            raise ValueError(f"{name} must be a whole number at least 0, got {sums[name]!r}.")
+            raise ValueError(
+                f"{name} must be a whole number at least 0, got {sums[name]!r}.")
         counts.append(int(value))
     n, k, neg = counts
     if k + neg > n:
@@ -232,7 +233,8 @@ def posterior(n: int, mean: float, variance: float, prior: Optional[NormalInvers
     kappa = prior.kappa0 + n
     mu = (prior.kappa0 * prior.mu0 + n * mean) / kappa
     nu = prior.nu0 + n
-    nu_s2 = prior.nu0 * prior.sigma0_sq + ss + prior.kappa0 * n / kappa * (mean - prior.mu0) ** 2
+    nu_s2 = prior.nu0 * prior.sigma0_sq + ss + \
+        prior.kappa0 * n / kappa * (mean - prior.mu0) ** 2
     return mu, kappa, nu, nu_s2
 
 

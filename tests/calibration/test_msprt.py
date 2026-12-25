@@ -114,8 +114,10 @@ def test_false_positives_two_sample(calibration_report, p0, daily, days, mde_rel
         np.random.default_rng(seed), p0, daily, days, (mde_rel * p0) ** 2, ratio, k, 0.0
     )
     crossed = (llr >= upper).any(axis=(1, 2)).mean()
-    _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
-    _levels(calibration_report, llr.max(axis=(1, 2)), k, dict(design="two_sample", **grid), seed)
+    _record(calibration_report, "false_positive_rate",
+            AT_MOST, ALPHA, crossed, cid, seed)
+    _levels(calibration_report, llr.max(axis=(1, 2)),
+            k, dict(design="two_sample", **grid), seed)
     if k == 1:
         ref = cell_id(ENGINE, "peeking_fixed_horizon_z", design="two_sample", **grid)
         peeked = (np.abs(z) >= norm.ppf(1 - ALPHA / 2)).any(axis=1).mean()
@@ -136,8 +138,10 @@ def test_false_positives_one_sample(calibration_report, p0, daily, days, mde_rel
     )
     upper, _ = SequentialEngine.calculate_boundaries(ALPHA, BETA, 1)
     crossed = (llr >= upper).any(axis=1).mean()
-    _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, crossed, cid, seed)
-    _levels(calibration_report, llr.max(axis=1), 1, dict(design="one_sample", **grid), seed)
+    _record(calibration_report, "false_positive_rate",
+            AT_MOST, ALPHA, crossed, cid, seed)
+    _levels(calibration_report, llr.max(axis=1), 1,
+            dict(design="one_sample", **grid), seed)
 
 
 def _levels(report, max_llr, k, grid, seed):
@@ -151,7 +155,8 @@ def _levels(report, max_llr, k, grid, seed):
 @pytest.mark.parametrize("p0,daily,days,mde_rel,lift", INTERVAL_GRID)
 def test_always_valid_interval_coverage(calibration_report, p0, daily, days, mde_rel, lift):
     grid = dict(p0=p0, daily=daily, days=days, mde_rel=mde_rel, lift=lift)
-    cid = cell_id(ENGINE, "always_valid_interval_noncoverage", design="two_sample", **grid)
+    cid = cell_id(ENGINE, "always_valid_interval_noncoverage",
+                  design="two_sample", **grid)
     seed = seed_for(cid)
     rng = np.random.default_rng(seed)
     theta = lift * p0

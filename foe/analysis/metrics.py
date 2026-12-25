@@ -101,7 +101,8 @@ def read(result: Any, scale: EffectScale, name: str) -> Source:
 def _given(effects: List[MetricEffect], scale: EffectScale, name: str) -> Source:
     wrong = [e.variant for e in effects if e.scale != scale]
     if wrong:
-        raise ValueError(f"metric {name!r}: effects of {wrong} are not on the {scale.value} scale.")
+        raise ValueError(
+            f"metric {name!r}: effects of {wrong} are not on the {scale.value} scale.")
     return Source(effects, None, False, [])
 
 
@@ -197,7 +198,8 @@ def _trajectory(c, scale: EffectScale, name: str, path: str) -> Tuple[MetricEffe
     e_value = math.exp(min(look.llr, 700.0)) if mixture else None
     return MetricEffect(
         variant=c.variant_name, control=c.control_name, scale=scale,
-        estimate=getattr(look, "observed_diff", None) if scale == EffectScale.DIFFERENCE else None,
+        estimate=getattr(look, "observed_diff",
+                         None) if scale == EffectScale.DIFFERENCE else None,
         ci=ci, alpha_side=side if ci is not None else None, p_value=p, e_value=e_value,
         field=field,
     ), one_sided
@@ -219,7 +221,8 @@ def _continuous(r: ContinuousMetricResult, scale: EffectScale, name: str) -> Sou
     for i, m in enumerate(rows):
         side = (1.0 - m.confidence_level) / 2.0
         if scale == EffectScale.DIFFERENCE:
-            ci, estimate, field = (m.ci_low, m.ci_high), m.mean_diff, f"mean_comparisons[{i}].ci_low"
+            ci, estimate, field = (
+                m.ci_low, m.ci_high), m.mean_diff, f"mean_comparisons[{i}].ci_low"
         else:
             ci = (m.ratio_ci_low - 1.0, m.ratio_ci_high - 1.0)
             estimate, field = m.ratio - 1.0, f"mean_comparisons[{i}].ratio_ci_low"
@@ -331,7 +334,8 @@ def secondary_metrics(
             name=name, direction=spec.direction, scale=spec.scale, effects=effects,
             adjusted_p_values=values,
             significant=[None if v is None else v <= alpha for v in values],
-            rope_status=None if spec.rope is None else [_rope_status(e, spec) for e in effects],
+            rope_status=None if spec.rope is None else [
+                _rope_status(e, spec) for e in effects],
             risk_flags=ordered_flags(source.flags),
         ))
     return out

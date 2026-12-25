@@ -128,13 +128,15 @@ def check_error(report, days, amplitude, reps):
     row = evaluate(ENGINE, "median_error", AT_MOST, min(on, off), default, reps,
                    _cell_seed(days, amplitude), cid, slack=ERROR_MARGIN, se=0.0)
     report.append(row)
-    assert row.passed is not False, row.message() + f"; yearly on {on:.4f}, off {off:.4f}"
+    assert row.passed is not False, row.message(
+    ) + f"; yearly on {on:.4f}, off {off:.4f}"
 
 
 def check_coverage(report, days, amplitude, reps):
     rows = _cell(days, amplitude, reps)
     missed = 1.0 - rows[:, 3]
-    se = float(missed.std(ddof=1) / np.sqrt(reps)) or float(np.sqrt(MISS * (1 - MISS) / reps))
+    se = float(missed.std(ddof=1) / np.sqrt(reps)
+               ) or float(np.sqrt(MISS * (1 - MISS) / reps))
     kind = REFERENCE if (amplitude > 0 and days <= YEAR_DAYS) else AT_MOST
     cid = cell_id(ENGINE, "interval_miss", days=days, amplitude=amplitude)
     row = evaluate(ENGINE, "interval_miss", kind, MISS, float(missed.mean()), reps,

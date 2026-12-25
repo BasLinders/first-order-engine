@@ -79,7 +79,8 @@ def test_tukey_simultaneous_intervals():
         ("2", "4"): (0.13, 4.31),
         ("3", "4"): (0.97, 5.15),
     }
-    rows = ContinuousMetricEngine.tukey_hsd(list(LEVELS), list(LEVELS.values()), alpha=0.05)
+    rows = ContinuousMetricEngine.tukey_hsd(
+        list(LEVELS), list(LEVELS.values()), alpha=0.05)
     assert len(rows) == 6
     for r in rows:
         a, b = r.group_a, r.group_b
@@ -130,12 +131,14 @@ def test_levene_median():
     groups: dict = {}
     for diameter, batch in read_rows("gear.txt"):
         groups.setdefault(f"batch {int(batch):02d}", []).append(diameter)
-    exact = _exact_levene_median({k: [Fraction(v) for v in g] for k, g in groups.items()})
+    exact = _exact_levene_median({k: [Fraction(v) for v in g]
+                                 for k, g in groups.items()})
     assert exact == pytest.approx(1.7059177, abs=half_unit(7))
     assert abs(exact - 1.705910) == pytest.approx(7.7e-6, abs=1e-7)
 
     frame = _frame({k: [float(v) for v in g] for k, g in groups.items()})
-    result = ContinuousMetricEngine.run_comparison_suite(frame, ContinuousMetricConfig(kpi="kpi"))
+    result = ContinuousMetricEngine.run_comparison_suite(
+        frame, ContinuousMetricConfig(kpi="kpi"))
     assert result.levene_stat == pytest.approx(exact, rel=1e-12)
 
 

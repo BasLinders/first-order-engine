@@ -55,7 +55,8 @@ WORLDS = {
 }
 GATED_WORLDS = ("normal_0.02", "normal_0.05", "normal_0.15", "t1.3_0.005", "t2.3_0.02")
 GATE_CELLS = [(w, k) for w in GATED_WORLDS for k in (30, 100)]
-REFERENCE_CELLS = [(w, k) for w in WORLDS for k in (10, 30, 100) if (w, k) not in GATE_CELLS]
+REFERENCE_CELLS = [(w, k) for w in WORLDS for k in (
+    10, 30, 100) if (w, k) not in GATE_CELLS]
 
 
 def _gated(world, k):
@@ -97,7 +98,8 @@ def _screen(x0, x1, prior):
 
 def _engine_q(engine, x0, x1, prior):
     """The engine's prob_beat_control, and whether it carries the low-ESS flag."""
-    data = ExperimentInput(visitors=[VISITORS, VISITORS], conversions=[int(x0), int(x1)])
+    data = ExperimentInput(visitors=[VISITORS, VISITORS],
+                           conversions=[int(x0), int(x1)])
     r = engine.run_probability_analysis(data, lift_prior=prior, n_samples=N_SAMPLES)[0]
     return r.prob_beat_control, RiskFlag.LOW_EFFECTIVE_SAMPLE_SIZE in r.risk_flags
 
@@ -117,13 +119,16 @@ def _compute(world, k):
         lift = _lifts(world, NEW, rng)
         x0, x1 = _experiments(lift, VISITORS, rng)
         q = _screen(x0, x1, priors[h])
-        candidates += [(h, a, b, t) for a, b, t, s in zip(x0, x1, lift, q) if s >= SCREEN]
+        candidates += [(h, a, b, t)
+                        for a, b, t, s in zip(x0, x1, lift, q) if s >= SCREEN]
         if h < UNSCREENED // 10:
-            unscreened += [(h, a, b, t, s) for a, b, t, s in list(zip(x0, x1, lift, q))[:10]]
+            unscreened += [(h, a, b, t, s)
+                            for a, b, t, s in list(zip(x0, x1, lift, q))[:10]]
     picked = rng.permutation(len(candidates))[:ENGINE_CAP]
     screened = [(*_engine_q(engine, a, b, priors[h]), t > 0)
                 for h, a, b, t in (candidates[i] for i in picked)]
-    free = [(*_engine_q(engine, a, b, priors[h]), t > 0, s) for h, a, b, t, s in unscreened]
+    free = [(*_engine_q(engine, a, b, priors[h]), t > 0, s)
+             for h, a, b, t, s in unscreened]
     return {
         "candidates": len(candidates),
         "screened": np.asarray(screened, dtype=float).reshape(-1, 3),
@@ -162,7 +167,8 @@ def check_reports(report, world, k):
     m = int(hi.sum())
     per_1000 = 1000.0 * (m / max(q.size, 1)) * r["candidates"] / (HISTORIES * NEW)
     report.append(evaluate(
-        ENGINE, "reports_per_1000", REFERENCE, 0.0, per_1000, HISTORIES * NEW, _seed(world, k),
+        ENGINE, "reports_per_1000", REFERENCE, 0.0, per_1000, HISTORIES * \
+            NEW, _seed(world, k),
         cell_id(ENGINE, "reports_per_1000", world=world, k=k),
     ))
     report.append(evaluate(
@@ -174,7 +180,8 @@ def check_reports(report, world, k):
         return
     kind = AT_MOST if _gated(world, k) else REFERENCE
     row = evaluate(
-        ENGINE, "share_wrong_of_095_reports", kind, 0.05, float(1.0 - right[hi].mean()), m,
+        ENGINE, "share_wrong_of_095_reports", kind, 0.05, float(
+            1.0 - right[hi].mean()), m,
         _seed(world, k), cell_id(ENGINE, "share_wrong_of_095_reports", world=world, k=k),
     )
     report.append(row)
@@ -209,6 +216,7 @@ def check_screen(report, world, k):
     missed = int(((q >= 0.95) & (screen < SCREEN) & (flagged == 0)).sum())
     report.append(evaluate(
         ENGINE, "unflagged_reports_below_screen", REFERENCE, 0.0, float(missed), len(q),
-        _seed(world, k), cell_id(ENGINE, "unflagged_reports_below_screen", world=world, k=k),
+        _seed(world, k), cell_id(
+            ENGINE, "unflagged_reports_below_screen", world=world, k=k),
     ))
     assert missed == 0, f"{missed} reports below the screen in {world}, K={k}"

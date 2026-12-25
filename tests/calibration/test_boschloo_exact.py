@@ -58,7 +58,8 @@ LIFTS = (0.0, 0.1, 0.3)
 NUISANCE = np.linspace(0.001, 0.999, 999)
 
 DESIGNS = list(itertools.product(CONTROL_N, RATIOS, ALTERNATIVES, CHALLENGERS))
-INTERVAL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
+INTERVAL_GRID = list(itertools.product(
+    BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
 
 NUISANCE_POINTS = 1000
 # The engine's own intervals for every table: (control visitors, challenger visitors), two-sided.
@@ -177,12 +178,14 @@ def _all_tails(n0, n1, kind, theta):
     """Exact p-values P_U(theta) and P_L(theta) of every table, as arrays indexed [x0, x1]
     (control, challenger): the observed table's score region, summed over all tables at once in
     score order, maximized over a closed grid of NUISANCE_POINTS nuisance rates."""
-    t = eu.score(np.arange(n1 + 1)[:, None], n1, np.arange(n0 + 1)[None, :], n0, theta, kind)
+    t = eu.score(np.arange(n1 + 1)[:, None], n1,
+                 np.arange(n0 + 1)[None, :], n0, theta, kind)
     t = t.ravel()
     order = np.argsort(-t, kind="stable")
     ts = t[order]
     tol = eu.TIE_TOL * np.maximum(1.0, np.abs(ts))
-    last = np.searchsorted(-ts, -(ts - tol), side="right") - 1  # T >= t - tol up to here
+    last = np.searchsorted(-ts, -(ts - tol), side="right") - \
+                           1  # T >= t - tol up to here
     first = np.searchsorted(-ts, -(ts + tol), side="left")  # T <= t + tol from here
     lo, hi = eu.nuisance_range(theta, kind)
     q = np.linspace(lo, hi, NUISANCE_POINTS)
@@ -295,7 +298,8 @@ def test_tails_agree_with_the_engine(n0, ratio):
     for x0, x1 in zip(rng.integers(0, n0 // 2 + 1, 3), rng.integers(0, n1 // 2 + 1, 3)):
         ci_diff, ci_rel = _engine_intervals(int(x0), n0, int(x1), n1)
         for kind, theta in _truths(n0, n1):
-            low, high = ci_diff if kind == eu.DIFFERENCE else (ci_rel[0] + 1, ci_rel[1] + 1)
+            low, high = ci_diff if kind == eu.DIFFERENCE else (
+                ci_rel[0] + 1, ci_rel[1] + 1)
             up, down = _tails_at(n0, n1, kind, theta)
             if low > theta:
                 assert up[x0, x1] <= ALPHA / 2
@@ -334,7 +338,8 @@ def test_engine_interval_tails(calibration_report, p0, lift, interval, tail):
 
 
 @pytest.mark.parametrize(
-    "p0,n0,ratio,alternative", list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, ALTERNATIVES))
+    "p0,n0,ratio,alternative", list(itertools.product(
+        BASE_RATES, CONTROL_N, RATIOS, ALTERNATIVES))
 )
 def test_reference_rows(calibration_report, p0, n0, ratio, alternative):
     """Recorded, not gated: Boschloo's test and ci_diff disagreeing about the null."""

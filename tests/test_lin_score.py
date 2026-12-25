@@ -99,7 +99,8 @@ def test_population_term_adds_variance_only_when_slopes_differ():
     with_term = lin_score_interval_difference(a1, a0, Z975, spread)
     assert with_term[0] <= without[0] and with_term[1] >= without[1]
     same = binary_arm(np.zeros(10), np.r_[np.ones(2), np.zeros(8)])
-    assert lin_score_z(same, same, 0.1, 1.0, 5.0) == lin_score_z(same, same, 0.1, 1.0, 0.0)
+    assert lin_score_z(same, same, 0.1, 1.0, 5.0) == lin_score_z(
+        same, same, 0.1, 1.0, 0.0)
 
 
 def test_no_conversions_anywhere():
@@ -129,14 +130,16 @@ def _frame(seed=0, n=3000):
 
 def test_engine_one_sided_bound_matches_the_score():
     df = _frame()
-    two = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")[0]
+    two = FrequentistEngine.run_lin_adjustment(
+        df, "y", "pre", control_label="control")[0]
     greater = FrequentistEngine.run_lin_adjustment(
         df, "y", "pre", control_label="control", alternative=AlternativeHypothesis.GREATER)[0]
     less = FrequentistEngine.run_lin_adjustment(
         df, "y", "pre", control_label="control", alternative=AlternativeHypothesis.LESS)[0]
     assert math.isinf(greater.ci[1]) and math.isinf(less.ci[0])
     assert greater.ci[0] > two.ci[0] and less.ci[1] < two.ci[1]
-    assert min(greater.p_value, less.p_value) == pytest.approx(two.p_value / 2, rel=1e-12)
+    assert min(greater.p_value, less.p_value) == pytest.approx(
+        two.p_value / 2, rel=1e-12)
     for r in (two, greater, less):
         assert r.is_significant == (r.ci[0] > 0 or r.ci[1] < 0)
 
@@ -152,7 +155,8 @@ def test_engine_all_zero_outcome():
 def test_engine_exactly_fit_binary_variant_is_undefined():
     df = _frame()
     m = df["pre"].mean()
-    stray = pd.DataFrame({"variant": ["Z", "Z"], "pre": [m - 1.5, m + 1.5], "y": [0.0, 1.0]})
+    stray = pd.DataFrame({"variant": ["Z", "Z"], "pre": [
+                         m - 1.5, m + 1.5], "y": [0.0, 1.0]})
     res = {r.variant: r for r in FrequentistEngine.run_lin_adjustment(
         pd.concat([df, stray], ignore_index=True), "y", "pre", control_label="control")}
     z = res["Z"]
@@ -168,9 +172,11 @@ def test_continuous_outcome_offset_keeps_lift_and_p(offset, rel):
     rng = np.random.default_rng(7)
     n = 2000
     pre = rng.normal(50.0, 10.0, 2 * n)
-    y = 100.0 + 0.5 * pre + np.r_[np.zeros(n), np.full(n, 1.2)] + rng.normal(0.0, 10.0, 2 * n)
+    y = 100.0 + 0.5 * pre + \
+        np.r_[np.zeros(n), np.full(n, 1.2)] + rng.normal(0.0, 10.0, 2 * n)
     df = pd.DataFrame({"variant": ["control"] * n + ["b"] * n, "pre": pre, "y": y})
-    base = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")[0]
+    base = FrequentistEngine.run_lin_adjustment(
+        df, "y", "pre", control_label="control")[0]
     moved = FrequentistEngine.run_lin_adjustment(
         df.assign(y=y + offset), "y", "pre", control_label="control")[0]
     assert moved.absolute_lift == pytest.approx(base.absolute_lift, rel=rel)

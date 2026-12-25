@@ -54,7 +54,8 @@ def _same_trajectory(a, b, method, rel=0.0):
     assert len(a.looks) == len(b.looks)
     for la, lb in zip(a.looks, b.looks):
         assert la.measurement_date == lb.measurement_date
-        assert_fields(la, lb, _look_fields(method), rel=rel, abs_tol=0.0 if rel == 0.0 else 1e-12)
+        assert_fields(la, lb, _look_fields(method), rel=rel,
+                      abs_tol=0.0 if rel == 0.0 else 1e-12)
 
 
 # --------------------------------------------------------------------- #

@@ -68,7 +68,8 @@ def dagostino_k2(n, skewness, kurtosis):
     sqrt_beta1 = 6.0 * (n * n - 5 * n + 2) / ((n + 7) * (n + 9)) * np.sqrt(
         6.0 * (n + 3) * (n + 5) / (n * (n - 2) * (n - 3))
     )
-    big_a = 6.0 + 8.0 / sqrt_beta1 * (2.0 / sqrt_beta1 + np.sqrt(1.0 + 4.0 / sqrt_beta1 ** 2))
+    big_a = 6.0 + 8.0 / sqrt_beta1 * \
+        (2.0 / sqrt_beta1 + np.sqrt(1.0 + 4.0 / sqrt_beta1 ** 2))
     term1 = 1.0 - 2.0 / (9.0 * big_a)
     denom = 1.0 + x * np.sqrt(2.0 / (big_a - 4.0))
     with np.errstate(divide="ignore", invalid="ignore"):

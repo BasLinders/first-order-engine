@@ -83,7 +83,8 @@ def _check_arms(sums: Sequence[RatioSums], control_label: Optional[str]) -> None
     if len(set(labels)) != len(labels):
         raise ValueError(f"Arm labels must be unique, got {labels}.")
     if control_label is not None and str(control_label) not in labels:
-        raise ValueError(f"control_label '{control_label}' is not one of the arms {labels}.")
+        raise ValueError(
+            f"control_label '{control_label}' is not one of the arms {labels}.")
     if control_label is None and len(labels) > 2:
         raise ValueError(
             "A ratio test with 3 or more arms needs control_label: each arm is tested "

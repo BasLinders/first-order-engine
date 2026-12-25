@@ -63,10 +63,12 @@ RATIOS = (1.0, 0.25)  # challenger visitors per control visitor: 50/50 and 20/80
 CHALLENGERS = (1, 3)
 
 GRID = list(
-    itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES, RATIOS, CHALLENGERS)
+    itertools.product(BASE_RATES, DAILY, DAYS, METHODS,
+                      ALTERNATIVES, RATIOS, CHALLENGERS)
 )
 
-ONE_SAMPLE_GRID = list(itertools.product(BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES))
+ONE_SAMPLE_GRID = list(itertools.product(
+    BASE_RATES, DAILY, DAYS, METHODS, ALTERNATIVES))
 LEVELS = (0.001, 0.01, 0.1, 0.2)  # repeated p-value levels besides alpha
 INTERVAL_GRID = list(itertools.product(
     (0.05, 0.20), (200, 2_000), DAYS, METHODS, ("two-sided", "greater"), (0.0, 0.1, 0.3)
@@ -145,7 +147,8 @@ def test_false_positives_binomial(
     x_c = np.cumsum(rng.binomial(daily, p0, (REPS, days)), axis=1).astype(float)
     crossed = np.zeros(REPS, dtype=bool)
     at_level = {s: np.zeros(REPS, dtype=bool) for s in LEVELS}
-    level_bounds = {s: _bounds(daily, days, method, alternative, ratio, k, s) for s in LEVELS}
+    level_bounds = {s: _bounds(daily, days, method, alternative,
+                               ratio, k, s) for s in LEVELS}
     rows = np.arange(REPS)
     for _ in range(k):
         x_v = np.cumsum(rng.binomial(dv, p0, (REPS, days)), axis=1).astype(float)
@@ -162,7 +165,8 @@ def test_false_positives_binomial(
     calibration_report.append(row)
     assert row.passed, row.message()
     for s in LEVELS:
-        lid = cell_id(ENGINE, "repeated_p_value_level", design="binomial", level=s, **grid)
+        lid = cell_id(ENGINE, "repeated_p_value_level",
+                      design="binomial", level=s, **grid)
         level_row = evaluate(ENGINE, "repeated_p_value_level", AT_MOST, s, at_level[s].mean(),
                              REPS, seed, lid)
         calibration_report.append(level_row)
@@ -182,11 +186,13 @@ def test_repeated_interval_coverage(calibration_report, p0, daily, days, method,
     n = np.broadcast_to(np.arange(1, days + 1) * float(daily), (REPS, days))
     x_c = np.cumsum(rng.binomial(daily, p0, (REPS, days)), axis=1).astype(float)
     x_v = np.cumsum(rng.binomial(daily, p0 + theta, (REPS, days)), axis=1).astype(float)
-    stat = _statistic(GSDEngine.calculate_gsd_z_score_vectorized(n, x_v, n, x_c), alternative)
+    stat = _statistic(GSDEngine.calculate_gsd_z_score_vectorized(
+        n, x_v, n, x_c), alternative)
     cross = stat >= bounds
     stop = np.where(cross.any(axis=1), cross.argmax(axis=1), days - 1)
     at_theta = _statistic(score_z_difference_array(x_v, n, x_c, n, theta), alternative)
-    live = np.arange(days)[None, :] <= stop[:, None]  # the interval is frozen after the stop
+    # the interval is frozen after the stop
+    live = np.arange(days)[None, :] <= stop[:, None]
     missed = ((at_theta >= bounds) & live).any(axis=1).mean()
     row = evaluate(ENGINE, "repeated_interval_noncoverage", AT_MOST, ALPHA, missed, REPS, seed,
                    cid)
@@ -243,11 +249,13 @@ def test_false_positives_brownian(calibration_report, looks, method, sides):
         spent = [pocock_spent(x, ALPHA) for x in t]
     c = boundaries(t, spent, sides)
     rng = np.random.default_rng(seed)
-    steps = rng.standard_normal((BROWNIAN_REPS, looks)) * np.sqrt(np.diff(np.r_[0.0, t]))
+    steps = rng.standard_normal((BROWNIAN_REPS, looks)) * \
+                                np.sqrt(np.diff(np.r_[0.0, t]))
     z = np.cumsum(steps, axis=1) / np.sqrt(t)
     stat = np.abs(z) if sides == 2 else z
     fpr = (stat >= c).any(axis=1).mean()
-    row = evaluate(ENGINE, "false_positive_rate", EXACTLY, ALPHA, fpr, BROWNIAN_REPS, seed, cid)
+    row = evaluate(ENGINE, "false_positive_rate", EXACTLY,
+                   ALPHA, fpr, BROWNIAN_REPS, seed, cid)
     calibration_report.append(row)
     assert row.passed, row.message()
 

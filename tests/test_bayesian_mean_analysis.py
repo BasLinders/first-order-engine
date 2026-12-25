@@ -105,7 +105,8 @@ def test_the_route_rule_is_the_continuous_engines():
         [_visitors(rng, 2_000), _visitors(rng, 2_000)],  # lognormal
         [rng.exponential(size=300), rng.exponential(size=300)],  # logs skewed
         [np.r_[_visitors(rng, 2_000), -1.0], _visitors(rng, 2_000)],  # a refund
-        [np.r_[np.zeros(50), np.exp(rng.normal(size=7))], _visitors(rng, 2_000)],  # 7 buyers
+        [np.r_[np.zeros(50), np.exp(rng.normal(size=7))],
+                        _visitors(rng, 2_000)],  # 7 buyers
         [np.r_[np.zeros(50), np.full(9, 2.0)], _visitors(rng, 2_000)],  # logs all equal
     ]
     seen = set()
@@ -131,13 +132,15 @@ def test_route_needs_and_refusals():
     with pytest.raises(ValueError, match="at least 2 positive values"):
         choose_route([good, one], labels, MeanRoute.LOGNORMAL, None)
     prior = NormalInverseGammaPrior(0.0, 1.0, 1.0, 1.0)
-    assert choose_route([good, one], labels, MeanRoute.LOGNORMAL, prior) == MeanRoute.LOGNORMAL
+    assert choose_route([good, one], labels, MeanRoute.LOGNORMAL,
+                        prior) == MeanRoute.LOGNORMAL
     with pytest.raises(ValueError, match="pass route="):
         choose_route([good, good], labels, None, prior)
     single = stats_from_values([3.0], PER_VISITOR)
     with pytest.raises(ValueError, match="at least 2 units"):
         choose_route([good, single], labels, MeanRoute.NORMAL, None)
-    assert choose_route([good, single], labels, MeanRoute.NORMAL, prior) == MeanRoute.NORMAL
+    assert choose_route([good, single], labels, MeanRoute.NORMAL,
+                        prior) == MeanRoute.NORMAL
 
 
 def test_inconsistent_sums_are_refused():
@@ -148,7 +151,8 @@ def test_inconsistent_sums_are_refused():
         stats_from_sums({**s, "units": 2.5}, PER_VISITOR)
     with pytest.raises(ValueError, match="positive_units \\+ negative_units"):
         stats_from_sums(s, PER_TRANSACTION)
-    assert stats_from_sums(_sums([0.0, 1.0, 2.0], PER_TRANSACTION), PER_TRANSACTION).units == 2
+    assert stats_from_sums(
+        _sums([0.0, 1.0, 2.0], PER_TRANSACTION), PER_TRANSACTION).units == 2
 
 
 def test_normal_inverse_gamma_prior_is_checked():
@@ -183,7 +187,8 @@ def test_conjugate_posterior_is_gelmans_3_7():
     assert mu_n == pytest.approx((4 * 1 + 10 * 2.5) / 14)
     assert (kappa_n, nu_n) == (14, 16)
     assert nu_s2 == pytest.approx(6 * 2 + 9 * 3 + 4 * 10 / 14 * 1.5 ** 2)
-    mu, _ = draw_mean_variance(np.random.default_rng(1), (mu_n, kappa_n, nu_n, nu_s2), 400_000)
+    mu, _ = draw_mean_variance(np.random.default_rng(
+        1), (mu_n, kappa_n, nu_n, nu_s2), 400_000)
     q = np.array([0.05, 0.5, 0.95])
     expected = student_t.ppf(q, nu_n, loc=mu_n, scale=np.sqrt(nu_s2 / nu_n / kappa_n))
     np.testing.assert_allclose(np.quantile(mu, q), expected, atol=0.01)
@@ -211,8 +216,10 @@ def test_prob_beat_control_on_the_route_normal_is_the_t_integral():
     )
     t0, t1 = (student_t(len(v) - 1, loc=v.mean(), scale=v.std(ddof=1) / np.sqrt(len(v)))
               for v in arms.values())
-    exact = integrate.quad(lambda m: t1.pdf(m) * t0.cdf(m), -np.inf, np.inf, epsabs=1e-12)[0]
-    assert r.prob_beat_control == pytest.approx(exact, abs=4 * r.prob_beat_control_mc_se)
+    exact = integrate.quad(lambda m: t1.pdf(m) * t0.cdf(m), - \
+                           np.inf, np.inf, epsabs=1e-12)[0]
+    assert r.prob_beat_control == pytest.approx(
+        exact, abs=4 * r.prob_beat_control_mc_se)
     assert r.route == MeanRoute.NORMAL
 
 
@@ -273,7 +280,8 @@ def test_the_input_hash_is_the_continuous_engines(lognormal_arms):
                                               n_samples=1_000, seed=1)
     config = ContinuousMetricConfig(kpi="y", group_col="variant", control_label="Control",
                                     unit=PER_VISITOR)
-    assert r.analysis_settings.input_hash == continuous_settings(df, config, None).input_hash
+    assert r.analysis_settings.input_hash == continuous_settings(
+        df, config, None).input_hash
     renamed = df.assign(variant=df["variant"].map({"Control": "A", "B": "Q"}))
     (s,) = BayesianEngine().run_mean_analysis(renamed, "y", "A", group_col="variant",
                                               n_samples=1_000, seed=1)
@@ -357,6 +365,7 @@ def test_input_checks(lognormal_arms):
                                  group_col="variant")
     sums = _sum_frame(lognormal_arms)
     with pytest.raises(ValueError, match="no column"):
-        engine.run_mean_analysis_from_sums(sums.drop(columns="sum_log_fourth"), "Control")
+        engine.run_mean_analysis_from_sums(
+            sums.drop(columns="sum_log_fourth"), "Control")
     with pytest.raises(ValueError, match="one row per variant"):
         engine.run_mean_analysis_from_sums(pd.concat([sums, sums]), "Control")

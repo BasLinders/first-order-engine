@@ -167,7 +167,8 @@ def analyze(
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
-            raise ValueError("plan_hash and metric are checked against a plan; give plan.")
+            raise ValueError(
+                "plan_hash and metric are checked against a plan; give plan.")
         method = AnalysisMethod(method) if method is not None else AnalysisMethod.FIXED
     else:
         plan = as_plan(plan)
@@ -199,7 +200,8 @@ def analyze(
     )
     frame = _looks_frame(method, looks, data)
 
-    srm = SRMEngine.calculate_chi_squared(list(data.visitors), expected, alpha=SRM_ALPHA)
+    srm = SRMEngine.calculate_chi_squared(
+        list(data.visitors), expected, alpha=SRM_ALPHA)
     comparisons = _run(method, opts, data, alpha, frame)
 
     settings = comparisons[0].analysis_settings
@@ -265,7 +267,8 @@ def analyze(
     if secondary or guardrails or metrics or metric_correction is not None or (
         plan is not None and plan.metrics
     ):
-        result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric)
+        result = attach(result, secondary, guardrails, metrics,
+                        metric_correction, plan, metric)
     if rope is not None or (plan is not None and plan.rope is not None):
         result = attach_rope(result, rope, plan)
     if recommend:
@@ -361,7 +364,8 @@ def _expected_split(split: Optional[Sequence[float]], n_arms: int) -> List[float
         return [1.0] * n_arms
     weights = [float(w) for w in split]
     if len(weights) != n_arms:
-        raise ValueError(f"expected_split has {len(weights)} weights for {n_arms} variants.")
+        raise ValueError(
+            f"expected_split has {len(weights)} weights for {n_arms} variants.")
     if not all(w > 0 for w in weights):
         raise ValueError(f"expected_split weights must be positive; got {weights}.")
     return weights
@@ -379,9 +383,11 @@ def _looks_frame(
             raise ValueError(f"method {method.value!r} takes no looks.")
         return None
     if not looks:
-        raise ValueError(f"method {method.value!r} needs looks: cumulative counts per date.")
+        raise ValueError(
+            f"method {method.value!r} needs looks: cumulative counts per date.")
     points = [
-        p if isinstance(p, SequentialDataPoint) else SequentialDataPoint.model_validate(p)
+        p if isinstance(
+            p, SequentialDataPoint) else SequentialDataPoint.model_validate(p)
         for p in looks
     ]
     labels = list(data.labels)
@@ -449,7 +455,8 @@ def _run(
         assert isinstance(opts, BayesianOptions)
         return BayesianEngine().run_probability_analysis(
             data,
-            beta_prior=BetaPrior(**opts.beta_prior.model_dump()) if opts.beta_prior else None,
+            beta_prior=BetaPrior(**opts.beta_prior.model_dump()
+                                 ) if opts.beta_prior else None,
             lift_prior=_lift_prior(opts.lift_prior),
             n_samples=opts.n_samples,
             seed=opts.seed,

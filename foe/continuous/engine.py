@@ -103,7 +103,8 @@ def _settings(
     columns = [coded("arm", arms, order), numeric("outcome", df[config.kpi])]
     if config.unit_col is not None:
         units = text_labels(df[config.unit_col])
-        columns.append(coded("unit", units, sorted({u for u in units if u is not None})))
+        columns.append(coded("unit", units, sorted(
+            {u for u in units if u is not None})))
     return echo(
         input_hash(columns, sort_rows=True),
         look_id=look_id,
@@ -495,6 +496,7 @@ class ContinuousMetricEngine:
     # Business case (user-level monetary projection)
     # ------------------------------------------------------------------ #
 
-    estimate_monetary_impact_per_variant = staticmethod(_monetary.estimate_monetary_impact_per_variant)
+    estimate_monetary_impact_per_variant = staticmethod(
+        _monetary.estimate_monetary_impact_per_variant)
     generate_monetary_conclusion = staticmethod(_monetary.generate_monetary_conclusion)
     run_business_case = staticmethod(_monetary.run_business_case)
