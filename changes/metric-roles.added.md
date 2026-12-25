@@ -26,8 +26,8 @@
 A result can be any engine's: `analyze()`'s own `AnalysisResult`, a list of fixed, exact,
 sequential or group-sequential comparisons, a `ContinuousMetricResult` with per-challenger
 comparisons, or a list of `MetricEffect` built by hand. A result analysed at a higher alpha than
-the primary, a one-sided secondary, and a guardrail without an interval (a Bayesian result) are
-refused.
+the primary, a one-sided secondary, and a guardrail without an interval or from a Bayesian result
+are refused.
 
 `AnalysisPlan` gains `metrics` and `metric_correction`, so the roles, directions, margins and
 correction are fixed before the data come in. A metric analysed but not in the plan is recorded as

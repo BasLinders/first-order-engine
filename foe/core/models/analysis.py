@@ -17,7 +17,7 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
-from foe.core.models.metrics import GuardrailMetric, SecondaryMetric
+from foe.core.models.metrics import GuardrailMetric, RopeCheck, SecondaryMetric
 from foe.core.models.options import (
     BayesianOptions,
     ExactOptions,
@@ -133,6 +133,13 @@ class AnalysisResult(FoeModel):
     secondary: List[SecondaryMetric] = Field(
         default_factory=list,
         description="One per secondary metric (analyze(secondary=...)), in the order given.",
+    )
+    rope: Optional[RopeCheck] = Field(
+        default=None,
+        description=(
+            "The primary metric against its region of practical equivalence "
+            "(analyze(rope=...) or the plan's); None without one."
+        ),
     )
     recommendation: Optional[Recommendation] = Field(
         default=None,

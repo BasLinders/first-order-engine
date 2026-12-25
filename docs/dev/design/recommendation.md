@@ -208,6 +208,13 @@ before the plan):
 The chance of shipping while a guardrail is worse by its margin is at most the guardrail's level
 (`tests/calibration/test_metric_role_rates.py`: 2.5% at 2.5%).
 
+**ROPE** (B4, within `rule_version` "4"; [derivation note](../derivations/metric-roles-rope.md),
+§6.3 and decision 11). With `analyze(rope=...)`, before the guardrails and with the same
+exceptions: a `ship` whose interval lies inside the ROPE is `do_not_ship` (significant but too
+small to matter); a `do_not_ship` or `continue_collecting_data` inside it is `do_not_ship` as
+practically equivalent. The evidence holds both interval ends against the ROPE's limits
+(`rope_ci_low`, `rope_ci_high`). `above_rope` is reported, not required for `ship`.
+
 **Diagnostic flags do not change the action** (decision 8). They are copied into `caveats` and named in
 the rationale. Turning, say, `high_false_positive_risk` into a different action would need its own
 calibration as a decision rule.

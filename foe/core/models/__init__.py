@@ -96,6 +96,9 @@ from foe.core.models.metrics import (
     MetricEffect,
     MetricRole,
     MetricSpec,
+    RopeCheck,
+    RopeSettings,
+    RopeStatus,
     SecondaryMetric,
 )
 from foe.core.models.plan import AnalysisPlan, PlanCheck, PlanDeviation, PlannedCheck
@@ -214,6 +217,9 @@ __all__ = [
     "MetricEffect",
     "MetricRole",
     "MetricSpec",
+    "RopeCheck",
+    "RopeSettings",
+    "RopeStatus",
     "SecondaryMetric",
     "Evidence",
     "EvidenceKind",

@@ -33,6 +33,11 @@ section 5.4 and decision 7): a challenger with a regressed guardrail is do_not_s
 inconclusive one turns it into continue_collecting_data (guardrail_inconclusive). Not applied
 where the primary already holds every challenger (a look_id on a fixed-horizon test,
 stopped_before_plan).
+
+ROPE (B4, decision 11; applied before the guardrails, with the same exceptions): a ship whose
+interval lies inside the ROPE is do_not_ship (significant but too small to matter); a
+do_not_ship or continue_collecting_data inside it is do_not_ship as practically equivalent.
+above_rope is reported, not required.
 """
 
 from typing import List, Optional, Tuple
@@ -52,26 +57,23 @@ from foe.core.models import (
     Recommendation,
     RecommendedAction,
     RiskFlag,
+    RopeStatus,
     SequentialStatus,
     SequentialTrajectory,
     VariantRecommendation,
 )
 from foe.core.models.flags import ordered_flags
+from foe.core.models.methods import BAYES_FAMILY_LEVEL, bayes_level
 from foe.core.wording import fmt_p_value, fmt_probability
 
-# Bayesian rules (note section 6): the family's level, split across k challengers.
-BAYES_FAMILY_LEVEL = 0.95
+# Bayesian rules (note section 6): the family's level, split across k challengers
+# (BAYES_FAMILY_LEVEL and bayes_level live in foe.core.models.methods).
 BAYES_DO_NOT_SHIP = 0.10
 
 _A = RecommendedAction
 # Precedence of the overall action after the gating flags (note section 5).
 _PRECEDENCE = (_A.SHIP, _A.STOP_AND_ROLLBACK, _A.CONTINUE_COLLECTING_DATA, _A.DO_NOT_SHIP)
 _FIXED_OR_EXACT = (AnalysisMethod.FIXED, AnalysisMethod.EXACT)
-
-
-def bayes_level(num_challengers: int) -> float:
-    """P(beat control) a challenger needs to ship: 0.95 ** (1 / k) for k challengers."""
-    return BAYES_FAMILY_LEVEL ** (1.0 / num_challengers)
 
 
 def recommend(result: AnalysisResult) -> Recommendation:
@@ -96,6 +98,8 @@ def recommend(result: AnalysisResult) -> Recommendation:
         arm = result.arms[i + 1]
         rows.append(_one(result, i, comparison, arm.rate - control.rate, k))
     held_by_guardrail = False
+    if result.rope is not None and not _holds_all(result):
+        rows = [_roped(result, i, row, text) for i, (row, text) in enumerate(rows)]
     if result.guardrails and not _holds_all(result):
         rows = [_guarded(result, i, row, text) for i, (row, text) in enumerate(rows)]
         held_by_guardrail = any(held for _, _, held in rows)
@@ -118,8 +122,13 @@ def recommend(result: AnalysisResult) -> Recommendation:
         if action == _A.SHIP:
             rate = {arm.label: arm.rate for arm in result.arms}
             variants.sort(key=lambda v: -rate[v])
-        lead = _lead(action, variants)
+        lead = _lead(action, variants, _inside(result, variants))
     sentences = [lead] + [text for _, text in rows]
+    if result.rope is not None and _one_sided(result):
+        sentences.append(
+            "The test is one-sided, so its interval is open on one side and the ROPE "
+            "statuses on that side cannot occur."
+        )
     # stopped_before_plan sets the action when the used or the planned method is fixed or exact
     # (rule_version "3").
     acted_on = {RiskFlag.STOPPED_BEFORE_PLAN} if _held(result) else set()
@@ -142,7 +151,7 @@ def recommend(result: AnalysisResult) -> Recommendation:
     )
 
 
-def _lead(action: RecommendedAction, variants: List[str]) -> str:
+def _lead(action: RecommendedAction, variants: List[str], inside: bool = False) -> str:
     names = _join(variants)
     if action == _A.SHIP:
         if len(variants) == 1:
@@ -155,6 +164,8 @@ def _lead(action: RecommendedAction, variants: List[str]) -> str:
         return f"Stop and roll back {names}."
     if action == _A.CONTINUE_COLLECTING_DATA:
         return f"Keep collecting data for {names}."
+    if inside:
+        return f"Do not ship {names}: no benefit that matters was shown (inside the ROPE)."
     return f"Do not ship {names}: no benefit was shown."
 
 
@@ -162,6 +173,66 @@ def _join(names: List[str]) -> str:
     if len(names) <= 2:
         return " and ".join(names)
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# --------------------------------------------------------------------- #
+#  ROPE
+# --------------------------------------------------------------------- #
+
+def _inside(result: AnalysisResult, variants: List[str]) -> bool:
+    if result.rope is None:
+        return False
+    inside = {e.variant for e, s in zip(result.rope.effects, result.rope.statuses)
+              if s == RopeStatus.INSIDE}
+    return any(v in inside for v in variants)
+
+
+def _one_sided(result: AnalysisResult) -> bool:
+    alt = result.analysis_settings.alternative
+    return alt is not None and alt != AlternativeHypothesis.TWO_SIDED
+
+
+def _roped(
+    result: AnalysisResult, i: int, row: VariantRecommendation, text: str
+) -> Tuple[VariantRecommendation, str]:
+    """The challenger's row after the ROPE (decision 11)."""
+    if RiskFlag.INSUFFICIENT_VARIANCE in result.comparisons[i].risk_flags:
+        return row, text
+    rope = result.rope
+    effect, status = rope.effects[i], rope.statuses[i]
+    if effect.ci is None:
+        return row, text
+    low, high = effect.ci
+    at = f"rope.effects[{i}].ci"
+    span = (f"its interval ({_bound(low)}, {_bound(high)}) against the ROPE "
+            f"[{_bound(rope.low)}, {_bound(rope.high)}]")
+    if status == RopeStatus.INSIDE and row.action != _A.STOP_AND_ROLLBACK:
+        evidence = list(row.evidence) + [
+            Evidence(kind=EvidenceKind.ROPE_CI_LOW, value=low, threshold=rope.low,
+                     field=f"{at}[0]"),
+            Evidence(kind=EvidenceKind.ROPE_CI_HIGH, value=high, threshold=rope.high,
+                     field=f"{at}[1]"),
+        ]
+        if row.action == _A.SHIP:
+            text += (f" But {span} lies inside it: the effect is too small to matter; do not "
+                     "ship.")
+        else:
+            # The ROPE shows what the test alone could not.
+            text = text.replace("; this does not show that it has no effect.", ".")
+            text += (f" Practically equivalent to the control: {span} lies inside it; do not "
+                     "ship.")
+        return row.model_copy(update={"action": _A.DO_NOT_SHIP, "evidence": evidence}), text
+    if row.action == _A.SHIP:
+        if status == RopeStatus.ABOVE_ROPE:
+            text += f" Above the ROPE: {span}."
+            evidence = list(row.evidence) + [
+                Evidence(kind=EvidenceKind.ROPE_CI_LOW, value=low, threshold=rope.high,
+                         field=f"{at}[0]")]
+            return row.model_copy(update={"evidence": evidence}), text
+        text += f" Not shown above the ROPE ({status.value}): {span}."
+    elif status in (RopeStatus.INSIDE, RopeStatus.BELOW_ROPE):
+        text += f" ROPE: {status.value}, {span}."
+    return row, text
 
 
 # --------------------------------------------------------------------- #

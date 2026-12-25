@@ -1,7 +1,7 @@
 # Metric roles, corrections across metrics and a region of practical equivalence (roadmap items B3 and B4)
 
-Status: **decisions made 2026-12-24 (§12), the lead option in each. B3 implemented (§13); B4
-not yet.** Sources checked at the tiers listed in §11. Prototype in §7.
+Status: **decisions made 2026-12-24 (§12), the lead option in each. B3 and B4 implemented
+(§13).** Sources checked at the tiers listed in §11. Prototype in §7.
 
 B3 and B4 are written as one note because they share an input and a construction. A guardrail's
 non-inferiority margin and the ROPE's limits are both "the smallest effect that matters", set
@@ -459,7 +459,9 @@ alternatives.
 13. **Release:** `added` fragments; `rule_version` "4" is a `changed` fragment, since the same call
     with guardrails can give a different action. No field removed; `schema_version` unchanged.
 
-## 13. Settled during implementation (B3)
+## 13. Settled during implementation
+
+### 13.1 B3
 
 The design of §9 holds, with these points settled while writing the code:
 
@@ -491,3 +493,35 @@ The design of §9 holds, with these points settled while writing the code:
   2.5%, and `ship` with a guardrail at its margin in 2.5%. e-BH over the mSPRT is conservative
   (at most 0.1%) at τ = 1e-4.
 - **R notebook 25**: 11,029 checks in base R (§10).
+
+### 13.2 B4
+
+- **Where the primary's ROPE lands:** `AnalysisResult.rope`, a `RopeCheck` with the effects read
+  from the comparisons (the same reading as B3's), one status per challenger and `alpha`, the
+  largest one-sided level of the ends. A secondary's ROPE sits in its `MetricSpec` (`rope`, on the
+  metric's scale) and gives `SecondaryMetric.rope_status`, uncorrected. Guardrails take no ROPE:
+  their margin plays that part.
+- **The Bayesian interval** is new in `BayesianResult`: `ci_diff` and `ci_relative`, quantiles of
+  the weighted posterior draws (sorted values against the midpoints of their cumulative weights),
+  with `ci_tail` = 1 − 0.95^(1/k) in each tail: the tail of the recommendation's level, so a
+  lower end above 0 is the same statement as P(beat control) at the ship level. The draws and
+  every other output are unchanged. A Bayesian result is still refused as a guardrail; as a
+  secondary it now has an interval and a ROPE status, still no adjusted p-value.
+- **Mixture sequential test:** a ROPE on the difference only, as for its secondaries; its
+  always-valid interval holds each end at the full per-comparison level (§13.1), so `inside` and
+  `above_rope` are claims at that level.
+- **Plan:** `AnalysisPlan.rope`; a call's ROPE that differs from the plan's is refused, and one the
+  plan does not have is recorded as a deviation with `options_changed` (a ROPE chosen after the
+  data can be fitted around the interval).
+- **Recommendation:** decision 11 is applied before the guardrails and within `rule_version` "4",
+  as B3 and B4 are released together. A `continue_collecting_data` inside the ROPE (Bayesian, the
+  sequential methods) is also `do_not_ship`: the interval at that look already shows equivalence.
+  `stop_and_rollback` is never changed by the ROPE. Held challengers (a `look_id` on a
+  fixed-horizon test, `stopped_before_plan`) and `insufficient_variance` are left alone.
+- **Calibration module** `tests/calibration/test_rope_rates.py`: at the ROPE's edges, `inside`
+  and the status past the edge reach at most 2.9% at 2.5% (fixed), 2.7% (group-sequential), 0.6%
+  at 5% (mixture sequential, conservative) and 5.7% at 5% (Bayesian, within Monte Carlo error of
+  its tail). At half the ROPE's width, the ROPE turned no fixed-test ship into `do_not_ship`: a
+  significant result there rarely has its upper end inside the ROPE.
+- **R notebook 25**, parts F and G: 1,230 checks, the Bayesian interval's ends against exact
+  posterior quantiles by nested integration.

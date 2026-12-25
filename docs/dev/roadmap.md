@@ -206,6 +206,38 @@ and updated after each phase.
 per method, including a fixed-horizon test checked at every look, and the reliability of reported
 Bayesian probabilities (C1.7).
 
+### A11. Typed inputs and outputs for the remaining engines ☐
+
+From [issue #46](https://github.com/BasLinders/first-order-engine/issues/46) ("Make FOE
+API-ready"). A4a made the trajectories and the five dict results models, and `analyze()` takes the
+looks of a conversion experiment as `SequentialDataPoint` records. What remains takes a DataFrame
+with column rules no signature states, or returns a dict, a tuple or raw arrays with no schema:
+
+- **(a) Pre-test results:** every `PretestEngine` planner (sample size, MDE tables, power; binomial,
+  continuous and revenue per visitor; the tail and forecast variants) returns a model.
+- **(b) SRM and frequentist helpers:** `SRMEngine.get_srm_thresholds`;
+  `FrequentistEngine.assess_decision_risk` and `assess_result_risk` (onto the existing
+  `DecisionRiskResult`), `estimate_monetary_impact` and `estimate_monetary_impact_per_variant`;
+  the continuous engine's `run_business_case`, `estimate_monetary_impact_per_variant` and
+  `gamma_goodness_of_fit`.
+- **(c) Input models for interaction and behavioral data:** cell counts per variant combination
+  for `InteractionEngine` (today implicit `visitors` and `conversions` columns), one result model
+  in place of the `(results, warnings)` tuple; `BehavioralEngine.run_welch_inference` with a
+  validated input and a result model in place of the dict with an `"error"` key, and no hard-coded
+  variant column.
+- **(d) Typed looks on the sequential engines:** `process_test_trajectory` and
+  `process_mean_trajectory` of both engines accept records (`SequentialDataPoint`, and a records
+  form for means), the DataFrame kept as a convenience.
+- **(e) Bayesian projections and charts:** `run_monetary_projection` and
+  `simulate_uplift_distributions` return models (draws as arrays through `to_arrays()`, rule 9);
+  the `VizEngine` payloads get models, and its DataFrame inputs records.
+- **Out of scope:** `DataEngine`, which keeps credentials and sessions and returns DataFrames; it
+  belongs to the pipeline, not a stateless API.
+- **Compatibility:** a changed return type is breaking. Either each part waits for the next major
+  release, or the typed form ships as a new method next to the old one, which is deprecated
+  (`deprecated` fragment) and removed in that release. Decided per part in a short design note,
+  with (a) and (b) first, as the most-used.
+
 ## 5. Part B — Statistical methods
 
 ### B1 ✱. Ratio metrics with the delta method ☑
@@ -265,13 +297,19 @@ Bayesian probabilities (C1.7).
   (`rule_version` "4"); calibration module `test_metric_role_rates`; R notebook 25 (11,029 checks,
   base R). Settled during implementation: [note §13](derivations/metric-roles-rope.md).
 
-### B4. Region of practical equivalence ☐
+### B4. Region of practical equivalence ☑
 
 - Minimum meaningful lift, absolute or relative.
 - `rope_status` (`above_rope` / `inside` / `inconclusive`), used by the recommendation.
 - Not a fix for the winner's curse (C7.2).
 - [Derivation note](derivations/metric-roles-rope.md) §6, with B3: four statuses (adding
   `below_rope`) from the comparison's interval, the equal-tailed interval for the Bayesian method.
+- **Implemented** (2026-12-24): `analyze(rope=RopeSettings(...))` → `AnalysisResult.rope`
+  (`RopeCheck`: effects, four statuses, level) for every method; a secondary's ROPE in its
+  `MetricSpec` (`rope_status`); `AnalysisPlan.rope`; `BayesianResult.ci_diff`, `ci_relative`
+  and `ci_tail`, the equal-tailed posterior intervals; the ROPE rule in the recommendation
+  (decision 11, within `rule_version` "4"); calibration module `test_rope_rates`; R notebook 25
+  parts F and G. Settled during implementation: [note §13](derivations/metric-roles-rope.md).
 
 ### B5 ✱. CUPED with several covariates, and CUPAC ☐
 
@@ -436,9 +474,10 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | 2. Contract | A1 ☑ → A3 ☑ → A5 ☑ → C1.8 ☑ → A4 ☑ → A2 ☑ (C1.8 is a fix to a shipped method, pulled forward) | ☑ |
 | 3. Trust | C1.3 ☑ → C1.9 ☑ → C1.10 ☑ → C1.11 ☑ → C1.13 ☑ → C1.15 ☑ → C1.7 ☑ → C1.1 ☑ → C1.2 ☑ → C1.4 ☑ → C1.6 ☑ → C1.12 ☑ → C1.19 ☑ → C1.14 ☑ → C1.16 ☑ → B1 ☑ → C1.20 ☑ → C1.17 ☑ → C1.18 ☑ (B1 is pulled forward from stage 4: the continuous engine's default unit, per transaction, treats orders as independent, so its standard errors are too small with no flag; C1.20 before C1.17 so that C1.16 ships with its sampler fix; C1.19 is a fix to the plan check and the recommendation (C1.2, A2), next because it changes an action; C1.16 follows C1.7 and does not block A4b; C1.18 is a fix to the forecasting engines, which A4b does not use; C1.14 is a fix to a shipped engine that A4b does not use, so it does not block A4b; C1.3 for the existing engines, C1.9, C1.10, C1.11, C1.13, C1.15 and C1.7 come before A4b; C1.9, C1.10, C1.11, C1.13 and C1.15 are fixes to shipped methods, done once their notes are signed off; C1.13 after the Bayesian slice and Boschloo's intervals (C1.10); C1.11 and C1.10 right after the continuous calibration slice, before the Lin and Bayesian slices, per-visitor test first) | ☑ |
 | 3b. Tests on samples | C8.1 ☑ (outside A/B; started 2026-12-19 while C1.14 is in review; does not block A4b) | ☑ |
-| 4. A/B core | B2 ☑ → B3 ☑ + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
+| 4. A/B core | B2 ☑ → B3 ☑ + B4 ☑ → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
+| 6b. Typed API surface | A11 (a) → (b) → (c) → (d) → (e) (issue #46; breaking parts wait for a major release or ship next to the old methods; can start any time, as it changes no statistics) | ☐ |
 | 7. A/B breadth | C2.3, C2.6–C2.12, B6–B8, B10 | ☐ |
 | 8. Quasi-experimental | C4.1 → C4.2 → C4.3 → C6 → C4.6 → C4.4 → C4.5 | ☐ |
 | 9. Heterogeneous effects | C5.2 → C5.1 → C5.3 → C5.4 → C5.5 | ☐ |
@@ -728,6 +767,8 @@ One row per PR, newest first.
 | 2026-12-24 | `methods/metric-roles` | B3, B4 | [Derivation note](derivations/metric-roles-rope.md): metric roles and direction, corrections across metrics (Holm, BH, BY, e-BH), guardrails as non-inferiority tests with three outcomes, and the region of practical equivalence; decisions 1–13 made, the lead option in each (§12). Sources read: Wang & Ramdas (2022, arXiv:2009.02824 v5) §1–§5 (tier 1); Kruschke (2018) (tier 1); Blanchard & Roquain (2008, arXiv:0802.1406), Bartroff & Lai (arXiv:1107.1919), Goeman & Solari (2010, arXiv:1211.3313) and Li et al. (2023, arXiv:2306.06698) for Holm, BH, BY and the intersection-union test (tier 2); Etz et al. (2024 draft) on the HDI. Prototype: Holm and BH within 5% over five correlated metrics (Gaussian, mixed signs, and user-level data), BY at about 2%; three conversion guardrails at their margin all non-inferior in at most 0.01%; ROPE statuses at the ROPE's edge at most 2.6% at a nominal 2.5%, and `inside` needing about 10⁶ visitors an arm for a ±2–5% relative ROPE on a 3% rate. |
 | 2026-12-24 | `release/3.8.0` | Release | Version 3.8.0: always-valid and repeated p-values and intervals in the sequential tests (C1.17), sequential and group-sequential tests of means and ratio metrics with regression adjustment, and the Bayesian model for means (B2), plus the fixes for `DataEngine` without a project and the group-sequential boundary at very early looks. A minor release: no public name removed, `schema_version` unchanged. Changelog built from four fragments with a summary; version 3.8.0 in pyproject and `foe/core/version.py`; README pins v3.8.0; B2 marked done in stage 4 (§8). The downstream consumer's tests (pinned after 3.7.0) pass against this tree, 207 of 207. Next: B3 + B4. |
 | 2026-12-24 | `feat/metric-roles` | B3 | Secondary and guardrail metrics in `analyze()`: results of any engine read into `MetricEffect`s, the secondaries corrected as one family over metrics and challengers (Holm by default; BH, BY, e-BH or none), guardrails judged by their interval against a margin with three outcomes and no correction among them, metric direction, plan fields `metrics` and `metric_correction`, and the strict guardrail rule in the recommendation (`rule_version` "4"). Calibration: Holm at most 5.1% and BH at most 5.2% familywise or false discovery rate over five correlated metrics, BY at most 2.3%; a guardrail at its margin `non_inferior` in at most 2.7% at 2.5%; `ship` with a guardrail at its margin 2.5%. R notebook 25: 11,029 checks. Next: B4. |
+| 2026-12-24 | `feat/rope` | B4 | Region of practical equivalence: `analyze(rope=...)` places each challenger's interval against [low, high] (`above_rope`, `below_rope`, `inside`, `inconclusive`) for every method, a secondary's ROPE in its spec, `AnalysisPlan.rope` (a ROPE added after the plan is `options_changed`), the Bayesian equal-tailed posterior intervals (`ci_diff`, `ci_relative`, `ci_tail`), and decision 11 in the recommendation within `rule_version` "4" (B3 and B4 are released together). Calibration at the ROPE's edges, 2,000 experiments a cell: `inside` and `above_rope` or `below_rope` at most 2.9% at 2.5% (fixed), 2.7% (group-sequential), 0.6% at 5% (mixture sequential) and 5.7% at 5% (Bayesian, default lift prior). R notebook 25 parts F and G: 1,230 new checks, the Bayesian interval's ends against exact posterior quantiles. Next: C2.1. |
+| 2026-12-24 | `feat/rope` | A11 | New item A11 from issue #46: typed inputs and outputs for the engines A4a did not cover (pre-test planners, SRM thresholds, the frequentist and continuous helpers that return dicts, interaction and behavioral inputs, typed looks on the sequential engines, Bayesian projections and charts), in five parts; `DataEngine` out of scope. Added to §8 as stage 6b. Already done from the issue: trajectories as typed records and the SRM check and segment rows (A4a), typed looks for conversions through `analyze()` (A4b). |
 | 2026-12-24 | `methods/bayesian-means` | B2 (c) | The Bayesian model for means ([note](derivations/sequential-means.md) §6, status); B2 complete. `BayesianEngine.run_mean_analysis` (rows, per visitor or per transaction) and `run_mean_analysis_from_sums` (per arm `units`, `positive_units`, `negative_units`, `sum`, `sum_sq` and the four power sums of the positive values' logs) return `BayesianResult` per challenger with the new field `route`: the hurdle model on the logs (Beta share of buyers times the lognormal mean, Normal-Inverse-χ² on the logs) when every arm passes C1.11's lognormality check, else the normal model on the values. Reference prior by default, `NormalInverseGammaPrior` with an explicit `route`, the lift priors as importance weights (a draw with a mean at or below 0 gets weight 0). New module `foe/bayesian/means.py`, `dagostino_k2` in `foe/stats/goodness_of_fit.py` (K² from moments, equal to scipy's `normaltest`), `MeanRoute`, `MeanPriorSettings`, settings `route` and `mean_prior`; schemas regenerated (76). Calibration module `test_bayesian_means` (105 tests, 4,000 experiments a cell, about 2 minutes on 4 processes): each side of P(beat control) 2.5–5.8% on lognormal cells with the route chosen (the model on the values forced: up to 19.7%, reference rows), Lomax with a 1:4 split 7.0–9.7% on one side (1 strict expected failure, 5 near the tolerance); reliability under the world's lift prior within 2.3 standard errors in every bin. Unit tests `tests/test_bayesian_mean_analysis.py` (21); R notebook 24 part F (103 checks, 973 in all; the README total now also counts part E). Fragment `means-sequential-bayesian.added.md` extended. |
 | 2026-12-24 | `methods/sequential-adjusted` | B2 (b) | Regression adjustment in the sequential tests of means ([note](derivations/sequential-means.md) §5, status). Both `process_mean_trajectory` methods take a pre-period covariate as three more cumulative sums per arm (`sum_covariate`, `sum_covariate_sq`, `sum_covariate_cross`) and test Lin's interacted estimate: each arm's slope, its fitted mean at the covariate mean of both arms, the residual variances plus the population term (β̂_var − β̂_ctrl)² P with C1.13's P; Fieller's relative interval with the arms' covariance β̂_var β̂_ctrl P. Primitive `foe/stats/adjusted_mean.py` (`adjusted_means`); `MetricKind.ADJUSTED_MEAN`; the covariate sums on `SequentialMeanLook` and `GroupSequentialMeanLook`; a ratio with a covariate, or some covariate columns without the others, is refused. Schemas regenerated. Calibration module `test_sequential_adjusted` (125 tests, 10,000 trajectories a design, about 3.5 minutes on 4 processes): the cells of §7.4, the slope-change null and interval coverage at a 10% lift; mSPRT at most 0.8%, group-sequential 3.7–5.3% with equal arms; adjusted and unadjusted rates on the same draws within 0.55 points; 20 strict expected failures, all group-sequential with a quarter of the visitors in the challenger (unadjusted 5.5–10.2% on the same draws). Unit tests in `tests/test_sequential_means.py` (12 new); R notebook 24 part E (274 new checks, 870 in all). Fragment `means-sequential-bayesian.added.md` extended. |
 | 2026-12-24 | `methods/sequential-means` | B2 (a) | Implemented the sequential tests of means and ratio metrics ([note](derivations/sequential-means.md), status and §12; decisions 9–12 recorded as made). `SequentialEngine.process_mean_trajectory` and `GSDEngine.process_mean_trajectory` take cumulative sums (`units`, `sum`, `sum_sq`; for a ratio also the denominator sums) and plug in Welch's or the delta-method variance at every look; the mSPRT's always-valid interval in closed form (`mixture_intervals_plugin`), the group-sequential repeated intervals for the difference and, by Fieller, the relative lift. New models `SequentialMeanLook`, `SequentialMeanTrajectory`, `GroupSequentialMeanLook`, `GroupSequentialMeanTrajectory`, enum `MetricKind`, settings `mde` and `metric_kind`; schemas regenerated. Frame helpers moved to `foe/sequential/frames.py`; per-arm estimates over arrays in `foe/stats/ratio_metric.py` (`ratio_estimates`). Two group-sequential fixes: the first look's boundary from the upper-tail quantile (7.6759 for 7.6761 at a spend of 10⁻¹⁴), and a boundary of 0 when a last look at α = 1 cannot spend its increment, which made the repeated p-value fail on some designs. Calibration modules `test_msprt_means` (289 tests), `test_gsd_means` (145) and `test_sequential_ratio` (229), 10,000 trajectories a design, each about 2 minutes on 4 processes: the note's rates within Monte Carlo error; 58 strict expected failures. Unit tests `tests/test_sequential_means.py` (26); R notebook 24 (596 checks, about 20 s), notebook 09 re-run (227). Fragments `means-sequential-bayesian.added.md`, `gsd-early-boundary-precision.fixed.md`. |

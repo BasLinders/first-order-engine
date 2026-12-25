@@ -20,6 +20,7 @@ from foe.core.models.base import FoeModel
 from foe.core.models.bayesian_options import MeanRoute
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
+from foe.core.models.metrics import RopeSettings
 from foe.core.models.methods import AnalysisMethod
 from foe.core.models.sequential_options import GSDSpendingMethod, MetricKind
 from foe.core.version import __version__
@@ -147,6 +148,10 @@ class AnalysisSettings(FoeModel):
     guardrail_alpha: Optional[float] = Field(
         default=None,
         description="One-sided level of the guardrail outcomes; None without guardrails.",
+    )
+    rope: Optional[RopeSettings] = Field(
+        default=None,
+        description="The primary metric's region of practical equivalence; None without one.",
     )
     reduction_factor: Optional[float] = Field(
         default=None, description="Variance factor φ applied to the arm variances."

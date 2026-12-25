@@ -97,6 +97,15 @@
       "title": "Correction",
       "type": "string"
     },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
     "GSDSpendingMethod": {
       "description": "Lan-DeMets spending function of a group-sequential test.",
       "enum": [
@@ -336,6 +345,58 @@
       ],
       "title": "MetricKind",
       "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence: effects in [low, high] are too small to matter. Set\nbefore the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the\ncontrol's value).",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits and of the effects."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
     }
   },
   "description": "How a result was computed: the settings as used, a fingerprint of the\ndata, the caller's look identifier and the FOE version. ``None`` marks a\nsetting the method does not use. See docs/stability.md.",
@@ -736,6 +797,18 @@
       "default": null,
       "description": "Variance factor φ applied to the arm variances.",
       "title": "Reduction Factor"
+    },
+    "rope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RopeSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The primary metric's region of practical equivalence; None without one."
     },
     "route": {
       "anyOf": [

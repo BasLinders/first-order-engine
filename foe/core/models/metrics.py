@@ -7,6 +7,10 @@ guardrail, its margin. ``MetricEffect`` is one challenger's effect on one metric
 from any engine's result: the estimate, the interval with the one-sided level of each end, the
 two-sided p-value and, from the mixture sequential test, the e-value. ``SecondaryMetric`` and
 ``GuardrailMetric`` are what ``analyze()`` reports for each secondary and guardrail metric.
+
+The region of practical equivalence (roadmap item B4, note section 6): ``RopeSettings`` holds the
+limits [low, high] of the effects that are too small to matter, ``RopeStatus`` where a
+challenger's interval lies against them, and ``RopeCheck`` the primary's statuses.
 """
 
 import math
@@ -49,6 +53,35 @@ class GuardrailOutcome(str, Enum):
     INCONCLUSIVE = "inconclusive"
 
 
+class RopeStatus(str, Enum):
+    """Where a challenger's interval [L, U] lies against the ROPE [low, high] (note section 6.1)."""
+
+    ABOVE_ROPE = "above_rope"
+    BELOW_ROPE = "below_rope"
+    INSIDE = "inside"
+    INCONCLUSIVE = "inconclusive"
+
+
+class RopeSettings(FoeModel):
+    """
+    The region of practical equivalence: effects in [low, high] are too small to matter. Set
+    before the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the
+    control's value).
+    """
+
+    low: float = Field(..., lt=0.0, description="Lower limit, below 0.")
+    high: float = Field(..., gt=0.0, description="Upper limit, above 0.")
+    scale: EffectScale = Field(
+        default=EffectScale.RELATIVE, description="Scale of the limits and of the effects."
+    )
+
+    @model_validator(mode="after")
+    def _finite(self) -> "RopeSettings":
+        if not (math.isfinite(self.low) and math.isfinite(self.high)):
+            raise ValueError("the ROPE's limits must be finite.")
+        return self
+
+
 class MetricSpec(FoeModel):
     """
     One metric's role, direction and, for a guardrail, its margin: the largest loss that still
@@ -64,6 +97,10 @@ class MetricSpec(FoeModel):
     scale: EffectScale = Field(
         default=EffectScale.RELATIVE, description="Scale of the effect and of the margin."
     )
+    rope: Optional[RopeSettings] = Field(
+        default=None,
+        description="Secondaries only: a ROPE on the metric, on the metric's scale.",
+    )
 
     @model_validator(mode="after")
     def _margin_for_guardrails(self) -> "MetricSpec":
@@ -72,6 +109,17 @@ class MetricSpec(FoeModel):
                 raise ValueError(f"guardrail {self.name!r} needs a finite margin > 0.")
         elif self.margin is not None:
             raise ValueError(f"{self.role.value} metric {self.name!r} takes no margin.")
+        if self.rope is not None:
+            if self.role != MetricRole.SECONDARY:
+                raise ValueError(
+                    f"a ROPE in a MetricSpec is for secondary metrics; {self.name!r} is a "
+                    f"{self.role.value} (the primary's ROPE is analyze(rope=...))."
+                )
+            if self.rope.scale != self.scale:
+                raise ValueError(
+                    f"metric {self.name!r}: the ROPE is on the {self.rope.scale.value} scale, "
+                    f"the metric on the {self.scale.value} scale."
+                )
         return self
 
 
@@ -141,6 +189,10 @@ class SecondaryMetric(FoeModel):
     significant: List[Optional[bool]] = Field(
         ..., description="adjusted p-value at most alpha; None without a p-value."
     )
+    rope_status: Optional[List[RopeStatus]] = Field(
+        default=None,
+        description="With a ROPE in the metric's spec: one status per challenger, uncorrected.",
+    )
     risk_flags: RiskFlags
 
     @model_validator(mode="after")
@@ -148,6 +200,8 @@ class SecondaryMetric(FoeModel):
         n = len(self.effects)
         if len(self.adjusted_p_values) != n or len(self.significant) != n:
             raise ValueError("adjusted_p_values and significant need one entry per effect.")
+        if self.rope_status is not None and len(self.rope_status) != n:
+            raise ValueError("rope_status needs one entry per effect.")
         return self
 
 
@@ -181,6 +235,33 @@ class GuardrailMetric(FoeModel):
         return self
 
 
+class RopeCheck(FoeModel):
+    """
+    The primary metric against its ROPE: per challenger, the effect read from the comparison
+    and its status. ``inside`` claims practical equivalence, each side a one-sided test at
+    ``alpha`` (two one-sided tests); ``above_rope`` and ``below_rope`` claim an effect larger
+    than any negligible one.
+    """
+
+    low: float
+    high: float
+    scale: EffectScale
+    alpha: Optional[float] = Field(
+        default=None, gt=0.0, lt=1.0,
+        description="One-sided level of each status: the largest alpha_side of the effects.",
+    )
+    effects: List[MetricEffect] = Field(..., min_length=1, description="One per challenger.")
+    statuses: List[RopeStatus] = Field(
+        ..., description="One per challenger; inconclusive when the effect has no interval."
+    )
+
+    @model_validator(mode="after")
+    def _lengths(self) -> "RopeCheck":
+        if len(self.statuses) != len(self.effects):
+            raise ValueError("statuses need one entry per effect.")
+        return self
+
+
 __all__ = [
     "EffectScale",
     "GuardrailMetric",
@@ -189,5 +270,8 @@ __all__ = [
     "MetricEffect",
     "MetricRole",
     "MetricSpec",
+    "RopeCheck",
+    "RopeSettings",
+    "RopeStatus",
     "SecondaryMetric",
 ]

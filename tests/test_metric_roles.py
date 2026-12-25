@@ -133,7 +133,9 @@ def test_read_exact_and_bayesian():
     assert e.estimate == pytest.approx(ex.comparisons[0].absolute_diff)
     bayes = analyze(ARMS, N, [600, 700], method="bayesian", options={"seed": 1})
     b = read(bayes, EffectScale.RELATIVE, "m")
-    assert b.effects[0].ci is None and b.effects[0].p_value is None and b.alpha is None
+    c = bayes.comparisons[0]
+    assert b.effects[0].ci == pytest.approx(c.ci_relative) and b.effects[0].p_value is None
+    assert b.effects[0].alpha_side == pytest.approx(0.05) and b.alpha is None and b.bayesian
 
 
 def test_read_sequential_and_group_sequential():
@@ -307,7 +309,7 @@ def test_guardrail_refusals():
     with pytest.raises(ValueError, match="takes no margin"):
         MetricSpec(name="s", role="secondary", margin=0.1)
     bayes = analyze(ARMS, N, [300, 330], method="bayesian", options={"seed": 2})
-    with pytest.raises(ValueError, match="decided on its interval"):
+    with pytest.raises(ValueError, match="is a Bayesian result"):
         fixed([600, 700], guardrails={"g": bayes}, metrics=[guard("g", 0.1)])
     with pytest.raises(ValueError, match="spec says secondary"):
         fixed([600, 700], guardrails={"g": fixed([300, 330])},
