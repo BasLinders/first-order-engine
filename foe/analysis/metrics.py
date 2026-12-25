@@ -10,6 +10,9 @@ a field of the result, turned to the metric's direction.
 ``secondary_metrics`` corrects the p-values of every secondary metric and challenger together
 (Holm by default); ``guardrail_metrics`` gives each guardrail its outcome from the interval's ends
 against -margin, with no correction across guardrails (an intersection-union test).
+
+``rope_status`` places an effect's interval against a region of practical equivalence (B4; note
+section 6.1); a secondary whose spec has a ROPE gets one status per challenger.
 """
 
 import math
@@ -31,6 +34,7 @@ from foe.core.models import (
     MetricDirection,
     MetricEffect,
     RiskFlag,
+    RopeStatus,
     SecondaryMetric,
     SequentialMeanTrajectory,
     SequentialTrajectory,
@@ -123,8 +127,7 @@ def _comparisons(items: list, scale: EffectScale, name: str, prefix: str,
         if isinstance(c, (FrequentistResult, BoschlooResult)):
             effect, sided = _fixed(c, scale, name, path, rates)
         elif isinstance(c, BayesianResult):
-            effect, sided = MetricEffect(variant=c.variant_label, control=c.control_label,
-                                         scale=scale, field=path), False
+            effect, sided = _bayesian(c, scale, path, rates), False
         else:
             effect, sided = _trajectory(c, scale, name, path)
         one_sided = one_sided or sided
@@ -155,6 +158,26 @@ def _fixed(c, scale: EffectScale, name: str, path: str,
         ci=_finite_pair(ci), alpha_side=side if ci is not None else None, p_value=c.p_value,
         field=field,
     ), one_sided
+
+
+def _bayesian(c: BayesianResult, scale: EffectScale, path: str,
+              rates: Optional[Dict[str, float]]) -> MetricEffect:
+    """The equal-tailed posterior interval at credible_level (B4); no p-value. A result without
+    the interval (written before B4) gives an effect without one."""
+    if scale == EffectScale.DIFFERENCE:
+        ci, field = c.ci_diff, f"{path}.ci_diff"
+        estimate = (rates[c.variant_label] - rates[c.control_label]
+                    if rates is not None and c.control_label in rates else None)
+    else:
+        ci, field = c.ci_relative, f"{path}.ci_relative"
+        estimate = (rates[c.variant_label] / rates[c.control_label] - 1.0
+                    if rates is not None and rates.get(c.control_label) else None)
+    ci = _finite_pair(ci)
+    side = (1.0 - c.credible_level) / 2.0 if ci is not None and c.credible_level else None
+    return MetricEffect(
+        variant=c.variant_label, control=c.control_label, scale=scale, estimate=estimate,
+        ci=ci if side is not None else None, alpha_side=side, field=field,
+    )
 
 
 def _trajectory(c, scale: EffectScale, name: str, path: str) -> Tuple[MetricEffect, bool]:
@@ -314,13 +337,42 @@ def secondary_metrics(
     for name, spec, source, effects in read_in:
         values = [by_index.get(k + j) for j in range(len(effects))]
         k += len(effects)
+        statuses = None
+        if spec.rope is not None:
+            if all(e.ci is None for e in effects):
+                raise ValueError(
+                    f"secondary metric {name!r} has no {spec.scale.value} interval; a ROPE is "
+                    "judged on the interval."
+                )
+            statuses = [rope_status(e, *spec.rope) for e in effects]
         out.append(SecondaryMetric(
             name=name, direction=spec.direction, scale=spec.scale, effects=effects,
             adjusted_p_values=values,
             significant=[None if v is None else v <= alpha for v in values],
+            rope=spec.rope, rope_status=statuses,
             risk_flags=ordered_flags(source.flags),
         ))
     return out
+
+
+# --------------------------------------------------------------------- #
+#  Region of practical equivalence
+# --------------------------------------------------------------------- #
+
+def rope_status(effect: MetricEffect, low: float, high: float) -> RopeStatus:
+    """above_rope when the interval's lower end is above ``high``, below_rope when its upper
+    end is below ``low``, inside when both ends are strictly within (low, high), inconclusive
+    otherwise and when the effect has no interval (note section 6.1)."""
+    if effect.ci is None:
+        return RopeStatus.INCONCLUSIVE
+    lo, hi = effect.ci
+    if lo > high:
+        return RopeStatus.ABOVE_ROPE
+    if hi < low:
+        return RopeStatus.BELOW_ROPE
+    if low < lo and hi < high:
+        return RopeStatus.INSIDE
+    return RopeStatus.INCONCLUSIVE
 
 
 # --------------------------------------------------------------------- #
@@ -367,4 +419,4 @@ def guardrail_metrics(
 
 
 __all__ = ["guardrail_metrics", "in_arm_order", "oriented", "outcome", "read",
-           "secondary_metrics"]
+           "rope_status", "secondary_metrics"]

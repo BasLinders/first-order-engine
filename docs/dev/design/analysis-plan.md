@@ -85,7 +85,8 @@ items that make it checkable (decision 1):
 | `planned_visitors` | the visitors analysed (fixed-horizon methods) | ✓ |
 | `mde`, `power` | recorded; `mde` must equal √τ for the mixture sequential test | recorded |
 | `experiment_id`, `notes` | recorded | recorded |
-| secondary metrics, guardrails, correction | B3 | later |
+| secondary metrics, guardrails, correction | the call's `secondary`, `guardrails`, `metrics`, `metric_correction` (B3) | ✓ |
+| region of practical equivalence (`rope`) | the call's `rope` (B4): one that differs is refused, one the plan lacks is recorded | ✓ |
 | covariates | when `analyze()` takes them (B5 / C3.1) | later |
 | estimand | when there is more than one (C2, C5) | later |
 | looks and state | A6 | later |

@@ -65,10 +65,57 @@
     "role": {
       "$ref": "#/$defs/MetricRole"
     },
+    "rope": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Secondaries only: the ROPE (low, high), low < 0 < high, on scale and in the metric's direction (B4).",
+      "title": "Rope"
+    },
     "scale": {
       "$ref": "#/$defs/EffectScale",
       "default": "relative",
-      "description": "Scale of the effect and of the margin."
+      "description": "Scale of the effect, the margin and the ROPE."
     }
   },
   "required": [

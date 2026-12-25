@@ -4,7 +4,7 @@
       "description": "One value of the result that the action rests on, and what it was compared with.",
       "properties": {
         "field": {
-          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'.",
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr', 'guardrails[0].effects[1].ci[0]' or 'rope.effects[0].ci[1]'.",
           "title": "Field",
           "type": "string"
         },
@@ -21,7 +21,7 @@
             }
           ],
           "default": null,
-          "description": "The look's status, for kind status; None otherwise.",
+          "description": "The look's status for kind status, the ROPE status for kind rope_status; None otherwise.",
           "title": "Status"
         },
         "threshold": {
@@ -42,7 +42,7 @@
             }
           ],
           "default": null,
-          "description": "What the value was compared with: alpha per comparison, probability level, boundary or a guardrail's -margin; None when there is no comparison (an interval limit, a status).",
+          "description": "What the value was compared with: alpha per comparison, probability level, boundary, a guardrail's -margin or the ROPE limit an interval end was compared with; None when there is no comparison (an interval limit, a status).",
           "title": "Threshold"
         },
         "value": {
@@ -88,7 +88,10 @@
         "always_valid_p_value",
         "repeated_p_value",
         "guardrail_ci_low",
-        "guardrail_ci_high"
+        "guardrail_ci_high",
+        "rope_status",
+        "rope_ci_low",
+        "rope_ci_high"
       ],
       "title": "EvidenceKind",
       "type": "string"

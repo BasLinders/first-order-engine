@@ -217,6 +217,17 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeStatus": {
+      "description": "Where an effect's interval [L, U] lies against the ROPE [low, high] (note section 6.1):\nabove it (L > high), below it (U < low), inside it (low < L and U < high), or not\ndetermined at this sample.",
+      "enum": [
+        "above_rope",
+        "inside",
+        "below_rope",
+        "inconclusive"
+      ],
+      "title": "RopeStatus",
+      "type": "string"
     }
   },
   "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
@@ -267,6 +278,69 @@
       },
       "title": "Risk Flags",
       "type": "array"
+    },
+    "rope": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The spec's ROPE on scale; None without one.",
+      "title": "Rope"
+    },
+    "rope_status": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/RopeStatus"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Per challenger, the interval against the ROPE; None without a ROPE.",
+      "title": "Rope Status"
     },
     "scale": {
       "$ref": "#/$defs/EffectScale"

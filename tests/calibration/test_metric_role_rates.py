@@ -29,6 +29,15 @@ Recommendation. A primary 20% better (5% base, 20,000 visitors an arm) with one 
 10% margin ships at most at the guardrail's level; with the guardrail unchanged, and with no
 guardrail, P(ship) is a reference row.
 
+ROPE (B4). A primary on a 3% base rate, 200,000 visitors an arm, with a ROPE of +-5% relative
+(+-0.15 points on the difference for the mixture sequential test, which has no relative
+interval). In each replicate the challengers' true effect sits at the ROPE's upper edge, at its
+lower edge, and at 0. At the upper edge P(above_rope) and P(inside) are each at most the
+interval's one-sided level, at the lower edge P(below_rope) and P(inside); P(inside) at 0 is a
+reference row (power). Methods: fixed (one and two challengers), Bayesian (the equal-tailed
+posterior interval, 20,000 draws, one and two challengers), group-sequential and mixture
+sequential (four equal looks, the interval at the last look).
+
 Designs run in FOE_CALIBRATION_WORKERS processes.
 """
 
@@ -44,9 +53,11 @@ from scipy.special import ndtri
 from _cells import AT_MOST, REFERENCE, cell_id, evaluate, seed_for
 from foe import analyze
 from foe.core.models import (
+    GroupSequentialOptions,
     GuardrailOutcome,
     MetricSpec,
     RecommendedAction,
+    RopeStatus,
     SequentialDataPoint,
     SequentialOptions,
 )
@@ -85,6 +96,17 @@ GUARD += [(0.05, 0.10, "higher_is_better", 2), (0.20, 0.05, "lower_is_better", 2
 # Recommendation
 REC_REPS = 4_000
 REC = [(0.05, 0.20, 0.20, 0.10)]  # primary base, primary lift, guardrail base, margin
+
+# ROPE
+ROPE_REPS = 4_000
+ROPE_N = 200_000
+ROPE_BASE = 0.03
+ROPE_R = 0.05                      # relative half-width
+ROPE_R_DIFF = ROPE_BASE * ROPE_R   # the same on the difference
+ROPE_LOOKS = 4
+ROPE_TAU = ROPE_R_DIFF ** 2
+ROPE = [("fixed", 1), ("fixed", 2), ("bayesian", 1), ("bayesian", 2), ("group_sequential", 1),
+        ("sequential", 1)]
 
 ARMS = ("control", "v0", "v1")
 
@@ -216,8 +238,57 @@ def _rec(design, start, reps):
     return out
 
 
+def _cumulative(rng, rates, n, looks):
+    """Cumulative looks of independent arms: rates has one rate per arm."""
+    arms = ARMS[: len(rates)]
+    per = n // looks
+    counts = np.cumsum(rng.binomial(per, np.tile(rates, (looks, 1))), axis=0)
+    return [SequentialDataPoint(date=dt.date(2026, 1, 1) + dt.timedelta(days=i),
+                                variant_name=arm, visitors=per * (i + 1),
+                                conversions=int(counts[i, a]))
+            for i in range(looks) for a, arm in enumerate(arms)], counts[-1], per * looks
+
+
+def _rope_once(method, rng, rates):
+    k = len(rates) - 1
+    arms = list(ARMS[: k + 1])
+    if method in ("fixed", "bayesian"):
+        x = rng.binomial(ROPE_N, rates)
+        kw = {"options": {"n_samples": 20_000, "seed": int(rng.integers(2**31))}} \
+            if method == "bayesian" else {}
+        r = analyze(arms, [ROPE_N] * (k + 1), x.tolist(), method=method,
+                    rope={"low": -ROPE_R, "high": ROPE_R}, **kw)
+    else:
+        looks, last, n = _cumulative(rng, rates, ROPE_N, ROPE_LOOKS)
+        if method == "sequential":
+            opts = SequentialOptions(tau=ROPE_TAU)
+            rope = {"low": -ROPE_R_DIFF, "high": ROPE_R_DIFF, "scale": "difference"}
+        else:
+            opts = GroupSequentialOptions(max_visitors=n * (k + 1))
+            rope = {"low": -ROPE_R, "high": ROPE_R}
+        r = analyze(arms, [n] * (k + 1), last.tolist(), method=method, looks=looks,
+                    options=opts, rope=rope)
+    return r.rope
+
+
+def _rope(design, start, reps):
+    method, k = design
+    rng = _rng("rope", design, start)
+    truths = {"upper": 1 + ROPE_R, "lower": 1 - ROPE_R, "zero": 1.0}
+    out = {t: {s.value: 0 for s in RopeStatus} for t in truths}
+    out["alpha"] = None
+    for _ in range(reps):
+        for t, f in truths.items():
+            rope = _rope_once(method, rng, [ROPE_BASE] + [ROPE_BASE * f] * k)
+            out["alpha"] = rope.effects[0].alpha_side
+            for status in rope.statuses:
+                out[t][status.value] += 1
+    return out
+
+
 SIMULATE = {"family": (_family, FAMILY, FAMILY_REPS), "ebh": (_ebh, EBH, EBH_REPS),
-            "guard": (_guard, GUARD, GUARD_REPS), "rec": (_rec, REC, REC_REPS)}
+            "guard": (_guard, GUARD, GUARD_REPS), "rec": (_rec, REC, REC_REPS),
+            "rope": (_rope, ROPE, ROPE_REPS)}
 
 
 def _add(total, part):
@@ -262,7 +333,7 @@ def _precomputed(request):
     if WORKERS > 1 and selected > 8:
         jobs = [(kind, d, s, r) for kind, (_, designs, reps) in SIMULATE.items()
                 for d in designs if (kind, d) not in _RESULTS for s, r in _chunks(reps)]
-        jobs.sort(key=lambda j: j[0] != "ebh")  # the slowest first: no long tail
+        jobs.sort(key=lambda j: j[0] not in ("ebh", "rope"))  # the slowest first: no long tail
         with ProcessPoolExecutor(WORKERS) as pool:
             parts = list(pool.map(_run, jobs))
         for (kind, d, _, _), part in zip(jobs, parts):
@@ -342,3 +413,24 @@ def test_ship_with_a_guardrail_at_its_margin(calibration_report, design):
     _cell(calibration_report, "ship_without_guardrail", REFERENCE, out["alpha"],
           out["none"] / reps, reps, design=design)
     assert row.passed is not False, row.message()
+
+
+@pytest.mark.parametrize("design", ROPE, ids=str)
+def test_rope_at_its_edges(calibration_report, design):
+    out = _get("rope", design)
+    n = ROPE_REPS * design[1]  # one status per challenger
+    level = out["alpha"]
+    rows = [
+        _cell(calibration_report, "above_rope_at_upper_edge", AT_MOST, level,
+              out["upper"]["above_rope"] / n, n, design=design),
+        _cell(calibration_report, "inside_at_upper_edge", AT_MOST, level,
+              out["upper"]["inside"] / n, n, design=design),
+        _cell(calibration_report, "below_rope_at_lower_edge", AT_MOST, level,
+              out["lower"]["below_rope"] / n, n, design=design),
+        _cell(calibration_report, "inside_at_lower_edge", AT_MOST, level,
+              out["lower"]["inside"] / n, n, design=design),
+    ]
+    _cell(calibration_report, "inside_without_change", REFERENCE, level,
+          out["zero"]["inside"] / n, n, design=design)
+    failed = [r.message() for r in rows if r.passed is False]
+    assert not failed, "\n".join(failed)

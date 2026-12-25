@@ -265,13 +265,20 @@ Bayesian probabilities (C1.7).
   (`rule_version` "4"); calibration module `test_metric_role_rates`; R notebook 25 (11,029 checks,
   base R). Settled during implementation: [note §13](derivations/metric-roles-rope.md).
 
-### B4. Region of practical equivalence ☐
+### B4. Region of practical equivalence ☑
 
 - Minimum meaningful lift, absolute or relative.
 - `rope_status` (`above_rope` / `inside` / `inconclusive`), used by the recommendation.
 - Not a fix for the winner's curse (C7.2).
 - [Derivation note](derivations/metric-roles-rope.md) §6, with B3: four statuses (adding
   `below_rope`) from the comparison's interval, the equal-tailed interval for the Bayesian method.
+- **Implemented** (2026-12-25): `analyze(rope=RopeSettings(low, high, scale))` →
+  `AnalysisResult.rope` (`PrimaryRope`: the effect and `RopeStatus` per challenger) and the echo
+  `AnalysisSettings.rope`; `MetricSpec.rope` and `SecondaryMetric.rope_status` for secondaries;
+  `AnalysisPlan.rope`; `BayesianResult.ci_relative`, `ci_diff` and `credible_level`
+  (0.95^(1/k), equal-tailed); the ROPE rule in the recommendation (still `rule_version` "4");
+  calibration in `test_metric_role_rates`; R notebook 25 parts F and G (422 checks). Settled
+  during implementation: [note §14](derivations/metric-roles-rope.md).
 
 ### B5 ✱. CUPED with several covariates, and CUPAC ☐
 
@@ -436,7 +443,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | 2. Contract | A1 ☑ → A3 ☑ → A5 ☑ → C1.8 ☑ → A4 ☑ → A2 ☑ (C1.8 is a fix to a shipped method, pulled forward) | ☑ |
 | 3. Trust | C1.3 ☑ → C1.9 ☑ → C1.10 ☑ → C1.11 ☑ → C1.13 ☑ → C1.15 ☑ → C1.7 ☑ → C1.1 ☑ → C1.2 ☑ → C1.4 ☑ → C1.6 ☑ → C1.12 ☑ → C1.19 ☑ → C1.14 ☑ → C1.16 ☑ → B1 ☑ → C1.20 ☑ → C1.17 ☑ → C1.18 ☑ (B1 is pulled forward from stage 4: the continuous engine's default unit, per transaction, treats orders as independent, so its standard errors are too small with no flag; C1.20 before C1.17 so that C1.16 ships with its sampler fix; C1.19 is a fix to the plan check and the recommendation (C1.2, A2), next because it changes an action; C1.16 follows C1.7 and does not block A4b; C1.18 is a fix to the forecasting engines, which A4b does not use; C1.14 is a fix to a shipped engine that A4b does not use, so it does not block A4b; C1.3 for the existing engines, C1.9, C1.10, C1.11, C1.13, C1.15 and C1.7 come before A4b; C1.9, C1.10, C1.11, C1.13 and C1.15 are fixes to shipped methods, done once their notes are signed off; C1.13 after the Bayesian slice and Boschloo's intervals (C1.10); C1.11 and C1.10 right after the continuous calibration slice, before the Lin and Bayesian slices, per-visitor test first) | ☑ |
 | 3b. Tests on samples | C8.1 ☑ (outside A/B; started 2026-12-19 while C1.14 is in review; does not block A4b) | ☑ |
-| 4. A/B core | B2 ☑ → B3 ☑ + B4 → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
+| 4. A/B core | B2 ☑ → B3 ☑ + B4 ☑ → C2.1 → C2.2 → C2.4 → C2.5 | ☐ |
 | 5. Variance reduction | B5/C3.1 → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A7, A8, A10 | ☐ |
 | 7. A/B breadth | C2.3, C2.6–C2.12, B6–B8, B10 | ☐ |
@@ -725,6 +732,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-25 | `methods/rope` | B4 | The region of practical equivalence: `analyze(rope=...)` gives each challenger `above_rope`, `inside`, `below_rope` or `inconclusive` from the primary's own interval (always-valid and repeated intervals at the last look; the mixture sequential test on the difference only), secondaries take `MetricSpec.rope`, the plan takes `rope`, and the Bayesian results report the equal-tailed posterior intervals `ci_relative` and `ci_diff` at 0.95^(1/k). The recommendation does not ship a significant result inside the ROPE and gives a non-significant one inside it `do_not_ship` (practically equivalent), before the guardrails; `rule_version` stays "4" (unreleased with B3). Calibration at the ROPE's edges, 4,000 replicates a design: at most 2.6% at a nominal 2.5% (fixed), 2.8% (Bayesian), 2.2% (group-sequential), 0.4% at 5% (mixture sequential). R notebook 25: 11,451 checks (422 new). Next: C2.1. |
 | 2026-12-24 | `methods/metric-roles` | B3, B4 | [Derivation note](derivations/metric-roles-rope.md): metric roles and direction, corrections across metrics (Holm, BH, BY, e-BH), guardrails as non-inferiority tests with three outcomes, and the region of practical equivalence; decisions 1–13 made, the lead option in each (§12). Sources read: Wang & Ramdas (2022, arXiv:2009.02824 v5) §1–§5 (tier 1); Kruschke (2018) (tier 1); Blanchard & Roquain (2008, arXiv:0802.1406), Bartroff & Lai (arXiv:1107.1919), Goeman & Solari (2010, arXiv:1211.3313) and Li et al. (2023, arXiv:2306.06698) for Holm, BH, BY and the intersection-union test (tier 2); Etz et al. (2024 draft) on the HDI. Prototype: Holm and BH within 5% over five correlated metrics (Gaussian, mixed signs, and user-level data), BY at about 2%; three conversion guardrails at their margin all non-inferior in at most 0.01%; ROPE statuses at the ROPE's edge at most 2.6% at a nominal 2.5%, and `inside` needing about 10⁶ visitors an arm for a ±2–5% relative ROPE on a 3% rate. |
 | 2026-12-24 | `release/3.8.0` | Release | Version 3.8.0: always-valid and repeated p-values and intervals in the sequential tests (C1.17), sequential and group-sequential tests of means and ratio metrics with regression adjustment, and the Bayesian model for means (B2), plus the fixes for `DataEngine` without a project and the group-sequential boundary at very early looks. A minor release: no public name removed, `schema_version` unchanged. Changelog built from four fragments with a summary; version 3.8.0 in pyproject and `foe/core/version.py`; README pins v3.8.0; B2 marked done in stage 4 (§8). The downstream consumer's tests (pinned after 3.7.0) pass against this tree, 207 of 207. Next: B3 + B4. |
 | 2026-12-24 | `feat/metric-roles` | B3 | Secondary and guardrail metrics in `analyze()`: results of any engine read into `MetricEffect`s, the secondaries corrected as one family over metrics and challengers (Holm by default; BH, BY, e-BH or none), guardrails judged by their interval against a margin with three outcomes and no correction among them, metric direction, plan fields `metrics` and `metric_correction`, and the strict guardrail rule in the recommendation (`rule_version` "4"). Calibration: Holm at most 5.1% and BH at most 5.2% familywise or false discovery rate over five correlated metrics, BY at most 2.3%; a guardrail at its margin `non_inferior` in at most 2.7% at 2.5%; `ship` with a guardrail at its margin 2.5%. R notebook 25: 11,029 checks. Next: B4. |

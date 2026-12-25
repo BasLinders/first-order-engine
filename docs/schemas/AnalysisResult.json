@@ -214,6 +214,18 @@
           "title": "Primary Metric",
           "type": "string"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence (B4); None: none."
+        },
         "sensitivity": {
           "description": "Sensitivity methods (C1.1), in order.",
           "items": {
@@ -640,6 +652,18 @@
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
         "route": {
           "anyOf": [
             {
@@ -948,6 +972,100 @@
           ],
           "default": null
         },
+        "ci_diff": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equal-tailed posterior interval of the difference (challenger - control) at credible_level.",
+          "title": "Ci Diff"
+        },
+        "ci_relative": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equal-tailed posterior interval of the relative lift (challenger / control - 1) at credible_level: the weighted quantiles of the draws. For means, the lift of the means.",
+          "title": "Ci Relative"
+        },
         "conclusion": {
           "title": "Conclusion",
           "type": "string"
@@ -955,6 +1073,29 @@
         "control_label": {
           "title": "Control Label",
           "type": "string"
+        },
+        "credible_level": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Level of ci_relative and ci_diff: 0.95 ** (1 / k) for k challengers, so each tail holds (1 - credible_level) / 2, as the fixed method's interval at alpha 0.05 with the Sidak split.",
+          "title": "Credible Level"
         },
         "effective_sample_size": {
           "anyOf": [
@@ -1632,7 +1773,7 @@
       "description": "One value of the result that the action rests on, and what it was compared with.",
       "properties": {
         "field": {
-          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'.",
+          "description": "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', 'comparisons[1].looks[4].llr', 'guardrails[0].effects[1].ci[0]' or 'rope.effects[0].ci[1]'.",
           "title": "Field",
           "type": "string"
         },
@@ -1649,7 +1790,7 @@
             }
           ],
           "default": null,
-          "description": "The look's status, for kind status; None otherwise.",
+          "description": "The look's status for kind status, the ROPE status for kind rope_status; None otherwise.",
           "title": "Status"
         },
         "threshold": {
@@ -1670,7 +1811,7 @@
             }
           ],
           "default": null,
-          "description": "What the value was compared with: alpha per comparison, probability level, boundary or a guardrail's -margin; None when there is no comparison (an interval limit, a status).",
+          "description": "What the value was compared with: alpha per comparison, probability level, boundary, a guardrail's -margin or the ROPE limit an interval end was compared with; None when there is no comparison (an interval limit, a status).",
           "title": "Threshold"
         },
         "value": {
@@ -1716,7 +1857,10 @@
         "always_valid_p_value",
         "repeated_p_value",
         "guardrail_ci_low",
-        "guardrail_ci_high"
+        "guardrail_ci_high",
+        "rope_status",
+        "rope_ci_low",
+        "rope_ci_high"
       ],
       "title": "EvidenceKind",
       "type": "string"
@@ -2992,10 +3136,57 @@
         "role": {
           "$ref": "#/$defs/MetricRole"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Secondaries only: the ROPE (low, high), low < 0 < high, on scale and in the metric's direction (B4).",
+          "title": "Rope"
+        },
         "scale": {
           "$ref": "#/$defs/EffectScale",
           "default": "relative",
-          "description": "Scale of the effect and of the margin."
+          "description": "Scale of the effect, the margin and the ROPE."
         }
       },
       "required": [
@@ -3111,6 +3302,72 @@
       "title": "PlannedCheck",
       "type": "object"
     },
+    "PrimaryRope": {
+      "description": "The primary metric's ROPE and, per challenger, the effect it was judged on (the\ncomparison's interval on the ROPE's scale) and its status (note section 6).",
+      "properties": {
+        "effects": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/MetricEffect"
+          },
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "statuses": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/RopeStatus"
+          },
+          "title": "Statuses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "low",
+        "high",
+        "scale",
+        "effects",
+        "statuses"
+      ],
+      "title": "PrimaryRope",
+      "type": "object"
+    },
     "Recommendation": {
       "description": "The action an ``AnalysisResult`` supports (roadmap item A2). ``by_variant`` holds one\naction per challenger; ``action`` combines them: a gating flag first\n(investigate_data_quality), then ship, stop_and_rollback, continue_collecting_data and\ndo_not_ship.",
       "properties": {
@@ -3217,6 +3474,67 @@
       "title": "RiskFlag",
       "type": "string"
     },
+    "RopeSettings": {
+      "description": "The region of practical equivalence of the primary metric: effects between ``low`` and\n``high`` count as negligible, on ``scale`` (-0.02 and 0.02 on the relative scale: within 2%\nof the control's value). Set before the data.",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits: relative or difference."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
+    },
+    "RopeStatus": {
+      "description": "Where an effect's interval [L, U] lies against the ROPE [low, high] (note section 6.1):\nabove it (L > high), below it (U < low), inside it (low < L and U < high), or not\ndetermined at this sample.",
+      "enum": [
+        "above_rope",
+        "inside",
+        "below_rope",
+        "inconclusive"
+      ],
+      "title": "RopeStatus",
+      "type": "string"
+    },
     "SecondaryMetric": {
       "description": "One secondary metric: its effect per challenger and the p-values after the correction across\nthe secondary family (every secondary metric and challenger together).",
       "properties": {
@@ -3266,6 +3584,69 @@
           },
           "title": "Risk Flags",
           "type": "array"
+        },
+        "rope": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The spec's ROPE on scale; None without one.",
+          "title": "Rope"
+        },
+        "rope_status": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/RopeStatus"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Per challenger, the interval against the ROPE; None without a ROPE.",
+          "title": "Rope Status"
         },
         "scale": {
           "$ref": "#/$defs/EffectScale"
@@ -3934,7 +4315,7 @@
       "type": "string"
     }
   },
-  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``sensitivity`` holds the other methods run on request (C1.1); they never\nchange the primary, and ``methods_disagree`` is added when a verdict differs.\n``secondary`` and ``guardrails`` hold the other metrics given to ``analyze()`` (B3): the\nsecondaries with p-values corrected across them, the guardrails with their outcomes.\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan\n(C1.2) and is None without one.",
+  "description": "Result of ``analyze()``: the SRM check and one comparison per challenger from ``method``.\n\n``risk_flags`` is the union of the SRM check's and every comparison's flags; a gating flag\n(``srm_detected``) means the comparisons should not be read until the mismatch is\nexplained. ``sensitivity`` holds the other methods run on request (C1.1); they never\nchange the primary, and ``methods_disagree`` is added when a verdict differs.\n``secondary`` and ``guardrails`` hold the other metrics given to ``analyze()`` (B3): the\nsecondaries with p-values corrected across them, the guardrails with their outcomes.\n``rope`` places each challenger's interval against the primary's region of practical\nequivalence (B4).\n``recommendation`` is None unless asked for (``analyze(recommend=True)`` or\n``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan\n(C1.2) and is None without one.",
   "properties": {
     "analysis_settings": {
       "$ref": "#/$defs/AnalysisSettings",
@@ -4016,6 +4397,18 @@
       },
       "title": "Risk Flags",
       "type": "array"
+    },
+    "rope": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrimaryRope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The primary's region of practical equivalence (analyze(rope=...)): per challenger the interval it was judged on and its status; None without a ROPE."
     },
     "schema_version": {
       "const": "1",

@@ -37,7 +37,9 @@ from foe.bayesian.draws import (  # noqa: F401  (MC_SE_TARGET and MAX_DRAW_FACTO
     MC_SE_TARGET,
     MIN_EFFECTIVE_SAMPLE_SIZE,
     arm_streams,
+    credible_level,
     effective_sample_size,
+    equal_tailed,
     joint_lift_weights,
     weighted_draws,
 )
@@ -145,6 +147,9 @@ class BayesianEngine:
         the result's n_samples is the number used). prob_beat_control_mc_se and
         prob_being_best_mc_se are the Monte Carlo standard errors of the
         weighted shares; mc_margin(se=...) turns one into a margin.
+        ci_relative and ci_diff are equal-tailed posterior intervals of the
+        lift and of the difference at credible_level, 0.95 ** (1 / k) for k
+        challengers: the weighted quantiles of the draws.
 
         Every call draws from its own generators, one per arm, seeded with
         ``seed`` and the arm's visitors and conversions (``arm_streams``), so
@@ -191,9 +196,12 @@ class BayesianEngine:
             winner_indices, weights=weights, minlength=num_variants
         ), 0.0, 1.0)
 
+        level = credible_level(num_variants - 1)
         results = []
         for i in range(1, num_variants):
             challenger_samples = samples[i]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                lift = challenger_samples / control_samples - 1.0
 
             beats = (challenger_samples > control_samples).astype(float)
             prob_beat_control = float(np.average(beats, weights=weights))
@@ -229,6 +237,9 @@ class BayesianEngine:
                     n_samples=int(samples.shape[1]),
                     prior_alphas=priors[0].tolist(),
                     prior_betas=priors[1].tolist(),
+                    ci_relative=equal_tailed(lift, weights, level),
+                    ci_diff=equal_tailed(challenger_samples - control_samples, weights, level),
+                    credible_level=level,
                     analysis_settings=settings,
                     risk_flags=flags,
                 )
@@ -494,7 +505,8 @@ class BayesianEngine:
         Outputs as for conversions, in the metric's unit: prob_beat_control (P(the challenger's
         mean is above the control's)), prob_being_best, expected_uplift and expected_loss (the
         posterior means of the positive and negative parts of the difference of the means), with
-        their Monte Carlo standard errors. The model is fixed-horizon.
+        their Monte Carlo standard errors; ci_relative and ci_diff, the equal-tailed posterior
+        intervals of the lift and the difference of the means. The model is fixed-horizon.
 
         Known limits (docs/dev/derivations/sequential-means.md, section 7.5): the route
         "normal" carries Welch's skew, so with unequal arms or unequal tails one tail of

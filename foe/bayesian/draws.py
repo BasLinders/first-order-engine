@@ -123,6 +123,46 @@ def effective_sample_size(weights: np.ndarray) -> float:
     return float(1.0 / np.sum(weights ** 2))
 
 
+# Family level of the posterior intervals of the lift, split across k challengers as the fixed
+# method's alpha 0.05 is (Sidak): each interval at 0.95 ** (1 / k), equal-tailed
+# (docs/dev/derivations/metric-roles-rope.md, section 6.2 and decision 10).
+CREDIBLE_FAMILY_LEVEL = 0.95
+
+
+def credible_level(num_challengers: int) -> float:
+    """Level of each challenger's posterior interval: 0.95 ** (1 / k) for k challengers."""
+    return CREDIBLE_FAMILY_LEVEL ** (1.0 / num_challengers)
+
+
+def weighted_quantiles(values: np.ndarray, weights: np.ndarray,
+                       probs: Tuple[float, ...]) -> Tuple[float, ...]:
+    """
+    Quantiles of weighted draws: the weighted empirical distribution function, each draw's mass
+    centred on its value and linear between them (with equal weights, the Hazen quantile).
+    Draws with weight 0 or a value that is not finite are left out; NaN when none is left.
+    """
+    values = np.asarray(values, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    keep = (weights > 0) & np.isfinite(values)
+    if not keep.any():
+        return tuple(float("nan") for _ in probs)
+    v, w = values[keep], weights[keep]
+    order = np.argsort(v, kind="stable")
+    v, w = v[order], w[order]
+    cdf = (np.cumsum(w) - 0.5 * w) / w.sum()
+    return tuple(float(q) for q in np.interp(probs, cdf, v))
+
+
+def equal_tailed(values: np.ndarray, weights: np.ndarray, level: float
+                 ) -> Optional[Tuple[float, float]]:
+    """The equal-tailed interval of weighted draws at ``level``; None when it is undefined."""
+    tail = (1.0 - level) / 2.0
+    low, high = weighted_quantiles(values, weights, (tail, 1.0 - tail))
+    if np.isnan(low) or np.isnan(high):
+        return None
+    return low, high
+
+
 def _worst_beat_se(samples: np.ndarray, weights: np.ndarray) -> float:
     """The largest Monte Carlo standard error of a challenger's P(beat control)."""
     return max(

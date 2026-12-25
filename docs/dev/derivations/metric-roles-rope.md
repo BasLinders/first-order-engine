@@ -1,7 +1,7 @@
 # Metric roles, corrections across metrics and a region of practical equivalence (roadmap items B3 and B4)
 
 Status: **decisions made 2026-12-24 (§12), the lead option in each. B3 implemented (§13); B4
-not yet.** Sources checked at the tiers listed in §11. Prototype in §7.
+implemented 2026-12-25 (§14).** Sources checked at the tiers listed in §11. Prototype in §7.
 
 B3 and B4 are written as one note because they share an input and a construction. A guardrail's
 non-inferiority margin and the ROPE's limits are both "the smallest effect that matters", set
@@ -491,3 +491,45 @@ The design of §9 holds, with these points settled while writing the code:
   2.5%, and `ship` with a guardrail at its margin in 2.5%. e-BH over the mSPRT is conservative
   (at most 0.1%) at τ = 1e-4.
 - **R notebook 25**: 11,029 checks in base R (§10).
+
+## 14. Settled during implementation (B4)
+
+The design of §6 and §9 holds, with these points settled while writing the code:
+
+- **Where the statuses live.** `analyze(rope=RopeSettings(low, high, scale))` fills
+  `AnalysisResult.rope`, a `PrimaryRope` with the limits and, per challenger, the `MetricEffect`
+  it was judged on and its `RopeStatus`; `AnalysisSettings.rope` echoes the settings. The primary's
+  interval is read with the reader of the secondary metrics (§13), so each method uses the interval
+  of §6.2: the always-valid and repeated intervals at the last look, which hold at any look.
+- **The mixture sequential test on the relative scale is refused**, as for guardrails (§13): it
+  reports no relative interval, so its ROPE needs `scale="difference"`.
+- **The Bayesian level.** `BayesianResult` gains `ci_relative`, `ci_diff` and `credible_level`,
+  the weighted quantiles of the draws (both the conversion model and the model of means). The
+  level is 0.95^(1/k) for k challengers, so each tail holds (1 − 0.95^(1/k)) / 2, as the fixed
+  method's interval at alpha 0.05 with the Šidák split; "the method's level" of decision 10 is
+  read this way because the Bayesian method has no alpha. Because a Bayesian result now has an
+  interval, it can also serve as a guardrail; a result written before B4 has none and is refused
+  as before.
+- **Secondaries.** A secondary's ROPE is `MetricSpec.rope = (low, high)`, on the spec's scale and in
+  the metric's direction; a guardrail or primary spec with one is refused. `SecondaryMetric` gains
+  `rope` and `rope_status`.
+- **An effect without an interval** (an undefined relative interval, §8) is `inconclusive`; a
+  metric with no interval for any challenger is refused.
+- **The plan.** `AnalysisPlan.rope`; a call's ROPE that differs from the plan's is refused (decision
+  3). A ROPE the plan lacks is recorded as a plan deviation without a flag: it can only hold back a
+  ship or end a test for equivalence, never produce a ship. Plans without one keep their hash.
+- **The recommendation** applies the ROPE before the guardrails (decision 11), not where the
+  primary already holds every challenger, nor to a challenger with `insufficient_variance` or with
+  harm shown. Its evidence adds `rope_status`, `rope_ci_low` and `rope_ci_high`. `rule_version`
+  stays "4": B3 and B4 are released together.
+- **Calibration** (`test_metric_role_rates`, part ROPE): 4,000 replicates a design on a 3% rate,
+  200,000 visitors an arm, a ROPE of ±5% relative (±0.15 points for the mixture sequential test),
+  the true effect at each edge. The largest gated rates are 2.6% at a nominal 2.5% for the fixed
+  method and 2.8% for the Bayesian method (1.5% at 1.27% for both with two challengers), 2.2% for
+  the group-sequential method, and at most 0.4% at 5% for the mixture sequential test, whose
+  always-valid interval is wide. With no true change, `inside` is reached in 58% (fixed), 59%
+  (Bayesian), 56% (group-sequential) and 2% (mixture sequential) of experiments.
+- **R notebook 25**, parts F and G (422 checks): each status from the skewness-corrected score
+  statistic at the ROPE's two limits (the two one-sided tests, no interval built), the rule of
+  decision 11 written out, and the Bayesian interval against quantiles of the posterior computed
+  on a grid.

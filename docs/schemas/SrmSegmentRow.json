@@ -422,6 +422,18 @@
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
         "route": {
           "anyOf": [
             {
@@ -663,6 +675,15 @@
         "e_bh"
       ],
       "title": "Correction",
+      "type": "string"
+    },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
       "type": "string"
     },
     "GSDSpendingMethod": {
@@ -939,6 +960,56 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence of the primary metric: effects between ``low`` and\n``high`` count as negligible, on ``scale`` (-0.02 and 0.02 on the relative scale: within 2%\nof the control's value). Set before the data.",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits: relative or difference."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
     }
   },
   "description": "One segment of ``SRMEngine.diagnose_segments``.",

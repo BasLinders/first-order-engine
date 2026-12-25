@@ -1,0 +1,253 @@
+{
+  "$defs": {
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "MetricEffect": {
+      "description": "One challenger's effect on one metric, in the metric's direction: for a lower-is-better\nmetric the estimate is negated and the interval negated and swapped, so a positive effect is\nalways a benefit. ``field`` names where in the source result the numbers come from.",
+      "properties": {
+        "alpha_side": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided error of each finite end of ci: alpha / 2 for a two-sided interval at 1 - alpha, alpha for a one-sided one.",
+          "title": "Alpha Side"
+        },
+        "ci": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The result's interval on scale; None when it reports none.",
+          "title": "Ci"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "e_value": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The mixture likelihood ratio at the last look (mixture sequential test).",
+          "title": "E Value"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Point estimate on scale; None when the result has none.",
+          "title": "Estimate"
+        },
+        "field": {
+          "description": "Path of the source in the result, e.g. '[0].ci_relative'.",
+          "title": "Field",
+          "type": "string"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Two-sided p-value, unadjusted; None when the result has none (Bayesian).",
+          "title": "P Value"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "scale",
+        "field"
+      ],
+      "title": "MetricEffect",
+      "type": "object"
+    },
+    "RopeStatus": {
+      "description": "Where an effect's interval [L, U] lies against the ROPE [low, high] (note section 6.1):\nabove it (L > high), below it (U < low), inside it (low < L and U < high), or not\ndetermined at this sample.",
+      "enum": [
+        "above_rope",
+        "inside",
+        "below_rope",
+        "inconclusive"
+      ],
+      "title": "RopeStatus",
+      "type": "string"
+    }
+  },
+  "description": "The primary metric's ROPE and, per challenger, the effect it was judged on (the\ncomparison's interval on the ROPE's scale) and its status (note section 6).",
+  "properties": {
+    "effects": {
+      "description": "One per challenger.",
+      "items": {
+        "$ref": "#/$defs/MetricEffect"
+      },
+      "minItems": 1,
+      "title": "Effects",
+      "type": "array"
+    },
+    "high": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "High"
+    },
+    "low": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Low"
+    },
+    "scale": {
+      "$ref": "#/$defs/EffectScale"
+    },
+    "statuses": {
+      "description": "One per challenger.",
+      "items": {
+        "$ref": "#/$defs/RopeStatus"
+      },
+      "title": "Statuses",
+      "type": "array"
+    }
+  },
+  "required": [
+    "low",
+    "high",
+    "scale",
+    "effects",
+    "statuses"
+  ],
+  "title": "PrimaryRope",
+  "type": "object"
+}

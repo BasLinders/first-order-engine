@@ -422,6 +422,18 @@
           "description": "Variance factor φ applied to the arm variances.",
           "title": "Reduction Factor"
         },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
         "route": {
           "anyOf": [
             {
@@ -746,6 +758,15 @@
       "title": "Correction",
       "type": "string"
     },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
     "GSDSpendingMethod": {
       "description": "Lan-DeMets spending function of a group-sequential test.",
       "enum": [
@@ -1020,6 +1041,56 @@
       ],
       "title": "RiskFlag",
       "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence of the primary metric: effects between ``low`` and\n``high`` count as negligible, on ``scale`` (-0.02 and 0.02 on the relative scale: within 2%\nof the control's value). Set before the data.",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits: relative or difference."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
     }
   },
   "description": "Standardized output for a single Bayesian variant comparison.",
@@ -1047,6 +1118,100 @@
       ],
       "default": null
     },
+    "ci_diff": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Equal-tailed posterior interval of the difference (challenger - control) at credible_level.",
+      "title": "Ci Diff"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Equal-tailed posterior interval of the relative lift (challenger / control - 1) at credible_level: the weighted quantiles of the draws. For means, the lift of the means.",
+      "title": "Ci Relative"
+    },
     "conclusion": {
       "title": "Conclusion",
       "type": "string"
@@ -1054,6 +1219,29 @@
     "control_label": {
       "title": "Control Label",
       "type": "string"
+    },
+    "credible_level": {
+      "anyOf": [
+        {
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Level of ci_relative and ci_diff: 0.95 ** (1 / k) for k challengers, so each tail holds (1 - credible_level) / 2, as the fixed method's interval at alpha 0.05 with the Sidak split.",
+      "title": "Credible Level"
     },
     "effective_sample_size": {
       "anyOf": [

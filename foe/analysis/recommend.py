@@ -33,6 +33,13 @@ section 5.4 and decision 7): a challenger with a regressed guardrail is do_not_s
 inconclusive one turns it into continue_collecting_data (guardrail_inconclusive). Not applied
 where the primary already holds every challenger (a look_id on a fixed-horizon test,
 stopped_before_plan).
+
+Region of practical equivalence (B4, rule_version "4"; note section 6.3 and decision 11), read
+from ``result.rope`` before the guardrails: a ship whose interval is inside the ROPE is
+do_not_ship (significant but negligible); a challenger neither shipped nor harmful whose interval
+is inside it is do_not_ship (practically equivalent), also under a sequential method, whose
+intervals hold at any look. above_rope is reported, not required. Not applied where the primary
+already holds every challenger, nor to a challenger with insufficient_variance.
 """
 
 from typing import List, Optional, Tuple
@@ -52,6 +59,7 @@ from foe.core.models import (
     Recommendation,
     RecommendedAction,
     RiskFlag,
+    RopeStatus,
     SequentialStatus,
     SequentialTrajectory,
     VariantRecommendation,
@@ -95,6 +103,8 @@ def recommend(result: AnalysisResult) -> Recommendation:
     for i, comparison in enumerate(result.comparisons):
         arm = result.arms[i + 1]
         rows.append(_one(result, i, comparison, arm.rate - control.rate, k))
+    if result.rope is not None and not _holds_all(result):
+        rows = [_roped(result, i, row, text) for i, (row, text) in enumerate(rows)]
     held_by_guardrail = False
     if result.guardrails and not _holds_all(result):
         rows = [_guarded(result, i, row, text) for i, (row, text) in enumerate(rows)]
@@ -118,7 +128,7 @@ def recommend(result: AnalysisResult) -> Recommendation:
         if action == _A.SHIP:
             rate = {arm.label: arm.rate for arm in result.arms}
             variants.sort(key=lambda v: -rate[v])
-        lead = _lead(action, variants)
+        lead = _lead(action, variants, _all_inside(result, variants))
     sentences = [lead] + [text for _, text in rows]
     # stopped_before_plan sets the action when the used or the planned method is fixed or exact
     # (rule_version "3").
@@ -142,7 +152,15 @@ def recommend(result: AnalysisResult) -> Recommendation:
     )
 
 
-def _lead(action: RecommendedAction, variants: List[str]) -> str:
+def _all_inside(result: AnalysisResult, variants: List[str]) -> bool:
+    """Whether every one of ``variants`` has its interval inside the ROPE."""
+    if result.rope is None or not variants or _holds_all(result):
+        return False
+    index = {arm.label: i - 1 for i, arm in enumerate(result.arms)}
+    return all(result.rope.statuses[index[v]] == RopeStatus.INSIDE for v in variants)
+
+
+def _lead(action: RecommendedAction, variants: List[str], inside: bool = False) -> str:
     names = _join(variants)
     if action == _A.SHIP:
         if len(variants) == 1:
@@ -155,6 +173,8 @@ def _lead(action: RecommendedAction, variants: List[str]) -> str:
         return f"Stop and roll back {names}."
     if action == _A.CONTINUE_COLLECTING_DATA:
         return f"Keep collecting data for {names}."
+    if inside:
+        return f"Do not ship {names}: the effect is within the region of practical equivalence."
     return f"Do not ship {names}: no benefit was shown."
 
 
@@ -162,6 +182,64 @@ def _join(names: List[str]) -> str:
     if len(names) <= 2:
         return " and ".join(names)
     return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# --------------------------------------------------------------------- #
+#  Region of practical equivalence
+# --------------------------------------------------------------------- #
+
+_ROPE_READING = {
+    RopeStatus.ABOVE_ROPE: "lies above it",
+    RopeStatus.BELOW_ROPE: "lies below it",
+    RopeStatus.INCONCLUSIVE: "neither lies within it nor clears it at this sample",
+}
+
+
+def _roped(
+    result: AnalysisResult, i: int, row: VariantRecommendation, text: str
+) -> Tuple[VariantRecommendation, str]:
+    """The challenger's row after the primary's ROPE (decision 11)."""
+    if RiskFlag.INSUFFICIENT_VARIANCE in result.comparisons[i].risk_flags:
+        return row, text
+    rope = result.rope
+    status, effect = rope.statuses[i], rope.effects[i]
+    evidence = list(row.evidence) + [
+        Evidence(kind=EvidenceKind.ROPE_STATUS, status=status.value, field=f"rope.statuses[{i}]")
+    ]
+    limits = f"({_bound(rope.low)}, {_bound(rope.high)}) on the {rope.scale.value} scale"
+    if effect.ci is None:
+        return (row.model_copy(update={"evidence": evidence}),
+                text + f" ROPE {limits}: no interval, so inconclusive.")
+    low, high = effect.ci
+    at = f"rope.effects[{i}].ci"
+    evidence += [
+        Evidence(kind=EvidenceKind.ROPE_CI_LOW, value=low,
+                 threshold=rope.high if status == RopeStatus.ABOVE_ROPE else rope.low,
+                 field=f"{at}[0]"),
+        Evidence(kind=EvidenceKind.ROPE_CI_HIGH, value=high,
+                 threshold=rope.low if status == RopeStatus.BELOW_ROPE else rope.high,
+                 field=f"{at}[1]"),
+    ]
+    interval = f"({_bound(low)}, {_bound(high)})"
+    name = row.variant
+    if status != RopeStatus.INSIDE:
+        return (row.model_copy(update={"evidence": evidence}),
+                text + f" ROPE {limits}: its interval {interval} {_ROPE_READING[status]}.")
+    if row.action == _A.SHIP:
+        return (
+            row.model_copy(update={"action": _A.DO_NOT_SHIP, "evidence": evidence}),
+            text + f" But its interval {interval} lies within the ROPE {limits}: the effect is "
+            f"too small to matter; do not ship {name}.",
+        )
+    if row.harm_shown or row.action == _A.STOP_AND_ROLLBACK:
+        return (row.model_copy(update={"evidence": evidence}),
+                text + f" Its interval {interval} lies within the ROPE {limits}.")
+    return (
+        row.model_copy(update={"action": _A.DO_NOT_SHIP, "evidence": evidence}),
+        f"{name}: practically equivalent to the control: its interval {interval} lies within "
+        f"the ROPE {limits}; do not ship {name}. The test's reading, for the record: "
+        + text[len(name) + 2:],
+    )
 
 
 # --------------------------------------------------------------------- #

@@ -208,6 +208,22 @@ before the plan):
 The chance of shipping while a guardrail is worse by its margin is at most the guardrail's level
 (`tests/calibration/test_metric_role_rates.py`: 2.5% at 2.5%).
 
+**Region of practical equivalence** (B4, also `rule_version` "4"; [derivation
+note](../derivations/metric-roles-rope.md), §6.3 and decision 11). With a ROPE in `analyze()`, each
+challenger's action passes through its ROPE status before the guardrails, unless it is already
+held as above or has `insufficient_variance`:
+
+- a `ship` whose interval lies `inside` the ROPE becomes `do_not_ship`: significant but too small
+  to matter;
+- an action neither `ship` nor harmful (`do_not_ship`, `continue_collecting_data`) whose interval
+  lies `inside` the ROPE becomes `do_not_ship`: practically equivalent to the control. Under the
+  sequential methods this stops a test for equivalence, which their intervals allow at any look;
+- every other status, and a harmful challenger, keeps its action; the rationale names the status.
+
+The evidence adds `rope_status` and the interval's ends (`rope_ci_low`, `rope_ci_high`) with the
+limit each was compared with. When every `do_not_ship` challenger is `inside`, the lead sentence
+says the effect is within the region of practical equivalence instead of "no benefit was shown".
+
 **Diagnostic flags do not change the action** (decision 8). They are copied into `caveats` and named in
 the rationale. Turning, say, `high_false_positive_risk` into a different action would need its own
 calibration as a decision rule.

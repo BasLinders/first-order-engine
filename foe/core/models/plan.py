@@ -22,7 +22,7 @@ from pydantic import Field, field_validator, model_validator
 from foe.core.models.base import FoeModel
 from foe.core.models.flags import RiskFlag
 from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON, AnalysisMethod
-from foe.core.models.metrics import MetricRole, MetricSpec
+from foe.core.models.metrics import MetricRole, MetricSpec, RopeSettings
 from foe.core.models.settings import Correction
 from foe.core.models.options import OPTIONS_FOR, MethodOptions, SequentialOptions
 
@@ -131,6 +131,10 @@ class AnalysisPlan(FoeModel):
     metric_correction: Optional[Correction] = Field(
         default=None,
         description="Correction across the secondary metrics; None: holm.",
+    )
+    rope: Optional[RopeSettings] = Field(
+        default=None,
+        description="The primary metric's region of practical equivalence (B4); None: none.",
     )
 
     @model_validator(mode="before")

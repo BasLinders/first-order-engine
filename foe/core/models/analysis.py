@@ -17,7 +17,7 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
-from foe.core.models.metrics import GuardrailMetric, SecondaryMetric
+from foe.core.models.metrics import GuardrailMetric, PrimaryRope, SecondaryMetric
 from foe.core.models.options import (
     BayesianOptions,
     ExactOptions,
@@ -102,6 +102,8 @@ class AnalysisResult(FoeModel):
     change the primary, and ``methods_disagree`` is added when a verdict differs.
     ``secondary`` and ``guardrails`` hold the other metrics given to ``analyze()`` (B3): the
     secondaries with p-values corrected across them, the guardrails with their outcomes.
+    ``rope`` places each challenger's interval against the primary's region of practical
+    equivalence (B4).
     ``recommendation`` is None unless asked for (``analyze(recommend=True)`` or
     ``foe.analysis.recommend``). ``plan_check`` compares the call with its analysis plan
     (C1.2) and is None without one.
@@ -133,6 +135,13 @@ class AnalysisResult(FoeModel):
     secondary: List[SecondaryMetric] = Field(
         default_factory=list,
         description="One per secondary metric (analyze(secondary=...)), in the order given.",
+    )
+    rope: Optional[PrimaryRope] = Field(
+        default=None,
+        description=(
+            "The primary's region of practical equivalence (analyze(rope=...)): per challenger "
+            "the interval it was judged on and its status; None without a ROPE."
+        ),
     )
     recommendation: Optional[Recommendation] = Field(
         default=None,

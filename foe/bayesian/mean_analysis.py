@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 
 from foe.bayesian.conclusions import mean_conclusion
-from foe.bayesian.draws import MIN_EFFECTIVE_SAMPLE_SIZE, effective_sample_size
+from foe.bayesian.draws import (
+    MIN_EFFECTIVE_SAMPLE_SIZE,
+    credible_level,
+    effective_sample_size,
+    equal_tailed,
+)
 from foe.bayesian.means import (
     SUM_COLUMNS,
     ArmStats,
@@ -134,9 +139,14 @@ def mean_results(
     arms = len(labels)
     winners = np.argmax(samples, axis=0)
     prob_best = np.clip(np.bincount(winners, weights=weights, minlength=arms), 0.0, 1.0)
+    level = credible_level(arms - 1)
     results = []
     for i in range(1, arms):
         diff = samples[i] - samples[0]
+        # A draw with a mean at or below 0 has weight 0 on the route normal; its lift is left
+        # out of the quantiles.
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lift = np.where(samples[0] > 0, samples[i] / samples[0] - 1.0, np.nan)
         beats = (diff > 0).astype(float)
         pbc = float(np.average(beats, weights=weights))
         results.append(BayesianResult(
@@ -154,6 +164,9 @@ def mean_results(
             prior_alphas=[beta_prior.alpha] * arms if uses_beta else None,
             prior_betas=[beta_prior.beta] * arms if uses_beta else None,
             route=route,
+            ci_relative=equal_tailed(lift, weights, level),
+            ci_diff=equal_tailed(diff, weights, level),
+            credible_level=level,
             analysis_settings=settings,
             risk_flags=flags,
         ))

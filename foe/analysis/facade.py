@@ -14,6 +14,7 @@ import pandas as pd
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.roles import attach
+from foe.analysis.rope import attach_rope, resolve_rope
 from foe.analysis.sensitivity import verdicts
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
@@ -30,6 +31,7 @@ from foe.core.models import (
     GroupSequentialOptions,
     MetricSpec,
     RiskFlag,
+    RopeSettings,
     SensitivityCheck,
     SequentialDataPoint,
     SequentialOptions,
@@ -66,6 +68,7 @@ def analyze(
     guardrails: Optional[Mapping[str, Any]] = None,
     metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]] = None,
     metric_correction: Union[Correction, str, None] = None,
+    rope: Union[RopeSettings, Dict[str, Any], None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -126,13 +129,25 @@ def analyze(
         metric_correction: ``holm`` (default), ``benjamini_hochberg``,
             ``benjamini_yekutieli``, ``e_bh`` (the mixture sequential test's e-values) or
             ``none``; with a plan, its ``metric_correction`` when not given.
+        rope: The primary metric's region of practical equivalence, ``RopeSettings`` (or a dict
+            of its fields): limits low < 0 < high on the relative lift (default) or the
+            difference. Each challenger's interval gets ``above_rope``, ``inside``,
+            ``below_rope`` or ``inconclusive`` in ``rope``: the comparison's interval (the
+            always-valid one at the last look for ``sequential``, which has no relative
+            interval; the repeated one for ``group_sequential``; the equal-tailed posterior
+            interval for ``bayesian``). With ``recommend``, a significant result ``inside``
+            the ROPE is not shipped, and a non-significant one ``inside`` it is
+            ``do_not_ship``: practically equivalent. A secondary metric's ROPE is its
+            ``MetricSpec.rope``. With a plan, its ``rope`` when not given; a ROPE the plan
+            lacks is recorded in ``plan_check``.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
         ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction`` and
-        ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
+        ``guardrail_alpha`` and ``rope``; ``sensitivity``, one ``SensitivityCheck`` per
+        sensitivity method; ``rope``, the primary's ROPE statuses;
         ``secondary`` and ``guardrails``, one entry per metric; ``recommendation`` when
         ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
         plan, its hash also in ``analysis_settings.plan_hash``, and ``metric_added_post_hoc``
@@ -149,7 +164,9 @@ def analyze(
             plan has one. For secondary and guardrail metrics: a result FOE cannot read, other
             arms than the primary's, a level above the primary's, a one-sided secondary test,
             a guardrail without a spec or an interval, a spec or correction that differs from
-            the plan's, and ``e_bh`` without an e-value for every secondary effect.
+            the plan's, and ``e_bh`` without an e-value for every secondary effect. For a
+            ROPE: limits that are not low < 0 < high, one that differs from the plan's, the
+            relative scale with ``sequential``, and a ROPE on a guardrail.
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -252,6 +269,9 @@ def analyze(
         plan is not None and plan.metrics
     ):
         result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric)
+    used_rope = resolve_rope(rope, plan)
+    if used_rope is not None:
+        result = attach_rope(result, used_rope, plan)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

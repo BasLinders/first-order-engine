@@ -19,6 +19,9 @@ from foe.core.models.flags import RiskFlags
 # "3" (C1.19): also when the plan's method is fixed or exact, whatever method was used.
 # "4" (B3): guardrails: ship needs every guardrail non_inferior; an inconclusive one gives
 # continue_collecting_data, a regressed one do_not_ship (stop_and_rollback when sequential).
+# Also in "4" (B4, released together with B3): with a ROPE, a ship inside it is do_not_ship, and
+# a challenger neither shipped nor harmful whose interval is inside it is do_not_ship
+# (practically equivalent).
 RULE_VERSION = "4"
 
 
@@ -47,6 +50,9 @@ class EvidenceKind(str, Enum):
     REPEATED_P_VALUE = "repeated_p_value"
     GUARDRAIL_CI_LOW = "guardrail_ci_low"
     GUARDRAIL_CI_HIGH = "guardrail_ci_high"
+    ROPE_STATUS = "rope_status"
+    ROPE_CI_LOW = "rope_ci_low"
+    ROPE_CI_HIGH = "rope_ci_high"
 
 
 class Evidence(FoeModel):
@@ -57,21 +63,26 @@ class Evidence(FoeModel):
         default=None, description="The number, copied from the result; None for kind status."
     )
     status: Optional[str] = Field(
-        default=None, description="The look's status, for kind status; None otherwise."
+        default=None,
+        description=(
+            "The look's status for kind status, the ROPE status for kind rope_status; None "
+            "otherwise."
+        ),
     )
     threshold: Optional[float] = Field(
         default=None,
         description=(
             "What the value was compared with: alpha per comparison, probability level, "
-            "boundary or a guardrail's -margin; None when there is no comparison (an interval "
-            "limit, a status)."
+            "boundary, a guardrail's -margin or the ROPE limit an interval end was compared "
+            "with; None when there is no comparison (an interval limit, a status)."
         ),
     )
     field: str = Field(
         ...,
         description=(
             "Path of the source field in the AnalysisResult, e.g. 'comparisons[0].p_value', "
-            "'comparisons[1].looks[4].llr' or 'guardrails[0].effects[1].ci[0]'."
+            "'comparisons[1].looks[4].llr', 'guardrails[0].effects[1].ci[0]' or "
+            "'rope.effects[0].ci[1]'."
         ),
     )
 
