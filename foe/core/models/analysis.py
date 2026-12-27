@@ -18,6 +18,7 @@ from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
 from foe.core.models.exposure import ComplierEffect
+from foe.core.models.trigger import DilutedEffect
 from foe.core.models.metrics import GuardrailMetric, RopeCheck, SecondaryMetric
 from foe.core.models.options import (
     BayesianOptions,
@@ -147,6 +148,14 @@ class AnalysisResult(FoeModel):
         description=(
             "The effect on the users who received the change, per challenger "
             "(analyze(exposure=...)); None without exposure counts."
+        ),
+    )
+    dilution: Optional[DilutedEffect] = Field(
+        default=None,
+        description=(
+            "For an analysis of triggered users: the site-wide effect per challenger, the "
+            "trigger-imbalance check and the untriggered users' test (analyze(dilution=...)); "
+            "None otherwise."
         ),
     )
     recommendation: Optional[Recommendation] = Field(

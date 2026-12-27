@@ -89,6 +89,7 @@ from foe.core.models.analysis import (
 )
 from foe.core.models.sensitivity import Verdict, VerdictKind
 from foe.core.models.exposure import ComplierEffect, ComplierEstimate, Exposure
+from foe.core.models.trigger import DilutedEffect, DilutedEstimate, Dilution
 from foe.core.models.metrics import (
     EffectScale,
     GuardrailMetric,
@@ -227,6 +228,9 @@ __all__ = [
     "ComplierEffect",
     "ComplierEstimate",
     "Exposure",
+    "DilutedEffect",
+    "DilutedEstimate",
+    "Dilution",
     "Evidence",
     "EvidenceKind",
     "Recommendation",

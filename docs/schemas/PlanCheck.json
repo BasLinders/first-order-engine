@@ -259,6 +259,19 @@
           "title": "Sensitivity",
           "type": "array"
         },
+        "trigger": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True when the analysis is of triggered users with a site-wide translation (C2.5); an analyze(dilution=...) the plan does not declare adds options_changed. None: not.",
+          "title": "Trigger"
+        },
         "variants": {
           "description": "Variant labels, control first.",
           "items": {
@@ -795,6 +808,7 @@
       "description": "Machine-readable risk codes. The value is the code that JSON carries.",
       "enum": [
         "srm_detected",
+        "trigger_imbalance",
         "insufficient_variance",
         "sparse_conversions",
         "relative_interval_undefined",
@@ -822,6 +836,7 @@
         "stopped_before_plan",
         "guardrail_inconclusive",
         "weak_instrument",
+        "trigger_complement_effect",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

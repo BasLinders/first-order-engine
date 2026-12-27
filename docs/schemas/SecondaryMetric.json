@@ -187,6 +187,7 @@
       "description": "Machine-readable risk codes. The value is the code that JSON carries.",
       "enum": [
         "srm_detected",
+        "trigger_imbalance",
         "insufficient_variance",
         "sparse_conversions",
         "relative_interval_undefined",
@@ -214,6 +215,7 @@
         "stopped_before_plan",
         "guardrail_inconclusive",
         "weak_instrument",
+        "trigger_complement_effect",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

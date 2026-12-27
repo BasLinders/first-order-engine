@@ -259,6 +259,19 @@
           "title": "Sensitivity",
           "type": "array"
         },
+        "trigger": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True when the analysis is of triggered users with a site-wide translation (C2.5); an analyze(dilution=...) the plan does not declare adds options_changed. None: not.",
+          "title": "Trigger"
+        },
         "variants": {
           "description": "Variant labels, control first.",
           "items": {
@@ -2117,6 +2130,368 @@
       "title": "Correction",
       "type": "string"
     },
+    "DilutedEffect": {
+      "description": "The site-wide view of a triggered analysis (``analyze(dilution=...)``). ``imbalance_p_value``\ntests whether the share triggered is the same in every arm (chi-square test of independence);\nbelow ``imbalance_alpha`` the change itself moved who triggers, the triggered users differ\nbetween arms, and ``trigger_imbalance`` gates the result.",
+      "properties": {
+        "effects": {
+          "description": "One per challenger.",
+          "items": {
+            "$ref": "#/$defs/DilutedEstimate"
+          },
+          "minItems": 1,
+          "title": "Effects",
+          "type": "array"
+        },
+        "imbalance_alpha": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Imbalance Alpha"
+        },
+        "imbalance_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Imbalance P Value"
+        },
+        "imbalance_statistic": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Imbalance Statistic"
+        },
+        "trigger_rates": {
+          "description": "Share triggered per arm.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "minItems": 2,
+          "title": "Trigger Rates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trigger_rates",
+        "imbalance_statistic",
+        "imbalance_p_value",
+        "imbalance_alpha",
+        "effects"
+      ],
+      "title": "DilutedEffect",
+      "type": "object"
+    },
+    "DilutedEstimate": {
+      "description": "One challenger's site-wide effect against the control, from its triggered effect, and the\ncomparison of the untriggered users. Valid when nobody untriggered is affected; the\ncomplement test checks it without proving it.",
+      "properties": {
+        "alpha_side": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "One-sided error of each finite end: the primary's per-comparison level, halved for a two-sided test.",
+          "title": "Alpha Side"
+        },
+        "ci": {
+          "description": "Interval for the site-wide absolute effect.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "title": "Ci",
+          "type": "array"
+        },
+        "ci_relative": {
+          "description": "Interval for the relative effect (Fieller); (-inf, inf) when unbounded.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "title": "Ci Relative",
+          "type": "array"
+        },
+        "ci_relative_bounded": {
+          "description": "False when ci_relative is (-inf, inf).",
+          "title": "Ci Relative Bounded",
+          "type": "boolean"
+        },
+        "complement_effect": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Difference of the untriggered users' conversion rates; None without any.",
+          "title": "Complement Effect"
+        },
+        "complement_p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Two-sided score test of the untriggered users; None without any.",
+          "title": "Complement P Value"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Site-wide absolute effect: triggered_effect times trigger_rate.",
+          "title": "Estimate"
+        },
+        "estimate_relative": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "estimate over the control's all-up conversion rate; None when that is 0.",
+          "title": "Estimate Relative"
+        },
+        "se": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Delta-method standard error of estimate.",
+          "title": "Se"
+        },
+        "trigger_rate": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Share triggered, pooled over the control and this challenger.",
+          "title": "Trigger Rate"
+        },
+        "triggered_effect": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Difference of the triggered users' conversion rates.",
+          "title": "Triggered Effect"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "trigger_rate",
+        "triggered_effect",
+        "estimate",
+        "se",
+        "ci",
+        "ci_relative",
+        "ci_relative_bounded",
+        "alpha_side"
+      ],
+      "title": "DilutedEstimate",
+      "type": "object"
+    },
     "EffectScale": {
       "description": "The scale of an effect: challenger minus control, or relative to the control.",
       "enum": [
@@ -3707,6 +4082,7 @@
       "description": "Machine-readable risk codes. The value is the code that JSON carries.",
       "enum": [
         "srm_detected",
+        "trigger_imbalance",
         "insufficient_variance",
         "sparse_conversions",
         "relative_interval_undefined",
@@ -3734,6 +4110,7 @@
         "stopped_before_plan",
         "guardrail_inconclusive",
         "weak_instrument",
+        "trigger_complement_effect",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",
@@ -4681,6 +5058,18 @@
       ],
       "default": null,
       "description": "The effect on the users who received the change, per challenger (analyze(exposure=...)); None without exposure counts."
+    },
+    "dilution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DilutedEffect"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For an analysis of triggered users: the site-wide effect per challenger, the trigger-imbalance check and the untriggered users' test (analyze(dilution=...)); None otherwise."
     },
     "guardrails": {
       "description": "One per guardrail metric (analyze(guardrails=...)), in the order given.",

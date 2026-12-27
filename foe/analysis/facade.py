@@ -17,6 +17,7 @@ from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.roles import attach
 from foe.analysis.rope import attach_rope
 from foe.analysis.sensitivity import verdicts
+from foe.analysis.trigger import as_dilution, attach_dilution, check_dilution
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
@@ -32,6 +33,7 @@ from foe.core.models import (
     GroupSequentialOptions,
     MetricGate,
     MetricSpec,
+    Dilution,
     Exposure,
     RopeSettings,
     RiskFlag,
@@ -74,6 +76,7 @@ def analyze(
     rope: Union[RopeSettings, Dict[str, Any], None] = None,
     metric_gate: Union[MetricGate, str, None] = None,
     exposure: Union[Exposure, Dict[str, Any], None] = None,
+    dilution: Union[Dilution, Dict[str, Any], None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -161,6 +164,17 @@ def analyze(
             The test of no effect is the primary's, so the decision and recommendation do not
             change. Only with ``fixed`` and ``exact``. With a plan that does not declare
             ``exposure``, adds ``options_changed``.
+        dilution: For an analysis of triggered users (``visitors`` and ``conversions`` are the
+            users for whom the change would show, logged in every arm, in the control
+            counterfactually): all assigned users per arm, ``Dilution`` (or a dict of its
+            fields) with ``visitors`` and ``conversions``. The SRM check then runs on the
+            assigned users, and ``dilution`` holds per challenger the site-wide effect (the
+            triggered effect times the share triggered), absolute and relative, the test of the
+            untriggered users, and the check that the share triggered is the same in every arm.
+            ``trigger_imbalance`` (gating) when it is not: the change moved who triggers, so the
+            triggered users differ between arms; ``trigger_complement_effect`` when the
+            untriggered users differ. Only with ``fixed`` and ``exact``. With a plan that does
+            not declare ``trigger``, adds ``options_changed``.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -169,7 +183,7 @@ def analyze(
         ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction``,
         ``metric_gate`` and ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
         ``secondary`` and ``guardrails``, one entry per metric; ``rope`` with a ROPE;
-        ``complier_effect`` with exposure counts;
+        ``complier_effect`` with exposure counts; ``dilution`` with assigned counts;
         ``recommendation`` when
         ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
         plan, its hash also in ``analysis_settings.plan_hash``, and ``metric_added_post_hoc``
@@ -192,7 +206,9 @@ def analyze(
             ROPE: limits not below and above 0, one that differs from the plan's, and the
             relative scale with the mixture sequential test (it has no relative interval).
             For exposure: counts that do not fit the arms (more exposed users or conversions
-            than the arm has) and a method other than ``fixed`` or ``exact``.
+            than the arm has) and a method other than ``fixed`` or ``exact``. For dilution:
+            assigned counts that do not hold the triggered ones, and a method other than
+            ``fixed`` or ``exact``.
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -211,10 +227,11 @@ def analyze(
         expected_split, sensitivity, metric = (
             chosen.expected_split, chosen.sensitivity, chosen.metric
         )
-    if exposure is not None and method not in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
-        raise ValueError(
-            f"exposure needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
-        )
+    for name, given in (("exposure", exposure), ("dilution", dilution)):
+        if given is not None and method not in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
+            raise ValueError(
+                f"{name} needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
+            )
     variants = _labels(variants, len(visitors))
     opts = _options(method, options)
     alpha = _alpha(method, alpha)
@@ -232,7 +249,12 @@ def analyze(
     )
     frame = _looks_frame(method, looks, data)
 
-    srm = SRMEngine.calculate_chi_squared(list(data.visitors), expected, alpha=SRM_ALPHA)
+    assigned = list(data.visitors)
+    if dilution is not None:
+        dilution = as_dilution(dilution)
+        check_dilution(dilution, variants, list(data.visitors), list(data.conversions))
+        assigned = list(dilution.visitors)
+    srm = SRMEngine.calculate_chi_squared(assigned, expected, alpha=SRM_ALPHA)
     comparisons = _run(method, opts, data, alpha, frame)
 
     settings = comparisons[0].analysis_settings
@@ -304,6 +326,8 @@ def analyze(
         result = attach_rope(result, rope, plan)
     if exposure is not None:
         result = attach_exposure(result, exposure, plan)
+    if dilution is not None:
+        result = attach_dilution(result, dilution, plan)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

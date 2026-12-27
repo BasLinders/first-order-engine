@@ -1,7 +1,7 @@
 # Non-compliance and triggered analysis (roadmap items C2.4 and C2.5)
 
-Status: **decisions made 2026-12-27 (§12), the lead option in each. C2.4 implemented (§13);
-C2.5 next.** Sources checked at the tiers listed in §11.
+Status: **decisions made 2026-12-27 (§12), the lead option in each. C2.4 and C2.5
+implemented (§13).** Sources checked at the tiers listed in §11.
 Prototype in §7.
 
 C2.4 and C2.5 are written as one note because they answer one question: what to report when not
@@ -476,3 +476,75 @@ alternatives.
   out with its HC0 sandwich, the first stage and reduced form by `lm`, the inverted sets by
   `polyroot` with variances from unit-level rows, Dunnett's level computed in R. The
   hand-computed case of §10 is a unit test.
+
+### 13.2 C2.5
+
+- **API.** The triggered users' counts go in as `visitors` and `conversions`, and
+  `analyze(..., dilution=Dilution(visitors=[...], conversions=[...]))` takes every assigned
+  user per arm. It fills `AnalysisResult.dilution` (`DilutedEffect`): `trigger_rates` per arm,
+  `imbalance_statistic`, `imbalance_p_value`, `imbalance_alpha` (0.01), and one
+  `DilutedEstimate` per challenger. The estimate's fields: `trigger_rate` (pooled over the pair),
+  `triggered_effect` (Δ_Tr), `estimate`, `se`, `ci`, `estimate_relative`, `ci_relative`,
+  `ci_relative_bounded`, `alpha_side`, `complement_effect` and `complement_p_value`.
+  `AnalysisPlan.trigger` is pruned when unset, as `exposure` is, so old plans keep their hash. A
+  triggered analysis the plan does not declare is flagged `options_changed`. The flags are new
+  gating `trigger_imbalance` and diagnostic `trigger_complement_effect`. The relative interval
+  reuses `relative_interval_unbounded`.
+- **Module** `foe/analysis/trigger.py`, attached after the exposure step. It refuses assigned
+  counts that cannot hold the triggered ones: a different number of arms, more triggered users
+  or conversions than assigned, or more untriggered conversions than untriggered users. Only
+  with the `fixed` and `exact` methods, checked before the analysis runs (decision 7).
+- **The SRM check runs on the assigned counts** when `dilution` is given. The triggered counts
+  carry the trigger's own variation, which the imbalance check tests instead (§4.2).
+  `check_plan` still compares the triggered total with `planned_visitors`, so a triggered
+  plan's planned visitors count triggered users.
+- **r is pooled over the pair**, the control and that challenger, so with several challengers
+  each estimate depends on its own two arms only, as the comparisons do. Var(r̂) uses
+  n₀ + n_i. The imbalance check runs over all arms, with k degrees of freedom; a cell with an
+  expected count of 0 (nobody triggered, or everyone) adds nothing.
+- **The covariance of the relative interval** is Cov(Δ_overall, ȳ₀) ≈ −r̂ · y_T0(1 − y_T0)/n₀.
+  It comes from the control's triggered users, who appear in both Δ_Tr and the control's all-up
+  rate ȳ₀. It leaves out the covariance through r̂, which is of order Δ_Tr and vanishes under the
+  null. The calibration below covers it. `estimate_relative` is None when the control has no
+  conversions.
+- **The complement test is two-sided whatever the alternative.** It is the skewness-corrected
+  score test that the `fixed` method uses, run on the untriggered users, flagged when p is below the
+  primary's per-comparison level (decision 11). An effect on untriggered users in either
+  direction breaks the dilution. It is None when an arm has no untriggered users.
+- **One-sided tests.** For `greater`, `ci` is (L, ∞) and `ci_relative` (L, ∞); for `less`, they
+  are (−∞, U). L and U are the ends of the two-sided interval at the one-sided critical value,
+  as in C2.4.
+- **Calibration module** `tests/calibration/test_trigger_rates.py`: `analyze` end to end on
+  12 designs plus 2 with a shifted trigger. The designs cross a trigger rate of 2%, 20% or 60%,
+  20,000 or 200,000 users an arm, and a lift of 0 or 10%. Each design runs 4,000 experiments;
+  the module takes about 13 s on 8 processes. Gated results:
+
+  | Claim | Range | Gate |
+  |---|---|---|
+  | Non-coverage, absolute interval | 4.20–5.90% | 5% + 4 MC SE |
+  | Non-coverage, relative interval | 4.20–5.87% | 5% + 4 MC SE |
+  | Imbalance check's size | 0.83–1.25% | its level, 1% |
+  | Complement test's size | 4.15–6.10% | 5% + 4 MC SE |
+
+  The highest cells were rerun on 40,000 new experiments: 6.10% fell to 4.86%, and 5.90% to
+  5.01%.
+
+  Reference rows:
+  - The site-wide standard error over the all-up one is 0.19–0.20 at a 2% trigger rate,
+    0.57–0.58 at 20% and 0.86 at 60%.
+  - With 1 point more triggering and no effect on anyone's outcome (§4.1), the imbalance check
+    rejects in 45% of experiments (20,000 users an arm) and 100% (200,000). The triggered test
+    then rejects in 5.65% and 17.5%, the bias the gate guards against (§7.2's 6.1% and 17.4%).
+- **R notebook 28**: 2,057 checks in base R, about 1 s, on 60 random experiments with 1 to 3
+  challengers (§10). Each piece is written out:
+  - the estimate and its delta-method variance;
+  - the Fieller quadratic, solved by `polyroot`;
+  - `chisq.test(correct = FALSE)` for the imbalance check, and `chisq.test` on the assigned
+    users for the SRM check;
+  - the corrected score test, solved by `polyroot`;
+  - Dunnett's level, computed in R.
+
+  Seventeen experiments raise `trigger_imbalance`, each with the gated recommendation, and two
+  raise `trigger_complement_effect`. The unit tests check a hand-computed case: with 2,000
+  triggered users an arm and 10,000 assigned, the site-wide estimate 0.004 equals the all-up
+  difference.

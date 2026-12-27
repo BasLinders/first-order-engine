@@ -150,6 +150,13 @@ class AnalysisPlan(FoeModel):
             "analyze(exposure=...) the plan does not declare adds options_changed. None: not."
         ),
     )
+    trigger: Optional[bool] = Field(
+        default=None,
+        description=(
+            "True when the analysis is of triggered users with a site-wide translation (C2.5); "
+            "an analyze(dilution=...) the plan does not declare adds options_changed. None: not."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod

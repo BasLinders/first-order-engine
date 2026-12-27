@@ -1,0 +1,29 @@
+{
+  "description": "All assigned users per arm, in the order of the variants (control first): ``visitors`` and\ntheir ``conversions``, triggered or not. The counts given to ``analyze()`` are the triggered\nusers' and must fit inside these.",
+  "properties": {
+    "conversions": {
+      "description": "Conversions of all assigned users, per arm.",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Conversions",
+      "type": "array"
+    },
+    "visitors": {
+      "description": "Assigned users per arm.",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Visitors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "visitors",
+    "conversions"
+  ],
+  "title": "Dilution",
+  "type": "object"
+}
