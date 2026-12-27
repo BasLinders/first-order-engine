@@ -17,6 +17,7 @@ from foe.core.models.bayesian import BayesianResult
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
 from foe.core.models.methods import AnalysisMethod
+from foe.core.models.exposure import ComplierEffect
 from foe.core.models.metrics import GuardrailMetric, RopeCheck, SecondaryMetric
 from foe.core.models.options import (
     BayesianOptions,
@@ -139,6 +140,13 @@ class AnalysisResult(FoeModel):
         description=(
             "The primary metric against its region of practical equivalence "
             "(analyze(rope=...) or the plan's); None without one."
+        ),
+    )
+    complier_effect: Optional[ComplierEffect] = Field(
+        default=None,
+        description=(
+            "The effect on the users who received the change, per challenger "
+            "(analyze(exposure=...)); None without exposure counts."
         ),
     )
     recommendation: Optional[Recommendation] = Field(

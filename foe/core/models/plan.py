@@ -143,6 +143,13 @@ class AnalysisPlan(FoeModel):
         default=None,
         description="The primary metric's region of practical equivalence (B4); None: none.",
     )
+    exposure: Optional[bool] = Field(
+        default=None,
+        description=(
+            "True when the effect on the exposed users (C2.4) is part of the analysis; an "
+            "analyze(exposure=...) the plan does not declare adds options_changed. None: not."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod

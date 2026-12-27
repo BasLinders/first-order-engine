@@ -1,0 +1,321 @@
+{
+  "$defs": {
+    "ComplierEstimate": {
+      "description": "One challenger's complier average causal effect against the control. ``ci`` is the set of\neffects the test does not reject at ``alpha_side`` a side; ``(-inf, inf)`` when the share of\ncompliers is too uncertain to bound it (``ci_bounded`` false, ``weak_instrument``).",
+      "properties": {
+        "alpha_side": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "One-sided error of each finite end: the primary's per-comparison level, halved for a two-sided test.",
+          "title": "Alpha Side"
+        },
+        "ci": {
+          "description": "Interval for the absolute effect.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "title": "Ci",
+          "type": "array"
+        },
+        "ci_bounded": {
+          "description": "False when ci is (-inf, inf).",
+          "title": "Ci Bounded",
+          "type": "boolean"
+        },
+        "ci_relative": {
+          "description": "Interval for the relative effect.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "title": "Ci Relative",
+          "type": "array"
+        },
+        "ci_relative_bounded": {
+          "description": "False when ci_relative is (-inf, inf).",
+          "title": "Ci Relative Bounded",
+          "type": "boolean"
+        },
+        "complier_rate_control": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Compliers' conversion rate without the change (estimated).",
+          "title": "Complier Rate Control"
+        },
+        "complier_rate_variant": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Compliers' conversion rate with the change (estimated).",
+          "title": "Complier Rate Variant"
+        },
+        "complier_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Exposure rate of the challenger minus the control's.",
+          "title": "Complier Share"
+        },
+        "control": {
+          "title": "Control",
+          "type": "string"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absolute effect on the compliers: the difference of conversion rates over the difference of exposure rates; None when the exposure rates are equal.",
+          "title": "Estimate"
+        },
+        "estimate_relative": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relative effect on the compliers: their conversion rate with the change over without, minus 1; None when the compliers' rate without it is not positive.",
+          "title": "Estimate Relative"
+        },
+        "first_stage_f": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "(complier_share / its standard error)^2; ci is bounded when it exceeds z^2.",
+          "title": "First Stage F"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "The primary comparison's p-value: the test of no effect.",
+          "title": "P Value"
+        },
+        "variant": {
+          "title": "Variant",
+          "type": "string"
+        },
+        "wald_se": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delta-method standard error of estimate, for reference; None with it.",
+          "title": "Wald Se"
+        }
+      },
+      "required": [
+        "variant",
+        "control",
+        "ci",
+        "ci_bounded",
+        "ci_relative",
+        "ci_relative_bounded",
+        "complier_share",
+        "first_stage_f",
+        "p_value",
+        "alpha_side"
+      ],
+      "title": "ComplierEstimate",
+      "type": "object"
+    }
+  },
+  "description": "The complier average causal effect of each challenger (``analyze(exposure=...)``). Valid\nunder random assignment, the exclusion restriction (assignment acts only through exposure)\nand no defiers; the last holds by design when ``one_sided`` (nobody in the control exposed).",
+  "properties": {
+    "effects": {
+      "description": "One per challenger.",
+      "items": {
+        "$ref": "#/$defs/ComplierEstimate"
+      },
+      "minItems": 1,
+      "title": "Effects",
+      "type": "array"
+    },
+    "one_sided": {
+      "description": "True when no control user was exposed.",
+      "title": "One Sided",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "one_sided",
+    "effects"
+  ],
+  "title": "ComplierEffect",
+  "type": "object"
+}

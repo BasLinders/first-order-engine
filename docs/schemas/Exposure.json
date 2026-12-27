@@ -1,0 +1,29 @@
+{
+  "description": "Per arm, in the order of the variants (control first): ``exposed``, the assigned users who\nreceived the change, and ``exposed_conversions``, their conversions. Under one-sided\nnon-compliance the control's ``exposed`` is 0.",
+  "properties": {
+    "exposed": {
+      "description": "Exposed users per arm.",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Exposed",
+      "type": "array"
+    },
+    "exposed_conversions": {
+      "description": "Conversions among the exposed users, per arm.",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "title": "Exposed Conversions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "exposed",
+    "exposed_conversions"
+  ],
+  "title": "Exposure",
+  "type": "object"
+}
