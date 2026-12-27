@@ -850,6 +850,19 @@
       "title": "Sensitivity",
       "type": "array"
     },
+    "trigger": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "True when the analysis is of triggered users with a site-wide translation (C2.5); an analyze(dilution=...) the plan does not declare adds options_changed. None: not.",
+      "title": "Trigger"
+    },
     "variants": {
       "description": "Variant labels, control first.",
       "items": {

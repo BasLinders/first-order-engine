@@ -228,6 +228,7 @@ jobs:
           - test_sequential_adjusted
           - test_sequential_ratio
           - test_tail_sample_size
+          - test_trigger_rates
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
