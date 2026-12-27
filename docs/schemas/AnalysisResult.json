@@ -125,6 +125,18 @@
           "default": null,
           "description": "Correction across the secondary metrics; None: holm."
         },
+        "metric_gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Gate from the primary to the secondary metrics (C2.2): serial or none; None: serial, or none with a Bayesian primary."
+        },
         "metrics": {
           "description": "Secondary and guardrail metrics (B3), with direction and, for a guardrail, its margin; the primary is primary_metric.",
           "items": {
@@ -549,6 +561,18 @@
           ],
           "default": null,
           "description": "Correction across the secondary metrics (holm, benjamini_hochberg, benjamini_yekutieli, e_bh or none); None without secondary metrics."
+        },
+        "metric_gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the secondary metrics depend on the primary: serial (tested only when every challenger's primary test rejects) or none; None without secondary metrics."
         },
         "metric_kind": {
           "anyOf": [
@@ -3079,6 +3103,15 @@
       "title": "MetricEffect",
       "type": "object"
     },
+    "MetricGate": {
+      "description": "How the secondary metrics depend on the primary (roadmap item C2.2; derivation note\ndocs/dev/derivations/multiplicity.md, section 5.2).\n\n``serial``: the secondaries are tested only when every challenger's primary test rejects;\nthe familywise error rate over the primary and the secondaries together is then at most\nalpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha\non its own (up to 2 alpha over both).",
+      "enum": [
+        "serial",
+        "none"
+      ],
+      "title": "MetricGate",
+      "type": "string"
+    },
     "MetricKind": {
       "description": "What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean\nper unit adjusted for a pre-period covariate (Lin's interacted estimator).",
       "enum": [
@@ -3563,6 +3596,12 @@
           "title": "Effects",
           "type": "array"
         },
+        "gated": {
+          "default": false,
+          "description": "True when the serial gate stopped the family: some challenger's primary test did not reject, so no secondary is significant. adjusted_p_values and rope_status are still reported.",
+          "title": "Gated",
+          "type": "boolean"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -3595,7 +3634,7 @@
           "$ref": "#/$defs/EffectScale"
         },
         "significant": {
-          "description": "adjusted p-value at most alpha; None without a p-value.",
+          "description": "adjusted p-value at most alpha, and the gate open; None without a p-value.",
           "items": {
             "anyOf": [
               {

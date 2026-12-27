@@ -20,7 +20,7 @@ from foe.core.models.base import FoeModel
 from foe.core.models.bayesian_options import MeanRoute
 from foe.core.models.common import AlternativeHypothesis
 from foe.core.models.continuous_options import AnalysisUnit, ContinuousApproach
-from foe.core.models.metrics import RopeSettings
+from foe.core.models.metrics import MetricGate, RopeSettings
 from foe.core.models.methods import AnalysisMethod
 from foe.core.models.sequential_options import GSDSpendingMethod, MetricKind
 from foe.core.version import __version__
@@ -144,6 +144,13 @@ class AnalysisSettings(FoeModel):
         description=(
             "Correction across the secondary metrics (holm, benjamini_hochberg, "
             "benjamini_yekutieli, e_bh or none); None without secondary metrics."
+        ),
+    )
+    metric_gate: Optional[MetricGate] = Field(
+        default=None,
+        description=(
+            "How the secondary metrics depend on the primary: serial (tested only when every "
+            "challenger's primary test rejects) or none; None without secondary metrics."
         ),
     )
     guardrail_alpha: Optional[float] = Field(

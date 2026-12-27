@@ -29,6 +29,7 @@ from foe.core.models import (
     ExactOptions,
     ExperimentInput,
     GroupSequentialOptions,
+    MetricGate,
     MetricSpec,
     RopeSettings,
     RiskFlag,
@@ -69,6 +70,7 @@ def analyze(
     metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]] = None,
     metric_correction: Union[Correction, str, None] = None,
     rope: Union[RopeSettings, Dict[str, Any], None] = None,
+    metric_gate: Union[MetricGate, str, None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -115,7 +117,9 @@ def analyze(
             ``ContinuousMetricResult`` with ``mean_comparisons``, or a list of
             ``MetricEffect``), with the same control and challengers. Their two-sided p-values
             are corrected as one family over metrics and challengers (``metric_correction``)
-            and reported in ``secondary``; they never change the recommendation.
+            and reported in ``secondary``; they never change the recommendation. By default
+            they are tested only when every challenger's primary test rejects
+            (``metric_gate``).
         guardrails: Guardrail metrics, given as ``secondary``; each needs a ``MetricSpec`` with
             its margin (``metrics`` or the plan's). Each challenger gets ``non_inferior`` (the
             interval's lower end above -margin), ``regressed`` (its upper end below -margin) or
@@ -129,6 +133,14 @@ def analyze(
         metric_correction: ``holm`` (default), ``benjamini_hochberg``,
             ``benjamini_yekutieli``, ``e_bh`` (the mixture sequential test's e-values) or
             ``none``; with a plan, its ``metric_correction`` when not given.
+        metric_gate: ``serial`` (default): the secondary family is tested only when every
+            challenger's primary test rejects, which holds the familywise error rate over the
+            primary and the secondaries together at alpha; otherwise every secondary is
+            ``gated``, with no significant effect and its adjusted p-values still reported.
+            ``none``: the secondaries are tested whatever the primary shows (each family at
+            alpha on its own). With a Bayesian primary, which has no test to gate on, the
+            default is ``none`` and ``serial`` raises. With a plan, its ``metric_gate`` when
+            not given. Guardrails are never gated.
         rope: The primary's region of practical equivalence, ``RopeSettings`` (or a dict of
             its fields): ``low`` < 0 < ``high`` on ``scale`` (``relative``, the default, or
             ``difference``). Each challenger's interval gives ``above_rope``, ``below_rope``,
@@ -142,8 +154,8 @@ def analyze(
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
-        ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction`` and
-        ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
+        ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction``,
+        ``metric_gate`` and ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
         ``secondary`` and ``guardrails``, one entry per metric; ``rope`` with a ROPE;
         ``recommendation`` when
         ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
@@ -161,7 +173,9 @@ def analyze(
             plan has one. For secondary and guardrail metrics: a result FOE cannot read, other
             arms than the primary's, a level above the primary's, a one-sided secondary test,
             a guardrail without a spec or an interval, a spec or correction that differs from
-            the plan's, and ``e_bh`` without an e-value for every secondary effect. For the
+            the plan's, ``e_bh`` without an e-value for every secondary effect, a
+            ``metric_gate`` without secondary metrics or that differs from the plan's, and
+            ``metric_gate="serial"`` with the Bayesian method. For the
             ROPE: limits not below and above 0, one that differs from the plan's, and the
             relative scale with the mixture sequential test (it has no relative interval).
     """
@@ -263,9 +277,10 @@ def analyze(
             update={"sensitivity": done, "risk_flags": ordered_flags(flags)}
         )
     if secondary or guardrails or metrics or metric_correction is not None or (
-        plan is not None and plan.metrics
-    ):
-        result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric)
+        metric_gate is not None
+    ) or (plan is not None and plan.metrics):
+        result = attach(result, secondary, guardrails, metrics, metric_correction, plan, metric,
+                        metric_gate)
     if rope is not None or (plan is not None and plan.rope is not None):
         result = attach_rope(result, rope, plan)
     if recommend:

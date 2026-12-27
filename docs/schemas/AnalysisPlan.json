@@ -384,6 +384,15 @@
       "title": "MetricDirection",
       "type": "string"
     },
+    "MetricGate": {
+      "description": "How the secondary metrics depend on the primary (roadmap item C2.2; derivation note\ndocs/dev/derivations/multiplicity.md, section 5.2).\n\n``serial``: the secondaries are tested only when every challenger's primary test rejects;\nthe familywise error rate over the primary and the secondaries together is then at most\nalpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha\non its own (up to 2 alpha over both).",
+      "enum": [
+        "serial",
+        "none"
+      ],
+      "title": "MetricGate",
+      "type": "string"
+    },
     "MetricRole": {
       "description": "What a metric is for in the decision.",
       "enum": [
@@ -706,6 +715,18 @@
       ],
       "default": null,
       "description": "Correction across the secondary metrics; None: holm."
+    },
+    "metric_gate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MetricGate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Gate from the primary to the secondary metrics (C2.2): serial or none; None: serial, or none with a Bayesian primary."
     },
     "metrics": {
       "description": "Secondary and guardrail metrics (B3), with direction and, for a guardrail, its margin; the primary is primary_metric.",

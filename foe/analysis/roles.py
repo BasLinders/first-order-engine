@@ -3,10 +3,15 @@ Secondary and guardrail metrics attached to an ``analyze()`` result (roadmap ite
 note docs/dev/derivations/metric-roles-rope.md, decisions 2-8).
 
 ``attach`` resolves each metric's spec (from the call, else the plan; a secondary needs none),
-checks that call and plan agree on it, corrects the secondary family, decides the guardrails,
-and returns the result with ``secondary``, ``guardrails``, ``guardrail_inconclusive``, the
-settings echo and, with a plan, the plan deviations (``metric_added_post_hoc`` for a metric the
-plan does not list).
+checks that call and plan agree on it, corrects the secondary family, applies the gate from the
+primary (roadmap item C2.2), decides the guardrails, and returns the result with ``secondary``,
+``guardrails``, ``guardrail_inconclusive``, the settings echo and, with a plan, the plan
+deviations (``metric_added_post_hoc`` for a metric the plan does not list).
+
+The serial gate (Goeman & Solari 2010, section 6.1; docs/dev/derivations/multiplicity.md,
+section 5.2) tests the secondary family only when every challenger's primary test rejects. The
+primary keeps its own test and correction across arms, so over the primary and the secondaries
+together the familywise error rate is at most alpha. Guardrails are not gated (section 5.5).
 """
 
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
@@ -15,13 +20,22 @@ from foe.analysis.metrics import guardrail_metrics, secondary_metrics
 from foe.core.models import (
     AnalysisPlan,
     AnalysisResult,
+    BayesianResult,
+    BoschlooResult,
     Correction,
+    FrequentistResult,
+    GroupSequentialStatus,
+    GroupSequentialTrajectory,
     GuardrailOutcome,
+    MetricGate,
     MetricRole,
     MetricSpec,
     PlanCheck,
     PlanDeviation,
     RiskFlag,
+    SecondaryMetric,
+    SequentialStatus,
+    SequentialTrajectory,
 )
 from foe.core.models.flags import ordered_flags
 from foe.core.models.methods import DEFAULT_ALPHA
@@ -56,6 +70,59 @@ def _correction(given: Union[Correction, str, None], plan: Optional[AnalysisPlan
             f"metric_correction {used.value!r} differs from the plan's {planned.value!r}."
         )
     return used
+
+
+def _gate(given: Union[MetricGate, str, None], plan: Optional[AnalysisPlan],
+          result: AnalysisResult) -> MetricGate:
+    """The gate used: the call's, else the plan's, else serial (none with a Bayesian primary,
+    which has no test to gate on)."""
+    planned = plan.metric_gate if plan is not None else None
+    used = MetricGate(given) if given is not None else planned
+    if planned is not None and used != planned:
+        raise ValueError(f"metric_gate {used.value!r} differs from the plan's {planned.value!r}.")
+    bayesian = any(isinstance(c, BayesianResult) for c in result.comparisons)
+    if used is None:
+        return MetricGate.NONE if bayesian else MetricGate.SERIAL
+    if used == MetricGate.SERIAL and bayesian:
+        raise ValueError(
+            "metric_gate 'serial' needs a primary test that rejects; the Bayesian method has "
+            "none. Use metric_gate='none'."
+        )
+    return used
+
+
+def primary_rejects(result: AnalysisResult) -> List[bool]:
+    """
+    Whether each challenger's primary test rejected its null hypothesis: ``is_significant``
+    for the fixed and exact tests, a look with ``winner`` or ``significant_loss`` for the
+    mixture sequential test, a ``significant`` look for the group-sequential test.
+    """
+    out = []
+    for c in result.comparisons:
+        if isinstance(c, (FrequentistResult, BoschlooResult)):
+            out.append(bool(c.is_significant))
+        elif isinstance(c, SequentialTrajectory):
+            out.append(any(look.status in (SequentialStatus.WINNER,
+                                           SequentialStatus.SIGNIFICANT_LOSS)
+                           for look in c.looks))
+        elif isinstance(c, GroupSequentialTrajectory):
+            out.append(any(look.status == GroupSequentialStatus.SIGNIFICANT
+                           for look in c.looks))
+        else:
+            raise ValueError(f"no primary test to gate on in {type(c).__name__}.")
+    return out
+
+
+def gated(seconds: List[SecondaryMetric], gate: MetricGate, result: AnalysisResult
+          ) -> List[SecondaryMetric]:
+    """``seconds`` after the gate: unchanged when it is open (or ``none``); otherwise each
+    metric ``gated``, with no significant effect and its adjusted p-values kept."""
+    if gate == MetricGate.NONE or all(primary_rejects(result)):
+        return seconds
+    return [m.model_copy(update={
+        "gated": True,
+        "significant": [None if v is None else False for v in m.significant],
+    }) for m in seconds]
 
 
 def _resolve(
@@ -111,6 +178,7 @@ def attach(
     metric_correction: Union[Correction, str, None],
     plan: Optional[AnalysisPlan],
     primary: Optional[str],
+    metric_gate: Union[MetricGate, str, None] = None,
 ) -> AnalysisResult:
     """``result`` with its secondary and guardrail metrics (see the module docstring)."""
     secondary = dict(secondary or {})
@@ -129,13 +197,17 @@ def attach(
     if metric_correction is not None and not secondary:
         raise ValueError("metric_correction applies to secondary metrics; none were given.")
     correction = _correction(metric_correction, plan) if secondary else None
+    if metric_gate is not None and not secondary:
+        raise ValueError("metric_gate applies to secondary metrics; none were given.")
+    gate = _gate(metric_gate, plan, result) if secondary else None
 
     alpha = result.analysis_settings.alpha
     alpha = DEFAULT_ALPHA if alpha is None else alpha
     control = result.arms[0].label
     challengers = [arm.label for arm in result.arms[1:]]
-    seconds = secondary_metrics(secondary, specs, correction, alpha, control, challengers) \
-        if secondary else []
+    seconds = gated(
+        secondary_metrics(secondary, specs, correction, alpha, control, challengers), gate, result
+    ) if secondary else []
     guards = guardrail_metrics(guardrails, specs, alpha, control, challengers)
 
     flags = list(result.risk_flags)
@@ -149,6 +221,7 @@ def attach(
                                deviations=deviations, follows_plan=not deviations)
     settings = result.analysis_settings.model_copy(update={
         "metric_correction": correction,
+        "metric_gate": gate,
         "guardrail_alpha": max((g.alpha for g in guards), default=None),
     })
     return result.model_copy(update={
@@ -160,4 +233,4 @@ def attach(
     })
 
 
-__all__ = ["attach", "specs_of"]
+__all__ = ["attach", "gated", "primary_rejects", "specs_of"]

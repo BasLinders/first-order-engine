@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 import numpy as np
 
 from foe.stats.distributions import norm
-from foe.core.models import AlternativeHypothesis, AnalysisUnit, VarianceScaling
+from foe.core.models import AlternativeHypothesis, AnalysisUnit, Correction, VarianceScaling
 from foe.pretest.conclusions import (
     generate_allocated_sample_size_conclusion,
     generate_sample_size_conclusion,
@@ -161,7 +161,8 @@ def calculate_fixed_sample_size_continuous(
     else:
         var_treat = variance
 
-    z_alpha = get_z_alpha(num_variants, alpha, alternative)
+    # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
+    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
     z_beta = norm.ppf(power)
 
     n_control = max(
@@ -345,7 +346,7 @@ def calculate_tail_sample_size(
             return invalid("skewness must be finite.")
         source = "supplied"
 
-    z = get_z_alpha(num_variants, alpha, alternative)
+    z = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
     nominal_tail = float(norm.sf(z))
     epsilon = tail_tolerance * nominal_tail
     c = (2 * z**2 + 1) * float(norm.pdf(z)) / 6
