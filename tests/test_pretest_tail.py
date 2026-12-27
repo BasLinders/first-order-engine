@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from scipy.stats import norm, skew
 
-from foe.core.models import AlternativeHypothesis, AnalysisUnit
+from foe.core.models import AlternativeHypothesis, AnalysisUnit, Correction
 from foe.pretest import PretestEngine as Engine
 from foe.pretest.core import get_z_alpha
 
@@ -106,7 +106,8 @@ def test_one_sided_uses_the_one_sided_critical_value_either_way():
 
 def test_several_challengers_take_the_largest_control_size():
     ratios = [0.5, 2.0, 4.0]
-    z = get_z_alpha(4, 0.05, TWO_SIDED)
+    # Continuous metrics plan at the continuous engine's Bonferroni level (C2.1).
+    z = get_z_alpha(4, 0.05, TWO_SIDED, correction=Correction.BONFERRONI)
     eps = 0.2 * norm.sf(z)
     r = Engine.calculate_tail_sample_size(4, ratios, skewness=3.0)
     need = max(_control_need(3.0, k, z, eps) for k in ratios)
@@ -239,7 +240,7 @@ def test_unequal_allocation_reaches_the_target_power(ratios):
     mean, variance, mde = 25.0, 900.0, 0.05
     nv = len(ratios) + 1
     r = Engine.calculate_fixed_sample_size_continuous(mean, variance, mde, nv, allocation=ratios)
-    z = get_z_alpha(nv, 0.05, TWO_SIDED)
+    z = get_z_alpha(nv, 0.05, TWO_SIDED, correction=Correction.BONFERRONI)
     delta = mean * mde
     for k, n_y in zip(ratios, r["n_per_challenger"]):
         se = math.sqrt(variance / r["n_control"] + variance / n_y)

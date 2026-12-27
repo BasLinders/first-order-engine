@@ -320,6 +320,18 @@
           "default": null,
           "description": "Correction across the secondary metrics (holm, benjamini_hochberg, benjamini_yekutieli, e_bh or none); None without secondary metrics."
         },
+        "metric_gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the secondary metrics depend on the primary: serial (tested only when every challenger's primary test rejects) or none; None without secondary metrics."
+        },
         "metric_kind": {
           "anyOf": [
             {
@@ -1153,6 +1165,15 @@
         "lognormal"
       ],
       "title": "MeanRoute",
+      "type": "string"
+    },
+    "MetricGate": {
+      "description": "How the secondary metrics depend on the primary (roadmap item C2.2; derivation note\ndocs/dev/derivations/multiplicity.md, section 5.2).\n\n``serial``: the secondaries are tested only when every challenger's primary test rejects;\nthe familywise error rate over the primary and the secondaries together is then at most\nalpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha\non its own (up to 2 alpha over both).",
+      "enum": [
+        "serial",
+        "none"
+      ],
+      "title": "MetricGate",
       "type": "string"
     },
     "MetricKind": {

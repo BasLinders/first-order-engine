@@ -22,7 +22,7 @@ from pydantic import Field, field_validator, model_validator
 from foe.core.models.base import FoeModel
 from foe.core.models.flags import RiskFlag
 from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON, AnalysisMethod
-from foe.core.models.metrics import MetricRole, MetricSpec, RopeSettings
+from foe.core.models.metrics import MetricGate, MetricRole, MetricSpec, RopeSettings
 from foe.core.models.settings import Correction
 from foe.core.models.options import OPTIONS_FOR, MethodOptions, SequentialOptions
 
@@ -131,6 +131,13 @@ class AnalysisPlan(FoeModel):
     metric_correction: Optional[Correction] = Field(
         default=None,
         description="Correction across the secondary metrics; None: holm.",
+    )
+    metric_gate: Optional[MetricGate] = Field(
+        default=None,
+        description=(
+            "Gate from the primary to the secondary metrics (C2.2): serial or none; None: "
+            "serial, or none with a Bayesian primary."
+        ),
     )
     rope: Optional[RopeSettings] = Field(
         default=None,

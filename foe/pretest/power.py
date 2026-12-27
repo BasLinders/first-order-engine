@@ -2,7 +2,7 @@
 
 from typing import Dict, Any
 
-from foe.core.models import AlternativeHypothesis, AnalysisUnit, VarianceScaling
+from foe.core.models import AlternativeHypothesis, AnalysisUnit, Correction, VarianceScaling
 from foe.pretest.conclusions import generate_power_conclusion
 from foe.pretest.core import (
     compound_per_visitor_moments,
@@ -85,7 +85,8 @@ def calculate_power_continuous(
     else:
         var_treat = variance
 
-    z_alpha = get_z_alpha(num_variants, alpha, alternative)
+    # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
+    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
     power = _power_two_sample(
         delta=delta,
         var_null_sum=variance + var_treat,

@@ -5,7 +5,7 @@ from typing import List, Dict, Any, Optional
 import numpy as np
 
 from foe.stats.distributions import norm
-from foe.core.models import AlternativeHypothesis, AnalysisUnit, VarianceScaling
+from foe.core.models import AlternativeHypothesis, AnalysisUnit, Correction, VarianceScaling
 from foe.pretest.conclusions import generate_mde_table_conclusion
 from foe.pretest.core import (
     compound_per_visitor_moments,
@@ -82,7 +82,8 @@ def calculate_mde_table_continuous(
     alpha = 1 - (risk_pct / 100)
     power = trust_pct / 100
     z_power = norm.ppf(power)
-    z_alpha = get_z_alpha(num_variants, alpha, alternative)
+    # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
+    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
 
     weekly_per_variant = int(np.ceil(weekly_units / num_variants))
 
@@ -192,7 +193,12 @@ def calculate_mde_from_forecast(
     alpha = 1 - (risk_pct / 100)
     power = trust_pct / 100
     z_power = norm.ppf(power)
-    z_alpha = get_z_alpha(num_variants, alpha, alternative)
+    # A binomial KPI is analysed by the score test (Dunnett across challengers), a continuous
+    # one by the continuous engine (Bonferroni); multiplicity.md, section 4.
+    z_alpha = get_z_alpha(
+        num_variants, alpha, alternative,
+        correction=Correction.DUNNETT if kpi_cv is None else Correction.BONFERRONI,
+    )
 
     results = []
     for week in range(1, 7):

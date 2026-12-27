@@ -22,3 +22,10 @@ With two variants nothing changes. The exact test (`BoschlooEngine`) and the gro
 tests keep Šidák, and the mixture sequential test and the continuous engine keep Bonferroni.
 The new `apply_dunnett(alpha, sizes, alternative)` in `foe.frequentist` gives the level for
 planned or observed arm sizes; `apply_sidak` stays.
+
+The pre-test planner follows the analysis. With three or more variants, the conversion-metric
+planner (`calculate_fixed_sample_size`, `calculate_mde_table`, and `calculate_mde_from_forecast`
+without `kpi_cv`) now plans at Dunnett's level for equal arms, so planned sample sizes are slightly
+smaller (about 2% with two equal challengers and 3% with four, at 5% and 80% power). The continuous planner keeps Bonferroni's
+level, as the continuous engine does. `get_z_alpha` in `foe.pretest.core` gains `allocation` and
+`correction` (`"dunnett"`, the default, or `"bonferroni"`).

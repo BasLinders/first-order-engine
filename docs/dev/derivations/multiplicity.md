@@ -1,7 +1,7 @@
 # Dunnett's test across arms and a gate from the primary to the secondaries (roadmap items C2.1 and C2.2)
 
-Status: **decisions made 2026-12-27 (§12), the lead option in each. C2.1 implemented (§13); C2.2
-next.** Sources checked at the tiers listed in §11. Prototype in §7.
+Status: **decisions made 2026-12-27 (§12), the lead option in each. C2.1 and C2.2 implemented
+(§13).** Sources checked at the tiers listed in §11. Prototype in §7.
 
 C2.1 and C2.2 are written as one note because they decide one thing: how the familywise error rate
 is held over an A/B/n experiment's tests. That means across challengers on the primary metric
@@ -426,8 +426,8 @@ alternatives.
 - **Power planning.** `calculate_analytical_power` takes the level from its caller, and decision
   risk passes Dunnett's level. The pre-test planner (`get_z_alpha`) plans A/B/n tests at the
   worst-case step of Holm's critical values, which is Bonferroni's α/k. That is more conservative
-  than both Šidák's and Dunnett's level, so planned sizes stay on the safe side; it is not
-  changed here.
+  than both Šidák's and Dunnett's level, so planned sizes stay on the safe side. It was left
+  unchanged in C2.1 and moved to Dunnett's level in C2.2 (§13.2).
 - **Echo.** `correction_for(num_variants, dunnett)` gives `Correction.DUNNETT` for the score test
   and Lin's adjustment, `SIDAK` for the exact test; the group-sequential and mixture sequential
   engines echo theirs as before.
@@ -441,3 +441,45 @@ alternatives.
 - **R notebook 26**: 954 checks in base R, about 20 s (§10). Notebooks 01, 11, 13, 14, 17 and 25
   compute Dunnett's level in R in place of Šidák's for the score test and Lin's adjustment, with
   their check counts unchanged.
+
+### 13.2 C2.2
+
+- **API.** `analyze(..., metric_gate=...)` takes `MetricGate.SERIAL` (`"serial"`) or `NONE`
+  (`"none"`); `AnalysisPlan.metric_gate` fixes it in advance, and a call that differs from the plan
+  is refused. The plan prunes the field when it is unset, so plans without it keep their hash.
+  `AnalysisSettings.metric_gate` echoes the gate used. Without secondaries the argument is refused.
+- **Default.** Serial, as decided (decision 8). A Bayesian primary has no test that rejects, so its
+  default is none, and an explicit serial with it is refused rather than closing the gate for
+  good.
+- **When the primary rejects.** The gate opens when every challenger's primary test rejects at the
+  primary's own per-comparison level: `is_significant` for the fixed-horizon and exact tests; for
+  the mixture sequential test, any look whose status is `winner` or `significant_loss`; for the
+  group-sequential test, any look whose status is `significant`. A rejection in either direction
+  counts: the gate closes a test of the secondaries, not a decision to ship.
+- **What a closed gate changes.** Each `SecondaryMetric` keeps its effects and adjusted p-values,
+  so the evidence stays visible. `significant` becomes false (an untested effect stays `None`),
+  and the new field `gated` is true. Guardrails and ROPE statuses are not gated: a guardrail must
+  hold on its own (§4 of the metric-roles note), and a ROPE status is an interval statement,
+  not a test in the family.
+- **Planner.** The pre-test planner follows the analysis. `get_z_alpha` gains `allocation` and
+  `correction`, with Dunnett as the default for three or more variants. The conversion-metric
+  planner (`calculate_fixed_sample_size`, `calculate_mde_table`, and `calculate_mde_from_forecast`
+  without a CV) plans at Dunnett's level, as the score test analyses. The continuous planner
+  keeps Bonferroni's α/k, as the continuous engine analyses. Planned sizes for conversion metrics
+  fall by about 2% with two equal challengers and 3% with four (5%, 80% power).
+- **Calibration module** `tests/calibration/test_metric_gate_rates.py`: a primary at 10% and three
+  secondaries at 5%, 20% and 30%, linked by a Gaussian copula (correlation 0 and 0.5), 4,000
+  visitors an arm, one, two and four challengers, 4,000 experiments a design, about 2 minutes.
+  The familywise error over the primary and the secondaries with the gate, under the global null
+  and with an effect on the primary only, is 3.5–5.45% (gate 5% + 4 MC SE). Without the gate,
+  under the global null, it is 7.95–9.3%. Reference rows: secondary power with effects on every
+  metric falls from 89.6% to 88.5% with one challenger, from 87% to 83–84% with two, and from 85%
+  to 75% with four, because every challenger's primary must reject. With effects on the
+  secondaries only, the gate blocks them (4% with one challenger, 0 with four). The B3
+  calibration module (`test_metric_role_rates.py`) checks the corrections alone, with the gate off.
+- **R.** Notebook 25 gains part H: the gate written out on the primary's score test
+  (`prop.test`'s statistic with the factor N/(N−1)) at Dunnett's level computed in R. It adds
+  720 checks, for 12,979 in all, about 10 s, and the gate opens in 33 of 60 cases. Part C runs
+  with the gate off, to check the corrections alone. Notebook 05 checks the binomial planner
+  against R at Dunnett's level computed in R for three or more variants: 121 checks, unchanged
+  in number.

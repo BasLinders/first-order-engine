@@ -7,7 +7,8 @@ Corrections across secondary metrics. Five conversion metrics per visitor, corre
 Gaussian copula with equal correlation rho (-0.2, 0, 0.5, 0.9), base rates 5%, 10%, 20%, 3% and
 30%, 2,000 visitors an arm, one or two challengers. Under the global null every metric is
 unchanged; in the mixed design metrics 1 and 2 are 25% higher in every challenger. The family is
-every (metric, challenger) pair. Holm and Benjamini-Yekutieli are gated at every rho:
+every (metric, challenger) pair, tested without the gate from the primary (metric_gate
+"none"; the gate has its own module, test_metric_gate_rates). Holm and Benjamini-Yekutieli are gated at every rho:
 Holm's familywise error and BY's false discovery rate hold under any dependence. Benjamini-Hochberg
 is gated at rho >= 0, where the two-sided p-values of the copula are positively dependent, and
 recorded at rho = -0.2. The uncorrected rate and the power are reference rows.
@@ -126,7 +127,8 @@ def _family(design, start, reps):
                      for j in range(len(FAMILY_RATES))}
         primary = rng.binomial(FAMILY_N, 0.10, k + 1)
         for c in CORRECTIONS:
-            r = _fixed(arms, FAMILY_N, primary, secondary=secondary, metric_correction=c)
+            r = _fixed(arms, FAMILY_N, primary, secondary=secondary, metric_correction=c,
+                       metric_gate="none")
             hits = np.array([bool(s) for m in r.secondary for s in m.significant])
             false = int((hits & ~true).sum())
             out[c]["fwer"] += false > 0
@@ -163,7 +165,7 @@ def _ebh(design, start, reps):
             secondary[f"m{j}"] = analyze(list(arms), [EBH_N] * 2, x[:, :, j].sum(axis=1).tolist(),
                                          method="sequential", looks=looks, options=opts)
         primary = rng.binomial(EBH_N, 0.10, 2)
-        r = _fixed(arms, EBH_N, primary, secondary=secondary, metrics=specs,
+        r = _fixed(arms, EBH_N, primary, secondary=secondary, metrics=specs, metric_gate="none",
                    metric_correction="e_bh")
         out["last"] += any(m.significant[0] for m in r.secondary)
         llr = np.array([[p.llr for p in s.comparisons[0].looks] for s in secondary.values()])

@@ -53,6 +53,21 @@ class GuardrailOutcome(str, Enum):
     INCONCLUSIVE = "inconclusive"
 
 
+class MetricGate(str, Enum):
+    """
+    How the secondary metrics depend on the primary (roadmap item C2.2; derivation note
+    docs/dev/derivations/multiplicity.md, section 5.2).
+
+    ``serial``: the secondaries are tested only when every challenger's primary test rejects;
+    the familywise error rate over the primary and the secondaries together is then at most
+    alpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha
+    on its own (up to 2 alpha over both).
+    """
+
+    SERIAL = "serial"
+    NONE = "none"
+
+
 class RopeStatus(str, Enum):
     """Where a challenger's interval [L, U] lies against the ROPE [low, high] (note section 6.1)."""
 
@@ -187,7 +202,18 @@ class SecondaryMetric(FoeModel):
         ),
     )
     significant: List[Optional[bool]] = Field(
-        ..., description="adjusted p-value at most alpha; None without a p-value."
+        ...,
+        description=(
+            "adjusted p-value at most alpha, and the gate open; None without a p-value."
+        ),
+    )
+    gated: bool = Field(
+        default=False,
+        description=(
+            "True when the serial gate stopped the family: some challenger's primary test did "
+            "not reject, so no secondary is significant. adjusted_p_values and rope_status are "
+            "still reported."
+        ),
     )
     rope_status: Optional[List[RopeStatus]] = Field(
         default=None,

@@ -4,12 +4,13 @@ and continuous paths: relative MDE, sample size and power for a two-sample
 test of means, and per-visitor moments compounded from per-transaction ones.
 """
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 
 from foe.stats.distributions import norm
-from foe.core.models import AlternativeHypothesis, VarianceScaling
+from foe.stats.dunnett import dunnett_critical, dunnett_loadings
+from foe.core.models import AlternativeHypothesis, Correction, VarianceScaling
 
 
 def holm_bonferroni_correction(
@@ -28,11 +29,37 @@ def holm_bonferroni_correction(
 
 
 def get_z_alpha(
-    num_variants: int, alpha: float, alternative: AlternativeHypothesis
+    num_variants: int,
+    alpha: float,
+    alternative: AlternativeHypothesis,
+    allocation: Optional[Sequence[float]] = None,
+    correction: Correction = Correction.DUNNETT,
 ) -> float:
-    """Handles Z-score selection based on variant count and tails."""
+    """
+    Per-comparison critical z of the planned test.
+
+    With two variants, the normal quantile. With more, the critical value of the correction the
+    analysis applies across challengers:
+
+    - ``Correction.DUNNETT`` (default): Dunnett's single-step critical value, as the fixed-horizon
+      score test uses (roadmap C2.1; docs/dev/derivations/multiplicity.md). The correlation
+      between comparisons comes from ``allocation``, each challenger's size relative to the
+      control (None: equal arms).
+    - ``Correction.BONFERRONI``: Bonferroni's α/k, as the continuous engine's comparisons use
+      (``holm_bonferroni_correction``, the worst case of Holm's steps, is the same value).
+    """
     if num_variants > 2:
-        return holm_bonferroni_correction(num_variants, alpha, alternative)
+        if correction == Correction.BONFERRONI:
+            return holm_bonferroni_correction(num_variants, alpha, alternative)
+        if correction != Correction.DUNNETT:
+            raise ValueError(
+                f"correction must be dunnett or bonferroni; got {Correction(correction).value!r}."
+            )
+        ratios = [1.0] * (num_variants - 1) if allocation is None else list(allocation)
+        if len(ratios) == 1:
+            ratios = ratios * (num_variants - 1)
+        two_sided = alternative == AlternativeHypothesis.TWO_SIDED
+        return dunnett_critical(dunnett_loadings(1.0, ratios), alpha, two_sided)
 
     if alternative in [AlternativeHypothesis.GREATER, AlternativeHypothesis.LESS]:
         return float(norm.ppf(1 - alpha))

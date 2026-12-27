@@ -267,6 +267,12 @@
       "title": "Effects",
       "type": "array"
     },
+    "gated": {
+      "default": false,
+      "description": "True when the serial gate stopped the family: some challenger's primary test did not reject, so no secondary is significant. adjusted_p_values and rope_status are still reported.",
+      "title": "Gated",
+      "type": "boolean"
+    },
     "name": {
       "title": "Name",
       "type": "string"
@@ -299,7 +305,7 @@
       "$ref": "#/$defs/EffectScale"
     },
     "significant": {
-      "description": "adjusted p-value at most alpha; None without a p-value.",
+      "description": "adjusted p-value at most alpha, and the gate open; None without a p-value.",
       "items": {
         "anyOf": [
           {
