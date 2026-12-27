@@ -40,6 +40,7 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [26_dunnett](26_dunnett.ipynb) | `foe.stats.dunnett.dunnett_critical`; `apply_dunnett`; `run_synthesis`, `run_lin_adjustment` and `assess_result_risk` → `alpha_per_comparison`, `alpha`, `correction`, `is_significant` | Dunnett's single-step test across challengers (C2.1) | base R only: the coverage integral by `integrate`, split where the integrand steps, and the critical value by `uniroot` (`validation_helpers.DUNNETT_R`); the published critical values for ν = ∞; the coverage on 10⁶ draws of the joint normal by `chol` and `rnorm`; R's counts (`rbinom`) and the decision p < level written out | 954 |
 | [27_compliance](27_compliance.ipynb) | `analyze(exposure=...)` → `ComplierEffect` (`estimate`, `wald_se`, `ci`, `ci_bounded`, `ci_relative`, `ci_relative_bounded`, `complier_share`, `first_stage_f`, `complier_rate_control`, `complier_rate_variant`, `alpha_side`), the `weak_instrument` and `relative_interval_unbounded` flags | the effect on the users who received the change, with assignment as the instrument (C2.4) | base R only: unit-level rows rebuilt from R's counts (`rmultinom`); two-stage least squares written out with `solve` and its HC0 sandwich by hand; the first stage and reduced form by `lm`; the inverted test's quadratic solved by `polyroot` with variances and covariances from the rows; Dunnett's per-comparison level computed in R | 1800 |
 | [28_trigger](28_trigger.ipynb) | `analyze(dilution=...)` → `DilutedEffect` (`trigger_rates`, `imbalance_statistic`, `imbalance_p_value`) and per challenger `DilutedEstimate` (`trigger_rate`, `triggered_effect`, `estimate`, `se`, `ci`, `estimate_relative`, `ci_relative`, `ci_relative_bounded`, `alpha_side`, `complement_effect`, `complement_p_value`); the SRM check on the assigned users; the `trigger_imbalance` and `trigger_complement_effect` flags and the gated recommendation | the site-wide effect of a change analysed on the triggered users (C2.5) | base R only: counts drawn with `rmultinom`; the estimate and its delta-method variance written out; Fieller's quadratic solved by `polyroot`; `chisq.test(correct = FALSE)` on the arms × (triggered, not) table and `chisq.test` on the assigned users; the skewness-corrected score test written out and solved by `polyroot`; Dunnett's per-comparison level computed in R | 2057 |
+| [29_regression_adjustment](29_regression_adjustment.ipynb) | `run_lin_adjustment` with several covariates → `LinAdjustmentRow` (`absolute_lift`, `std_err`, `p_value`, `ci`, `relative_lift`, `ci_relative`, `alpha`, `variance_ratio`, `covariates`, `covariate_imbalance_p_value`); the missingness indicators; the `covariate_imbalance`, `covariate_leakage_suspected` and `many_covariates` flags | regression adjustment with several covariates (B5/C3.1) | base R only: the interacted regression by `lm.fit` on a design built in R, missingness indicators built in R; HC3 written out from the hat values with the covariate means' term; Fieller's quadratic by `polyroot`; the binary score's restricted fit as constrained least squares (`solve`), its quadratic by `polyroot`, evaluated at FOE's interval limits; `mahalanobis` with the pooled covariance and `pchisq`; the control's R² by `lm`; Dunnett's level computed in R | 882 |
 
 All 24251 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
@@ -101,7 +102,8 @@ in R (`validation_helpers.DUNNETT_R`) in place of Šidák's for the score test a
 the gate off in part C and a part H for the gate (12979 checks, 720 of them new, about 10 s), and notebook 05
 re-run with Dunnett's level for the binomial planner with three or more variants (121 checks); for C2.4 (the same
 versions) notebook 27 added and run the same way (1800 checks, about 2 s); for C2.5 (the same
-versions) notebook 28 added and run the same way (2057 checks, about 1 s).
+versions) notebook 28 added and run the same way (2057 checks, about 1 s); for B5/C3.1 (the same
+versions) notebook 29 added and run the same way (882 checks, about 1 s).
 
 ### Tolerances
 
@@ -233,7 +235,7 @@ that implements it. Oracle packages are named here and nowhere else in the repos
 | C2.9 time-to-event | `survival`, `survRM2` |
 | C2.10 ordinal outcomes | `ordinal` |
 | C2.12 cluster randomization | `clubSandwich` |
-| C3.1 regression adjustment | `estimatr::lm_lin` |
+| C3.1 regression adjustment | Done in notebook 29 (base R: the interacted regression, HC3, the score's restricted fit and the Mahalanobis check written out); `estimatr::lm_lin` remains a possible cross-check |
 | C3.3 AIPW / double ML | `DoubleML` |
 | C4.1 difference-in-differences | `did`, `fixest::sunab`, `didimputation`, `bacondecomp`, `HonestDiD` |
 | C4.2 synthetic control | `Synth`, `augsynth`, `synthdid` |

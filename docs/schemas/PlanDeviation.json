@@ -5,6 +5,8 @@
       "enum": [
         "srm_detected",
         "trigger_imbalance",
+        "covariate_imbalance",
+        "covariate_leakage_suspected",
         "insufficient_variance",
         "sparse_conversions",
         "relative_interval_undefined",
@@ -33,6 +35,7 @@
         "guardrail_inconclusive",
         "weak_instrument",
         "trigger_complement_effect",
+        "many_covariates",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",
