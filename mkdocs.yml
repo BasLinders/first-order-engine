@@ -77,6 +77,7 @@ nav:
           - Sequential p-values and confidence intervals: dev/derivations/sequential-p-values.md
           - Means and ratio metrics, sequential and Bayesian: dev/derivations/sequential-means.md
           - Metric roles and practical equivalence: dev/derivations/metric-roles-rope.md
+          - Dunnett's test and the gate to secondary metrics: dev/derivations/multiplicity.md
   - Changelog: changelog.md
 
 plugins:

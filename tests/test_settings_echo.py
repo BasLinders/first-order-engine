@@ -18,6 +18,7 @@ from foe.bayesian import BayesianEngine, get_lift_prior
 from foe.continuous import ContinuousMetricEngine
 from foe.core.input_hash import arm_counts_hash, coded, input_hash, numeric, segment
 from foe.core.models import (
+    AlternativeHypothesis,
     AnalysisSettings,
     ContinuousMetricConfig,
     Correction,
@@ -26,7 +27,7 @@ from foe.core.models import (
     RiskFlag,
 )
 from foe.core.version import __version__
-from foe.frequentist import BoschlooEngine, FrequentistEngine
+from foe.frequentist import BoschlooEngine, FrequentistEngine, apply_dunnett
 from foe.frequentist.risk import assess_risk
 from foe.interaction import InteractionEngine
 from foe.sequential import GSDEngine, SequentialEngine
@@ -175,8 +176,10 @@ def test_frequentist_echo_matches_the_decision():
     for r in FrequentistEngine.run_synthesis(data):
         s = r.analysis_settings
         assert s.alpha == pytest.approx(0.1)
-        assert s.alpha_per_comparison == pytest.approx(1 - 0.9 ** (1 / 3))
-        assert s.correction == Correction.SIDAK
+        assert s.alpha_per_comparison == pytest.approx(
+            apply_dunnett(0.1, [2000] * 4, AlternativeHypothesis.GREATER))
+        assert 1 - 0.9 ** (1 / 3) < s.alpha_per_comparison < 0.1
+        assert s.correction == Correction.DUNNETT
         assert s.alternative == "greater"
         assert s.reduction_factor == 1.3
         assert r.is_significant == (r.p_value < s.alpha_per_comparison)
@@ -216,7 +219,7 @@ def test_continuous_echo_matches_the_config():
 def test_lin_and_screen_corrections():
     rows = FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")
     s = rows[0].analysis_settings
-    assert s.correction == "sidak" and s.alpha_per_comparison == rows[0].alpha
+    assert s.correction == "dunnett" and s.alpha_per_comparison == rows[0].alpha
     screen, _ = InteractionEngine().screen_pairwise_interactions(interaction_frame(), ["t1", "t2"])
     assert screen[0].analysis_settings.correction == "benjamini_hochberg"
 

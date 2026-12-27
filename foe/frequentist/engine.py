@@ -7,7 +7,7 @@ from typing import List
 
 from foe.core.models import ExperimentInput, FrequentistResult, RiskFlag
 from foe.frequentist.confidence import RELATIVE_CI_SCAS, compute_score_intervals
-from foe.frequentist.inference import apply_sidak, p_value_from_z
+from foe.frequentist.inference import apply_dunnett, p_value_from_z
 from foe.stats.score import two_sample_score_z
 from foe.frequentist.flags import is_sparse, relative_interval_flags
 from foe.core.settings_echo import experiment_settings, peeking_flags
@@ -75,16 +75,16 @@ def run_synthesis(data: ExperimentInput) -> List[FrequentistResult]:
       * data.look_id set: risk_flags gets fixed_horizon_peeking (a
         fixed-horizon test analysed more than once).
 
-    analysis_settings echoes alpha (before and after Šidák), the
+    analysis_settings echoes alpha (before and after Dunnett's correction), the
     alternative, φ, input_hash and look_id.
     """
     labels = data.labels or [f"Variant {i}" for i in range(len(data.visitors))]
     c_ctrl = data.conversions[0]
     n_ctrl = data.visitors[0]
     p_ctrl = c_ctrl / n_ctrl
-    alpha = apply_sidak(1.0 - data.confidence_level, len(data.visitors))
+    alpha = apply_dunnett(1.0 - data.confidence_level, data.visitors, data.alternative)
     phi = data.reduction_factor
-    settings = experiment_settings(data, alpha, reduction_factor=phi)
+    settings = experiment_settings(data, alpha, dunnett=True, reduction_factor=phi)
 
     results = []
     for i in range(1, len(data.visitors)):

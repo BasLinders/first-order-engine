@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
+from foe.frequentist import apply_dunnett
 from foe.frequentist.engine import run_synthesis
 from foe.stats.distributions import norm
 from foe.stats.score import (
@@ -118,9 +119,12 @@ def test_run_synthesis_less_direction_with_a_small_challenger():
     assert r.ci_diff[1] > 0 and r.ci_relative[1] > 0
 
 
-def test_run_synthesis_sidak_alpha_reaches_the_intervals():
+def test_run_synthesis_dunnett_alpha_reaches_the_intervals():
     data = ExperimentInput(visitors=[4000, 4000, 4000, 4000], conversions=[200, 240, 210, 260])
-    alpha = 1 - 0.95 ** (1 / 3)
+    # Dunnett's two-sided critical value for three equal challengers is 2.349 (multiplicity.md,
+    # section 7): the intervals use it.
+    alpha = apply_dunnett(0.05, data.visitors)
+    assert norm.isf(alpha / 2) == pytest.approx(2.349, abs=5e-4)
     for r, x in zip(run_synthesis(data), (240, 210, 260)):
         low, high = score_interval_difference(x, 4000, 200, 4000, norm.ppf(1 - alpha / 2))
         assert r.ci_diff == pytest.approx((low, high), rel=1e-12)

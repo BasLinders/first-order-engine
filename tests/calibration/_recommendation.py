@@ -25,7 +25,7 @@ test the same rate when the last look is read instead of the first crossing.
 Scenarios: "null" (every rate equal); with one challenger "worse" and "better" (its rate moved
 down or up); with three challengers one "mixed" run in which the first challenger is worse, the
 second better and the third equal. A challenger's own action depends only on its comparison with
-the control and on k (the Sidak or Bayesian level), so the mixed run gives each challenger the
+the control and on k (the per-comparison or Bayesian level), so the mixed run gives each challenger the
 distribution of a separate worse or better run with the same replicates, at a third less work.
 
 The exact method is left out: its rule is the fixed method's code, C1.3 gates its test's rates,

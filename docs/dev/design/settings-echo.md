@@ -77,7 +77,7 @@ same name for the same setting in every method (`alpha` is always the family-wis
 | `look_id` | `Optional[str]` | §6. The caller's identifier for this look, echoed unchanged. | all that accept it |
 | `alpha` | `Optional[float]` | Significance level as given (family-wise, before correction). | every test |
 | `alpha_per_comparison` | `Optional[float]` | The level each comparison was decided at, after `correction`. | every test |
-| `correction` | `Optional[Correction]` | `"none"`, `"sidak"` or `"benjamini_hochberg"`: how `alpha_per_comparison` follows from `alpha`. | every test |
+| `correction` | `Optional[Correction]` | `"none"`, `"sidak"`, `"dunnett"`, `"bonferroni"` or `"benjamini_hochberg"`: how `alpha_per_comparison` follows from `alpha` (`"dunnett"` for the fixed-horizon score test and Lin's adjustment, roadmap C2.1). | every test |
 | `alternative` | `Optional[AlternativeHypothesis]` | Direction tested. | frequentist, Boschloo, Lin, decision risk |
 | `reduction_factor` | `Optional[float]` | Variance factor φ. | frequentist |
 | `beta_prior` | `Optional[BetaPriorSettings]` | `{alpha, beta}` of every arm's Beta prior. | Bayesian |

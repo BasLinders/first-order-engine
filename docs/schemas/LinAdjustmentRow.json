@@ -664,7 +664,7 @@
       "type": "string"
     },
     "Correction": {
-      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values\nare adjusted (roadmap item B3).",
+      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha`` (``dunnett``: Dunnett's single-step test, roadmap item C2.1); across metrics\n(``metric_correction``), how the secondary family's p-values are adjusted (roadmap item B3).",
       "enum": [
         "none",
         "sidak",
@@ -672,7 +672,8 @@
         "benjamini_hochberg",
         "holm",
         "benjamini_yekutieli",
-        "e_bh"
+        "e_bh",
+        "dunnett"
       ],
       "title": "Correction",
       "type": "string"
@@ -1046,7 +1047,7 @@
           "type": "string"
         }
       ],
-      "description": "Level the comparison was decided at (after Sidak).",
+      "description": "Level the comparison was decided at (after Dunnett's correction).",
       "title": "Alpha"
     },
     "analysis_settings": {

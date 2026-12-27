@@ -176,7 +176,7 @@ def fpr_at_p_value(
     - two-sided: \(|z| = \Phi^{-1}(1 - p/2)\).
 
     Pass the raw per-comparison p-value with the per-comparison alpha (e.g.
-    Šidák-adjusted alpha), not a multiplicity-adjusted p-value.
+    Dunnett's level), not a multiplicity-adjusted p-value.
     """
     _validate(alpha, power, prior)
     _check_closed_unit("p_value", p_value)
@@ -203,7 +203,7 @@ def assess_risk(
         p_value:     Raw per-comparison p-value of the test.
         alternative: The tested hypothesis.
         alpha:       Per-comparison alpha used for the significance decision
-                     (Šidák-adjusted for A/B/n).
+                     (Dunnett's level for A/B/n).
         power:       Planned power at the pre-specified MDE, never observed power.
         prior:       \(P(H_1)\). Use resolve_prior for presets. Defaults to skeptical.
 

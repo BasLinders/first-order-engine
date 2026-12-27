@@ -13,7 +13,7 @@ from scipy.stats import norm
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
 from foe.frequentist import compute_newcombe_interval, compute_non_inferiority
-from foe.frequentist import FrequentistEngine, apply_sidak
+from foe.frequentist import FrequentistEngine, apply_dunnett, apply_sidak
 from foe.stats.regression_score import binary_arm, lin_score_z
 
 GREATER = AlternativeHypothesis.GREATER
@@ -223,13 +223,16 @@ def test_lin_one_sided():
     assert math.isinf(greater.ci[1])
 
 
-def test_lin_applies_sidak_for_three_variants():
+def test_lin_applies_dunnett_for_three_variants():
     df = _lin_frame(labels=("control", "B", "C"))
     res = FrequentistEngine.run_lin_adjustment(
         df, "converted", "pre", alpha=0.05, control_label="control"
     )
     assert len(res) == 2
-    assert all(r.alpha == pytest.approx(apply_sidak(0.05, 3)) for r in res)
+    sizes = df["variant"].value_counts()
+    level = apply_dunnett(0.05, [sizes["control"], sizes["B"], sizes["C"]])
+    assert apply_sidak(0.05, 3) < level < 0.05
+    assert all(r.alpha == pytest.approx(level) for r in res)
 
 
 # --------------------------------------------------------------------- #

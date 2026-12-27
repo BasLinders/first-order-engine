@@ -22,7 +22,7 @@ from foe.frequentist.confidence import (
     compute_relative_interval,
 )
 from foe.frequentist.flags import relative_interval_flags
-from foe.frequentist.inference import apply_sidak, p_value_from_z, run_ztest
+from foe.frequentist.inference import apply_dunnett, p_value_from_z, run_ztest
 
 
 def apply_cuped(
@@ -90,7 +90,7 @@ def run_lin_adjustment(
     Wald interval and Fieller's ci_relative ("fieller"), with the
     covariate mean's term in the arms' variances and covariance.
 
-    Šidák-adjusted alpha for 3+ variants; one-sided alternatives give one
+    Dunnett's level for 3+ variants; one-sided alternatives give one
     bound, the other side unbounded. Inference is normal-based (z, not t).
 
     Args:
@@ -99,7 +99,7 @@ def run_lin_adjustment(
         pre_period_kpi:  Pre-experiment covariate column.
         variant_col:     Variant assignment column.
         alpha:           Family-wise significance level (1 - confidence_level),
-                         before Šidák adjustment.
+                         before Dunnett's correction across challengers.
         control_label:   Value of `variant_col` that is the control. Strongly
                          recommended: when omitted, the alphabetically first
                          label is used, which silently picks the wrong
@@ -125,7 +125,7 @@ def run_lin_adjustment(
     run_synthesis; fixed_horizon_peeking when look_id is set.
 
     analysis_settings (AnalysisSettings) echoes alpha
-    before and after Šidák, the alternative and look_id. Its input_hash
+    before and after Dunnett's correction, the alternative and look_id. Its input_hash
     covers the variant (as arm index, control first), outcome and covariate
     columns, rows sorted; labels and column names are excluded.
 
@@ -175,7 +175,14 @@ def run_lin_adjustment(
     else:
         baseline = control_label
     challengers = [v for v in variants if v != baseline]
-    adj_alpha = apply_sidak(alpha, len(variants))
+    # Rows the fit uses: complete in outcome, covariate and variant. Dunnett's correlation comes
+    # from each arm's number of them (multiplicity.md, decision 2).
+    fit_rows = df[[target_kpi, "cov_centered", variant_col]].notna().all(axis=1)
+    d = df.loc[fit_rows]
+    arm_sizes = d[variant_col].value_counts()
+    adj_alpha = apply_dunnett(
+        alpha, [int(arm_sizes.get(v, 0)) for v in [baseline] + challengers], alternative
+    )
     settings = echo(
         input_hash(
             [
@@ -188,15 +195,13 @@ def run_lin_adjustment(
         look_id=look_id,
         alpha=float(alpha),
         alpha_per_comparison=float(adj_alpha),
-        correction=correction_for(len(variants)),
+        correction=correction_for(len(variants), dunnett=True),
         alternative=AlternativeHypothesis(alternative),
     )
 
     # Design: [1, D_c..., x, D_c * x...] with D_c the challenger dummies
     # (treatment coding against the baseline) and x the centered covariate.
     # D_c's coefficient is challenger c's effect at the covariate mean.
-    fit_rows = df[[target_kpi, "cov_centered", variant_col]].notna().all(axis=1)
-    d = df.loc[fit_rows]
     x = d["cov_centered"].to_numpy(dtype=float)
     dummies = np.column_stack(
         [(d[variant_col] == c).to_numpy(dtype=float) for c in challengers]
