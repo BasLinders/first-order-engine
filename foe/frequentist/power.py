@@ -71,8 +71,8 @@ def calculate_analytical_power(
         mde_relative:     Effect size the test should detect, fixed in
                           advance. Never the observed lift.
         alpha:            The per-comparison alpha actually used for the
-                          decision: Šidák-adjusted for A/B/n, as in
-                          run_synthesis (see apply_sidak).
+                          decision: Dunnett's level for A/B/n, as in
+                          run_synthesis (see apply_dunnett).
         alternative:      Test direction.
         reduction_factor: \(\varphi\), as on ExperimentInput.
     """
@@ -116,7 +116,7 @@ def run_vectorized_bootstrap_power(
     reject at `alpha`.
 
     Arguments as in calculate_analytical_power. `alpha` should be the
-    Šidák-adjusted per-comparison alpha for A/B/n tests.
+    per-comparison alpha of the A/B/n test (Dunnett's level for run_synthesis).
 
     Defaults to the unpooled SE, matching run_synthesis. `use_pooled_se=True`
     gives the textbook pooled statistic instead. Does not apply a

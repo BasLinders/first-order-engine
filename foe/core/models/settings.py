@@ -29,8 +29,8 @@ from foe.core.version import __version__
 class Correction(str, Enum):
     """
     A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows
-    from ``alpha``; across metrics (``metric_correction``), how the secondary family's p-values
-    are adjusted (roadmap item B3).
+    from ``alpha`` (``dunnett``: Dunnett's single-step test, roadmap item C2.1); across metrics
+    (``metric_correction``), how the secondary family's p-values are adjusted (roadmap item B3).
     """
 
     NONE = "none"
@@ -40,6 +40,7 @@ class Correction(str, Enum):
     HOLM = "holm"
     BENJAMINI_YEKUTIELI = "benjamini_yekutieli"
     E_BH = "e_bh"
+    DUNNETT = "dunnett"
 
 
 class BetaPriorSettings(FoeModel):

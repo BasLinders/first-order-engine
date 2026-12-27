@@ -135,7 +135,9 @@ def test_round_trip_and_evidence_paths():
 
 @pytest.mark.parametrize("variants,method,options,expected", [
     (2, "fixed", None, 0.025),
-    (3, "fixed", None, (1 - 0.95 ** 0.5) / 2),
+    # Dunnett's two-sided critical value for two equal challengers is 2.2121 (multiplicity.md,
+    # section 7.1); each tail is Phi(-c).
+    (3, "fixed", None, 0.013479),
     (2, "fixed", FixedOptions(alternative="greater"), 0.05),
     (2, "bayesian", SEED, 0.05),
     (4, "bayesian", SEED, 1 - bayes_level(3)),
@@ -143,7 +145,7 @@ def test_round_trip_and_evidence_paths():
 def test_tail_level(variants, method, options, expected):
     labels = [f"v{i}" for i in range(variants)]
     result = analyze(labels, [500] * variants, [25] * variants, method=method, options=options)
-    assert tail_level(result) == pytest.approx(expected)
+    assert tail_level(result) == pytest.approx(expected, rel=1e-4)
 
 
 def test_tail_level_of_exact():

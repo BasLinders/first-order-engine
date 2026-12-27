@@ -2,8 +2,8 @@
 Calibration cells of Lin's adjustment (`run_lin_adjustment`) and of the reduction factor phi
 (`calculate_aggregate_variance_factor`, applied by `run_synthesis`), roadmap C1.3.
 
-Lin's adjustment: Monte Carlo, 20,000 replicates a cell, alpha = 0.05 (Sidak over 3
-challengers). The interacted regression fits each arm on its own, so the cells reproduce it per
+Lin's adjustment: Monte Carlo, 20,000 replicates a cell, alpha = 0.05 (Dunnett over 3
+challengers, roadmap C2.1). The interacted regression fits each arm on its own, so the cells reproduce it per
 arm: the fitted mean at the covariate mean over all rows, m = ybar_a + b_a (xbar - xbar_a), and
 its HC3 variance sum c_i^2 e_i^2 / (1 - h_i)^2 (docs/dev/design/calibration-gate.md, section
 9.1). Every route adds the covariate mean's variance, (b_1 - R b_0)^2 sum (x - xbar)^2 / N^2
@@ -68,7 +68,7 @@ from foe.frequentist.adjustment import (
     calculate_aggregate_variance_factor, run_lin_adjustment,
 )
 from foe.frequentist.engine import run_synthesis
-from foe.frequentist.inference import apply_sidak
+from foe.frequentist.inference import apply_dunnett
 from foe.stats.score import corrected_score, two_sample_score_z
 
 pytestmark = pytest.mark.calibration
@@ -96,8 +96,14 @@ SLOPE_SHIFTS = (-0.7, 0.7)  # challenger slope 0 or 1.4 against the control's 0.
 TAILS = ("below", "above")  # the upper limit below the truth, the lower limit above it
 
 
-def _alpha(k):
-    return apply_sidak(ALPHA, k + 1)
+def _alpha(ns, alternative="two-sided"):
+    """Dunnett's per-comparison level for arms of sizes ns, control first (C2.1)."""
+    return apply_dunnett(ALPHA, ns, AlternativeHypothesis(alternative))
+
+
+def _critical(ns):
+    """The two-sided and one-sided critical values at Dunnett's levels."""
+    return norm.ppf(1 - _alpha(ns) / 2), norm.ppf(1 - _alpha(ns, "greater"))
 
 
 # Expected failures, keyed as the cells' parameters. HEAVY_TAILS: more than 5 MC standard errors
@@ -332,11 +338,11 @@ def _fieller(m1, m0, v1, v0, z, cov=0.0):
     return low, high, bounded, undefined
 
 
-def _tally(out, m, v, b, spread, k, truth_diff, truth_ratio):
+def _tally(out, m, v, b, spread, ns, truth_diff, truth_ratio):
     """Add a chunk's rejections and misses to out (HC3 Wald and Fieller, with the covariate
-    mean's term); m, v, b hold the control first."""
-    a = _alpha(k)
-    z2, z1 = norm.ppf(1 - a / 2), norm.ppf(1 - a)
+    mean's term); m, v, b and the arm sizes ns hold the control first."""
+    k = len(ns) - 1
+    z2, z1 = _critical(ns)
     diff = m[1:] - m[0]
     se = np.sqrt(v[1:] + v[0] + (b[1:] - b[0]) ** 2 * spread)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -359,11 +365,11 @@ def _tally(out, m, v, b, spread, k, truth_diff, truth_ratio):
     out["rel_undefined"] += int(undefined.sum())
 
 
-def _tally_binary(out, arms, spread, k, truth_diff, truth_ratio):
+def _tally_binary(out, arms, spread, ns, truth_diff, truth_ratio):
     """The same for the corrected score on binary counts: the test is Z(0); a tail misses when
     Z at the truth is beyond the critical value (the interval inverts Z)."""
-    a = _alpha(k)
-    z2, z1 = norm.ppf(1 - a / 2), norm.ppf(1 - a)
+    k = len(ns) - 1
+    z2, z1 = _critical(ns)
     z = np.array([_score_z(arm, arms[0], 0.0, 1.0, spread) for arm in arms[1:]])
     out["two-sided"] += int((np.abs(z) > z2).any(axis=0).sum())
     out["greater"] += int((z > z1).any(axis=0).sum())
@@ -448,7 +454,7 @@ def _binary(p, n0, ratio, k, lift):
         spread = sum((c.sum(axis=2) * (SESSIONS - xbar[:, None]) ** 2).sum(axis=1)
                      for c in counts) / sum(ns) ** 2
         arms = [_binary_arm(c, xbar) for c in counts]
-        _tally_binary(out, arms, spread, k, truth_diff, truth_ratio)
+        _tally_binary(out, arms, spread, ns, truth_diff, truth_ratio)
     return {key: val / REPS for key, val in out.items()}, seed
 
 
@@ -486,7 +492,7 @@ def _rows(family, shape, n0, ratio, k, lift):
         spread = sum(((x - xbar[:, None]) ** 2).sum(axis=1) for x, _ in arms) / sum(ns) ** 2
         stats = [_arm_from_rows(x, y, xbar) for x, y in arms]
         m, v, b = (np.array([s[i] for s in stats]) for i in range(3))
-        _tally(out, m, v, b, spread, k, truth_diff, truth_ratio)
+        _tally(out, m, v, b, spread, ns, truth_diff, truth_ratio)
     return {key: val / REPS for key, val in out.items()}, seed
 
 
@@ -810,7 +816,7 @@ def _check_against_engine(arms, k, alternative, counts=None):
     })
     rows = run_lin_adjustment(df, "outcome", "pre", control_label="a_control",
                               alternative=AlternativeHypothesis(alternative))
-    a = _alpha(k)
+    a = _alpha([len(x) for x, _ in arms], alternative)
     zc = norm.ppf(1 - a / 2) if alternative == "two-sided" else norm.ppf(1 - a)
     m0, v0, b0 = (t[0] for t in stats[0])
     scores = [_binary_arm(c, xbar) for c in counts] if counts is not None else None

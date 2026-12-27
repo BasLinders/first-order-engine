@@ -118,6 +118,7 @@ PUBLIC_API = {
     "foe.frequentist": [
         "BoschlooEngine",
         "FrequentistEngine",
+        "apply_dunnett",
         "apply_sidak",
         "compute_mover_relative_interval",
         "compute_non_inferiority",

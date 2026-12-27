@@ -7,26 +7,32 @@ from foe.core.models import AnalysisSettings, Correction, ExperimentInput, RiskF
 from foe.core.models.settings import echo
 
 
-def correction_for(num_variants: int) -> Correction:
-    """Šidák for three or more variants (apply_sidak), none for two."""
-    return Correction.SIDAK if num_variants > 2 else Correction.NONE
+def correction_for(num_variants: int, dunnett: bool = False) -> Correction:
+    """
+    The correction across arms for three or more variants, none for two: Dunnett's test
+    (apply_dunnett) for the engines that use it, Šidák (apply_sidak) for the others.
+    """
+    if num_variants <= 2:
+        return Correction.NONE
+    return Correction.DUNNETT if dunnett else Correction.SIDAK
 
 
 def experiment_settings(
     data: ExperimentInput,
     alpha_per_comparison: Optional[float] = None,
+    dunnett: bool = False,
     **settings: Any,
 ) -> AnalysisSettings:
     """
     AnalysisSettings for an ExperimentInput: input_hash of the arm counts,
     look_id, and alpha / correction / alternative of a test when
-    alpha_per_comparison is given.
+    alpha_per_comparison is given (Dunnett's correction when ``dunnett``, else Šidák's).
     """
     if alpha_per_comparison is not None:
         settings.update(
             alpha=1.0 - data.confidence_level,
             alpha_per_comparison=alpha_per_comparison,
-            correction=correction_for(len(data.visitors)),
+            correction=correction_for(len(data.visitors), dunnett),
             alternative=data.alternative,
         )
     return echo(

@@ -201,6 +201,7 @@ jobs:
           - test_bayesian_rules
           - test_boschloo_exact
           - test_continuous_metrics
+          - test_dunnett_rates
           - test_fixed_horizon
           - test_forecast_history
           - test_forecast_history_364

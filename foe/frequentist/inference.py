@@ -1,7 +1,11 @@
-"""Inference primitives: Šidák alpha adjustment and the z-test p-value."""
+"""Inference primitives: the per-comparison level across arms (Šidák, Dunnett) and the z-test
+p-value."""
+
+from typing import Sequence
 
 from foe.core.models import AlternativeHypothesis
 from foe.stats.distributions import norm
+from foe.stats.dunnett import dunnett_alpha
 
 
 def apply_sidak(alpha: float, num_variants: int) -> float:
@@ -10,6 +14,31 @@ def apply_sidak(alpha: float, num_variants: int) -> float:
     if num_comparisons <= 1:
         return alpha
     return 1 - (1 - alpha) ** (1 / num_comparisons)
+
+
+def apply_dunnett(
+    alpha: float,
+    sizes: Sequence[float],
+    alternative: AlternativeHypothesis = AlternativeHypothesis.TWO_SIDED,
+) -> float:
+    """
+    Per-comparison level of Dunnett's single-step test across arms (roadmap item C2.1;
+    derivation note docs/dev/derivations/multiplicity.md, sections 3 and 4).
+
+    ``sizes`` are the arms' sample sizes, control first. The correlation between comparisons
+    comes from the sizes alone (decision 2). Arms of size 0 cannot be rejected and are left out
+    of the family; with one comparison left, or an empty control, the level is ``alpha``
+    (Šidák's level when the control is empty, where nothing can be rejected either way).
+    One-sided tests (GREATER or LESS) use the one-sided critical value.
+    """
+    n_control = float(sizes[0])
+    challengers = [float(n) for n in sizes[1:] if n > 0]
+    if n_control <= 0:
+        return apply_sidak(alpha, len(sizes))
+    if len(challengers) <= 1:
+        return alpha
+    two_sided = AlternativeHypothesis(alternative) == AlternativeHypothesis.TWO_SIDED
+    return dunnett_alpha(n_control, challengers, alpha, two_sided)
 
 
 def run_ztest(

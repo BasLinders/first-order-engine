@@ -18,11 +18,12 @@ from foe.frequentist.confidence import (
     compute_relative_interval,
 )
 from foe.frequentist.engine import FrequentistEngine
-from foe.frequentist.inference import apply_sidak
+from foe.frequentist.inference import apply_dunnett, apply_sidak
 
 __all__ = [
     "BoschlooEngine",
     "FrequentistEngine",
+    "apply_dunnett",
     "apply_sidak",
     "compute_interval_difference",
     "compute_mover_relative_interval",

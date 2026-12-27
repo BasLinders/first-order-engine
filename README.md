@@ -433,7 +433,7 @@ Each engine turns its numbers into a **natural language conclusion** for stakeho
 ## Technical Overview
 
 * **Sequential Logic:** mSPRT bounds from $\alpha$ (with Bonferroni across challengers) and $\beta$; group-sequential boundaries from a Lan-DeMets spending function (with Šidák across challengers).
-* **Multiple Comparisons:** with more than two variants the fixed-horizon, exact and group-sequential tests apply Šidák automatically and the mSPRT applies Bonferroni. The Bayesian probabilities are not corrected, and their conclusions say so. The pairwise interaction screen controls the false discovery rate (Benjamini-Hochberg).
+* **Multiple Comparisons:** with more than two variants the fixed-horizon score test and Lin's adjustment apply Dunnett's test automatically (it uses the correlation between comparisons that share the control, so it is less conservative than Šidák), the exact and group-sequential tests apply Šidák, and the mSPRT applies Bonferroni. The Bayesian probabilities are not corrected, and their conclusions say so. The pairwise interaction screen controls the false discovery rate (Benjamini-Hochberg).
 * **Monetary Projection:** Beta-Binomial posterior combined with log-normal AOV sampling to produce expected uplift, risk, and net contribution over a configurable projection horizon.
 * **Safeguards:** SRM checks, outlier detection and winsorizing, an exact test (Boschloo) for small counts, and structured risk flags on every result.
 * **Native statistics:** `foe.stats` implements the methods on NumPy and SciPy's numerical primitives (`scipy.special`, `scipy.optimize`). A few engines still call `scipy.stats` directly until their native replacements land.

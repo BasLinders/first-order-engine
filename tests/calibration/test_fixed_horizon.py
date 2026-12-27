@@ -6,7 +6,7 @@ enumerated with its probability (binomial mass below 1e-13 per arm is dropped). 
 the exact rates to the band of a 20,000-replicate Monte Carlo cell (_cells.evaluate_exact).
 
 - False-positive rate under the null, at most alpha, family-wise over K challengers that share
-  the control (Sidak). Given the control count the challengers are independent, so the
+  the control (Dunnett, roadmap C2.1). Given the control count the challengers are independent, so the
   family-wise rate is exact too.
 - `ci_diff` and `ci_relative` at a true lift: each finite tail misses the truth at most alpha/2
   (two-sided) or alpha (one-sided). An unbounded relative interval covers; an undefined one
@@ -41,7 +41,7 @@ from _cells import (
 from foe.core.models import AlternativeHypothesis, ExperimentInput
 from foe.frequentist import compute_relative_interval
 from foe.frequentist.engine import run_synthesis
-from foe.frequentist.inference import apply_sidak
+from foe.frequentist.inference import apply_dunnett
 
 pytestmark = pytest.mark.calibration
 
@@ -199,7 +199,7 @@ def _engine_arrays(p0, lift, n0, n1, alternative, k):
     """The engine's outputs on the whole lattice, checked against run_synthesis."""
     x0, _, x1, _ = _lattice(p0, lift, n0, n1)
     X0, X1 = (a.astype(float) for a in np.meshgrid(x0, x1, indexing="ij"))
-    alpha = apply_sidak(ALPHA, k + 1)
+    alpha = apply_dunnett(ALPHA, [n0] + [n1] * k, AlternativeHypothesis(alternative))
     truth_diff, truth_ratio = p0 * lift, 1 + lift
     out = _replica(X0, n0, X1, n1, alpha, alternative, truth_diff, truth_ratio)
     # The reproduction must match the engine: sampled outcomes, the most likely one, and the

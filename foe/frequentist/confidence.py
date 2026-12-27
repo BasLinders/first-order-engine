@@ -144,7 +144,7 @@ def compute_interval_difference(
                      \(\varphi\)-adjusted).
         alpha:       Significance level (e.g. 0.05 for a 95% CI). Must match
                      the alpha used in run_synthesis (1 - confidence_level,
-                     Šidák-adjusted for A/B/n).
+                     Dunnett's level for A/B/n).
         alternative: Direction of the hypothesis test. Controls whether the
                      interval is one- or two-sided.
                      GREATER: lower bound only,
@@ -236,7 +236,7 @@ def compute_relative_interval(
         var_ctrl:   Variance of mean_ctrl, scaled the same way.
         cov:        Covariance of the two estimates; 0 for independent arms,
                     nonzero for regression-adjusted means.
-        alpha:      Significance level, the same (Šidák-adjusted) alpha the
+        alpha:      Significance level, the same per-comparison alpha the
                     test uses.
         alternative: GREATER returns (lower, inf), LESS (-inf, upper), each at
                     level \(1 - \alpha\); TWO_SIDED a two-sided interval.
@@ -357,7 +357,7 @@ def compute_non_inferiority(
                  (e.g. 0.01 for a 1% margin). Raises ValueError otherwise.
         alpha:   Significance level (e.g. 0.05 for 95% confidence). Must
                  match the alpha used in run_synthesis (1 - confidence_level,
-                 Šidák-adjusted for A/B/n).
+                 Dunnett's level for A/B/n).
     """
     if not (0 < margin < 1):
         raise ValueError(

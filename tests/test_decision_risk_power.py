@@ -6,7 +6,7 @@ observed effect (where it is a function of the p-value and adds nothing).
 import pytest
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput
-from foe.frequentist import FrequentistEngine as Engine, apply_sidak
+from foe.frequentist import FrequentistEngine as Engine, apply_dunnett, apply_sidak
 
 GREATER = AlternativeHypothesis.GREATER
 LESS = AlternativeHypothesis.LESS
@@ -80,14 +80,14 @@ def test_power_does_not_depend_on_observed_challenger():
     ]
 
 
-def test_assess_result_risk_uses_sidak_alpha_and_label():
+def test_assess_result_risk_uses_dunnett_alpha_and_label():
     data = ExperimentInput(
         visitors=[10000, 10000, 10000], conversions=[500, 520, 600],
         labels=["Control", "B", "C"],
     )
     results = Engine().run_synthesis(data)
     risk = Engine.assess_result_risk(data, results[1], mde_relative=0.10, prior=0.5)
-    alpha = apply_sidak(0.05, 3)
+    alpha = apply_dunnett(0.05, data.visitors)
     assert risk["alpha"] == pytest.approx(alpha)
     assert risk["mde_relative"] == 0.10
     expected_power = Engine.calculate_analytical_power(0.05, 10000, 10000, 0.10, alpha)

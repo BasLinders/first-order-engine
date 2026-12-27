@@ -6,7 +6,7 @@ test that reports a p-value, including FPR at the observed p); these
 functions delegate to it. Deliberately NOT wired into run_synthesis: the
 FrequentistResult contract (see test_frequentist.py) carries inference
 fields only. Call assess_result_risk from a reporting layer: it takes a
-pre-specified MDE and applies the same Šidák alpha as run_synthesis.
+pre-specified MDE and applies the same Dunnett level as run_synthesis.
 The `power` fed into these formulas must be power at that MDE, never
 power at the observed effect (see foe.frequentist.power).
 """
@@ -15,7 +15,7 @@ from typing import Dict, Any, Optional
 
 from foe.core.models import AlternativeHypothesis, ExperimentInput, FrequentistResult
 from foe.frequentist import risk as _risk
-from foe.frequentist.inference import apply_sidak
+from foe.frequentist.inference import apply_dunnett
 from foe.frequentist.power import calculate_analytical_power
 
 
@@ -55,7 +55,7 @@ def assess_decision_risk(
 
     `power` must be the power to detect a pre-specified effect (see
     calculate_analytical_power), and `alpha` the per-comparison alpha
-    used for the decision (Šidák-adjusted for A/B/n). Power at the
+    used for the decision (Dunnett's level for A/B/n). Power at the
     observed effect makes FPR look low for every significant result and
     FNDR high for every flat one, by construction. Prefer
     assess_result_risk, which wires both correctly.
@@ -101,7 +101,7 @@ def assess_result_risk(
 ) -> Dict[str, Any]:
     """
     Decision risk for one run_synthesis result, with power evaluated at a
-    pre-specified relative MDE and the same Šidák-adjusted alpha that
+    pre-specified relative MDE and the same per-comparison alpha that
     run_synthesis used for the decision.
 
     Args:
@@ -122,7 +122,7 @@ def assess_result_risk(
             f"in the input; challengers are {labels[1:]}."
         )
     i = labels.index(result.variant_label, 1)
-    alpha = apply_sidak(1.0 - data.confidence_level, len(data.visitors))
+    alpha = apply_dunnett(1.0 - data.confidence_level, data.visitors, data.alternative)
     if baseline_rate is None:
         baseline_rate = data.conversions[0] / data.visitors[0]
 
