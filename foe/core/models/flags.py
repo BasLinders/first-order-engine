@@ -68,6 +68,9 @@ class RiskFlag(str, Enum):
     # Diagnostic: guardrail metrics of analyze().
     GUARDRAIL_INCONCLUSIVE = "guardrail_inconclusive"
 
+    # Diagnostic: non-compliance (analyze(exposure=...)).
+    WEAK_INSTRUMENT = "weak_instrument"
+
     # Diagnostic: Bayesian Monte Carlo.
     LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
 

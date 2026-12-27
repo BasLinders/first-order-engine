@@ -88,6 +88,7 @@ from foe.core.models.analysis import (
     SequentialOptions,
 )
 from foe.core.models.sensitivity import Verdict, VerdictKind
+from foe.core.models.exposure import ComplierEffect, ComplierEstimate, Exposure
 from foe.core.models.metrics import (
     EffectScale,
     GuardrailMetric,
@@ -223,6 +224,9 @@ __all__ = [
     "RopeSettings",
     "RopeStatus",
     "SecondaryMetric",
+    "ComplierEffect",
+    "ComplierEstimate",
+    "Exposure",
     "Evidence",
     "EvidenceKind",
     "Recommendation",

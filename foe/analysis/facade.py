@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 import pandas as pd
 
+from foe.analysis.exposure import attach_exposure
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.roles import attach
@@ -31,6 +32,7 @@ from foe.core.models import (
     GroupSequentialOptions,
     MetricGate,
     MetricSpec,
+    Exposure,
     RopeSettings,
     RiskFlag,
     SensitivityCheck,
@@ -71,6 +73,7 @@ def analyze(
     metric_correction: Union[Correction, str, None] = None,
     rope: Union[RopeSettings, Dict[str, Any], None] = None,
     metric_gate: Union[MetricGate, str, None] = None,
+    exposure: Union[Exposure, Dict[str, Any], None] = None,
 ) -> AnalysisResult:
     """
     Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
@@ -149,6 +152,15 @@ def analyze(
             is not shipped. With a plan, its ``rope`` when not given; a ROPE the plan does not
             have adds ``options_changed``. A secondary metric takes its own ROPE in its
             ``MetricSpec``.
+        exposure: Which assigned users received the change, ``Exposure`` (or a dict of its
+            fields): per arm ``exposed`` users and their ``exposed_conversions`` (0 exposed in
+            the control when it cannot receive the change). Fills ``complier_effect``: per
+            challenger the effect on the compliers (the users exposed because of their
+            assignment), absolute and relative, with intervals that invert the primary's test
+            at its per-comparison level; ``weak_instrument`` when an interval is unbounded.
+            The test of no effect is the primary's, so the decision and recommendation do not
+            change. Only with ``fixed`` and ``exact``. With a plan that does not declare
+            ``exposure``, adds ``options_changed``.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -157,6 +169,7 @@ def analyze(
         ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction``,
         ``metric_gate`` and ``guardrail_alpha``; ``sensitivity``, one ``SensitivityCheck`` per sensitivity method;
         ``secondary`` and ``guardrails``, one entry per metric; ``rope`` with a ROPE;
+        ``complier_effect`` with exposure counts;
         ``recommendation`` when
         ``recommend`` is true (from the primary and the guardrails); ``plan_check`` with a
         plan, its hash also in ``analysis_settings.plan_hash``, and ``metric_added_post_hoc``
@@ -178,6 +191,8 @@ def analyze(
             ``metric_gate="serial"`` with the Bayesian method. For the
             ROPE: limits not below and above 0, one that differs from the plan's, and the
             relative scale with the mixture sequential test (it has no relative interval).
+            For exposure: counts that do not fit the arms (more exposed users or conversions
+            than the arm has) and a method other than ``fixed`` or ``exact``.
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -195,6 +210,10 @@ def analyze(
         method, alpha, options = chosen.method, chosen.alpha, chosen.options
         expected_split, sensitivity, metric = (
             chosen.expected_split, chosen.sensitivity, chosen.metric
+        )
+    if exposure is not None and method not in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
+        raise ValueError(
+            f"exposure needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
         )
     variants = _labels(variants, len(visitors))
     opts = _options(method, options)
@@ -283,6 +302,8 @@ def analyze(
                         metric_gate)
     if rope is not None or (plan is not None and plan.rope is not None):
         result = attach_rope(result, rope, plan)
+    if exposure is not None:
+        result = attach_exposure(result, exposure, plan)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

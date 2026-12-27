@@ -87,6 +87,19 @@
           "description": "The caller's identifier of the experiment; recorded, hashed.",
           "title": "Experiment Id"
         },
+        "exposure": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "True when the effect on the exposed users (C2.4) is part of the analysis; an analyze(exposure=...) the plan does not declare adds options_changed. None: not.",
+          "title": "Exposure"
+        },
         "mde": {
           "anyOf": [
             {
@@ -808,6 +821,7 @@
         "arms_changed",
         "stopped_before_plan",
         "guardrail_inconclusive",
+        "weak_instrument",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",
