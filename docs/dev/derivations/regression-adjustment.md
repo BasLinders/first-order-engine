@@ -347,13 +347,17 @@ Made 2026-12-27: the lead option in each. Each states what was chosen, then the 
 - **Input hash.** One covariate hashes as before ("covariate"), so existing hashes do not change.
   Several hash as "covariate 1", "covariate 2", and so on.
 - **Calibration module** `tests/calibration/test_adjustment_rates.py`: 14 designs of 2,000
-  experiments, about 2 min 50 s on 8 processes.
+  experiments, about 70 s on 8 processes. On a 4-core CI runner the first version ran for over
+  20 minutes; each worker now runs with one BLAS thread, as a thread per core in every process
+  oversubscribes the cores (the likely cause, to be confirmed on CI). The
+  binary designs use 2,000 and 5,000 rows (20,000 cost 70% of the time and tested nothing the
+  smaller ones do not).
   - Non-coverage 2.6–5.15% over the continuous and missing-value designs (gate 5% + 4 MC SE).
-  - The binary score's size at a 5% rate 2.75–3.6%.
-  - The imbalance check's size 0–0.2% at 0.1%.
+  - The binary score's size at a 5% rate 2.85–3.55%.
+  - The imbalance check's size 0–0.3% at 0.1%.
   - Reference rows: `variance_ratio` 0.21–0.32 on the continuous designs, 0.48–0.51 with the
-    strongest covariate partly missing, 0.83–0.89 on binary outcomes at 5%, and 1.09–1.10 at
-    1%. At 1% the score rejects 1.3–1.7% at a nominal 5% (§5.3; C3.1b).
+    strongest covariate partly missing, 0.84–0.89 on binary outcomes at 5%, and 1.10–1.13 at
+    1%. At 1% the score rejects 1.65–1.9% at a nominal 5% (§5.3; C3.1b).
 - **R notebook 29**: 882 checks in base R, about 1 s.
   - Continuous outcomes: the interacted regression by `lm.fit`, with HC3 and the covariate
     means' term written out, Fieller by `polyroot`, and the indicators built in R.

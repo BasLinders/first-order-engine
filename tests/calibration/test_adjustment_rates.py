@@ -13,16 +13,18 @@ covariates half lognormal (centred at their mean) and half normal.
   covariate missing with a probability that rises with its own value (not with the arm), handled
   by the missingness indicator.
 - Binary designs, under no effect: conversion through a logistic link of three covariates at a 5%
-  base rate; 2,000 or 20,000 rows; 5 covariates; 50/50 or 10/90.
-- Skewed binary designs (reference only): a 1% base rate, where the score is conservative
-  (section 5.3).
+  base rate; 2,000 or 5,000 rows; 5 covariates; 50/50 or 10/90.
+- Skewed binary designs (reference only): 5,000 rows at a 1% base rate, where the score is
+  conservative (section 5.3).
 
 Gated (two-sided 95%): non-coverage of the effect at most alpha (continuous and missing); the
 binary score's two-sided size at most alpha; the covariate imbalance check's size at most its
 level (0.001). Reference rows: the adjusted over the unadjusted variance (`variance_ratio`) and
 the binary score's size at a 1% rate.
 
-Designs run in FOE_CALIBRATION_WORKERS processes.
+Designs run in FOE_CALIBRATION_WORKERS processes, each with one BLAS thread: the fits use
+matrix routines that otherwise start a thread per core in every process, and the oversubscribed
+threads slow the module many times over on a CI runner.
 """
 
 import os
@@ -46,12 +48,13 @@ REPS = 2_000
 CHUNK = 250
 EFFECT = 0.2
 LN_MEAN = float(np.exp(0.5))
+BLAS_THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
 CONTINUOUS = [("continuous", n, p, share, 0.0) for n in (500, 2000) for p in (5, 20)
               for share in (0.5, 0.2)]
 MISSING = [("missing", 2000, 5, share, 0.0) for share in (0.5, 0.2)]
-BINARY = [("binary", n, 5, share, 0.05) for n in (2000, 20000) for share in (0.5, 0.1)]
-SKEWED = [("binary", 20000, 5, share, 0.01) for share in (0.5, 0.1)]
+BINARY = [("binary", n, 5, share, 0.05) for n in (2000, 5000) for share in (0.5, 0.1)]
+SKEWED = [("binary", 5000, 5, share, 0.01) for share in (0.5, 0.1)]
 ALL = CONTINUOUS + MISSING + BINARY + SKEWED
 
 
@@ -127,6 +130,9 @@ def _precomputed(request):
     """When most of the module runs, compute every design in WORKERS processes first."""
     selected = sum(1 for item in request.session.items if item.module is request.module)
     if WORKERS > 1 and selected > 4:
+        # Read by each worker when it imports NumPy (workers start fresh: spawn or forkserver).
+        for var in BLAS_THREADS:
+            os.environ.setdefault(var, "1")
         tasks = [(d, s, r) for d in ALL if d not in _RESULTS for s, r in _chunks()]
         with ProcessPoolExecutor(WORKERS) as pool:
             parts = list(pool.map(_simulate, *zip(*tasks)))
