@@ -5,6 +5,289 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.9.0 (2026-12-29)
+
+A minor release: no public field, function or flag code is removed or renamed, and
+`schema_version` stays "1". Results and analysis plans saved by 3.8.0 still load, and the plans
+keep their hash. Four things to act on:
+
+- **Three or more variants: results move slightly.** The fixed-horizon test, Lin's adjustment and
+  decision risk use Dunnett's test instead of Šidák's correction, so a comparison near the
+  threshold can become significant. Planned sample sizes for conversion metrics are 2–3% smaller.
+  With two variants nothing changes.
+- **Regression adjustment keeps users without a covariate value.** The same call gives other
+  numbers on such data; `missing="drop"` gives the earlier ones.
+- **Read `method` on `mean_comparisons`.** The rows now come from every test of means, not only
+  from the lognormal and delta-method tests. Passed on to `run_business_case`, they also set its
+  range, so `interval_method` can be "welch", "pooled" or "gamma" where it was "delta".
+- **Accept `rule_version` "4"** in recommendations. Without guardrails or a region of practical
+  equivalence the recommended action follows the same rule as before.
+
+New in `analyze()`: secondary metrics with a correction across metrics and a gate behind the
+primary, guardrails with a non-inferiority margin, a region of practical equivalence, the effect on
+the users who received the change, and triggered analysis with the site-wide effect. New in
+`run_lin_adjustment`: several covariates. New gating flags: `trigger_imbalance`,
+`covariate_imbalance` and `covariate_leakage_suspected`. The primary metric of `analyze()` is still a
+conversion rate; revenue can be a secondary metric or a guardrail.
+
+### Changed: Dunnett's test replaces Šidák across challengers in the fixed-horizon test
+
+With three or more variants, the fixed-horizon score test (`FrequentistEngine.run_synthesis`,
+and `analyze()` with the fixed method), Lin's regression adjustment (`run_lin_adjustment`) and
+decision risk (`assess_result_risk`) now set the per-comparison level by Dunnett's single-step
+test instead of Šidák's correction. Every challenger is compared with the same control, so the
+comparisons are positively correlated; Šidák ignores that and holds the family's error below
+its level (4.4% instead of 5% with four equal arms). Dunnett's test uses the correlation, which
+follows from the arms' sizes, and holds the family's error at the level.
+
+What changes for the same call:
+
+- `analysis_settings.alpha_per_comparison` is slightly larger (0.0146 instead of 0.0127 with four
+  equal challengers at 5%), and `analysis_settings.correction` is `"dunnett"`, a new value of
+  `Correction`;
+- intervals are at one minus that level, and are Dunnett's simultaneous intervals, a little
+  narrower than before;
+- a comparison near the old threshold can become significant, and the power at a planned effect
+  is up to about two points higher.
+
+With two variants nothing changes. The exact test (`BoschlooEngine`) and the group-sequential
+tests keep Šidák, and the mixture sequential test and the continuous engine keep Bonferroni.
+The new `apply_dunnett(alpha, sizes, alternative)` in `foe.frequentist` gives the level for
+planned or observed arm sizes; `apply_sidak` stays.
+
+The pre-test planner follows the analysis. With three or more variants, the conversion-metric
+planner (`calculate_fixed_sample_size`, `calculate_mde_table`, and `calculate_mde_from_forecast`
+without `kpi_cv`) now plans at Dunnett's level for equal arms, so planned sample sizes are slightly
+smaller (about 2% with two equal challengers and 3% with four, at 5% and 80% power). The continuous planner keeps Bonferroni's
+level, as the continuous engine does. `get_z_alpha` in `foe.pretest.core` gains `allocation` and
+`correction` (`"dunnett"`, the default, or `"bonferroni"`).
+
+### Changed: the recommendation checks guardrails and the ROPE (rule_version "4")
+
+With guardrails in `analyze()`, `recommend()` applies them to every challenger the primary does
+not already hold back:
+
+- a guardrail shown to have regressed turns the action into `do_not_ship`, or
+  `stop_and_rollback` under a sequential or group-sequential method, with the guardrail's upper
+  interval end as evidence;
+- a `ship` with an inconclusive guardrail becomes `continue_collecting_data`, with the
+  guardrail's lower interval end as evidence;
+- a `ship` with every guardrail non-inferior stays a `ship`, and its rationale says so.
+
+With a region of practical equivalence (`analyze(rope=...)`), applied before the guardrails:
+
+- a `ship` whose interval lies inside the ROPE becomes `do_not_ship`: significant, but too small
+  to matter;
+- a `do_not_ship` or `continue_collecting_data` inside the ROPE becomes `do_not_ship`, with
+  "practically equivalent to the control" instead of "no benefit was shown";
+- `above_rope` is reported in the rationale and the evidence, not required for a ship.
+
+`Recommendation.rule_version` is now "4", and `EvidenceKind` gains `guardrail_ci_low`,
+`guardrail_ci_high`, `rope_ci_low` and `rope_ci_high`. Without guardrails or a ROPE the
+recommendation is unchanged; code that compares `rule_version` with "3" needs to accept "4".
+
+### Changed: each challenger's mean against the control's on every route that tests means
+
+With a `control_label`, `ContinuousMetricResult.mean_comparisons` now has a row per challenger on
+every route that tests means, not only on the lognormal and delta-method routes:
+
+- `method` "welch" (Welch's ANOVA, and Welch's test on counts), "pooled" (the standard ANOVA) and
+  "gamma" (the Gamma family) join "lognormal" and "delta". Code that took any row to be the
+  lognormal test's should read `method`.
+- `MeanComparison.p_value` is new on every row: the two-sided p-value of that challenger, not
+  adjusted for the number of challengers. With two variants it is the result's own.
+- The ratio interval is Fieller's on the "welch" and "pooled" rows; when it has no bound,
+  `relative_interval_unbounded` is set. On the "gamma" rows it comes from the test, and the
+  difference interval is the delta method's.
+- `mean_comparisons` stays None without a `control_label`, and when a rank test replaced the test
+  of means.
+- A `control_label` that is not one of the variants is refused on these routes too, as it already
+  was on the lognormal route.
+
+`run_business_case(mean_comparisons=...)` takes the new rows as well; its range is then the test's
+own interval, with the row's `method` in `interval_method`. P-values and conclusions of
+`run_comparison_suite` are unchanged.
+
+### Changed: regression adjustment keeps rows with a missing covariate value
+
+`FrequentistEngine.run_lin_adjustment` used to leave out every row without a covariate value. It now
+keeps them by default (`missing="indicator"`): the missing value is set to 0 and a "<column> missing"
+indicator joins the covariates.
+
+Who is affected: calls on data where some users have no covariate value, for example new users
+without a pre-period. The same call then gives a different effect, standard error, interval and
+p-value, for all the users instead of only those with a covariate value. The standard error can go
+either way: there are more rows, but the covariate explains nothing for the added ones.
+
+What to do: nothing if the effect on all users is what you want. Pass `missing="drop"` for the
+earlier numbers. Re-run an earlier analysis before comparing it with a new one. Without missing
+covariate values the effect, standard error and p-value are unchanged.
+
+The same call can also return the new gating flags `covariate_imbalance` and
+`covariate_leakage_suspected`, with or without missing values.
+
+### Added: the effect on the users who received the change (non-compliance)
+
+When some assigned users never meet the change (a page they never reach, a component that does
+not load), the comparison of all assigned users understates what the change does to the users
+who see it. `analyze()` takes the exposure counts and reports that effect:
+
+- `exposure=Exposure(exposed=[...], exposed_conversions=[...])`: per arm, the assigned users
+  who received the change and their conversions (0 exposed in the control when it cannot
+  receive the change).
+- `AnalysisResult.complier_effect` (`ComplierEffect`): per challenger a `ComplierEstimate` with
+  the effect on the compliers (the users exposed because of their assignment): `estimate`
+  (absolute: the difference of conversion rates over the difference of exposure rates),
+  `estimate_relative`, the compliers' estimated conversion rates with and without the change,
+  `complier_share`, `first_stage_f`, and the delta-method `wald_se` for reference.
+- The intervals `ci` and `ci_relative` invert the test of each effect at the primary's
+  per-comparison level (Dunnett's across challengers), so they stay valid however few users are
+  exposed. When the exposure difference is too uncertain to bound them they are (-inf, inf)
+  (`ci_bounded`, `ci_relative_bounded` false), with the new diagnostic flag `weak_instrument`
+  for the absolute interval and `relative_interval_unbounded` for the relative one.
+- The test of no effect is the primary's test of all assigned users: `p_value` is the
+  comparison's, and the decision, the recommendation and the gate to secondary metrics do not
+  change.
+
+Valid under random assignment, no effect of assignment on users who are not exposed, and nobody
+exposed in the control who would not be exposed in a challenger (automatic when the control
+cannot receive the change). Only with the `fixed` and `exact` methods. `AnalysisPlan` gains
+`exposure` (true when the analysis is planned); an exposure analysis a plan does not declare adds
+`options_changed`.
+
+### Added: secondary and guardrail metrics, with corrections across metrics
+
+`analyze()` takes the results of other metrics of the same experiment next to the primary:
+
+- `secondary={"name": result, ...}` reports each secondary metric as a `SecondaryMetric` in
+  `AnalysisResult.secondary`: one `MetricEffect` per challenger (estimate, interval, its one-sided
+  level `alpha_side`, p-value), and the p-values adjusted over every (metric, challenger) pair as
+  one family. `metric_correction` picks the correction: `"holm"` (the default; familywise error
+  under any dependence), `"benjamini_hochberg"` (false discovery rate for independent or positively
+  dependent metrics), `"benjamini_yekutieli"` (false discovery rate under any dependence),
+  `"e_bh"` (for mixture sequential results: Benjamini-Hochberg on 1/e, valid under any dependence
+  and at any stop) or `"none"`. `significant` is the adjusted value at most the primary's alpha.
+  A Bayesian result is reported untested (no adjusted value).
+- `metric_gate` sets how the secondaries depend on the primary. With `"serial"`, the default, the
+  secondary family is tested only when the primary rejects for every challenger; otherwise every
+  secondary keeps its adjusted p-values but none is significant, and `SecondaryMetric.gated` is
+  true. The familywise error over the primary and the secondaries then stays at alpha, with no
+  further correction. With `"none"` the secondaries are tested whatever the primary shows. A
+  Bayesian primary has no test, so its default is `"none"`, and `"serial"` is refused with it.
+  Guardrails and ROPE statuses are never gated.
+- `guardrails={"name": result, ...}` judges each guardrail by its interval against a margin m:
+  `non_inferior` when the interval's lower end lies above −m, `regressed` when its upper end
+  lies below −m, otherwise `inconclusive`, with `harm_shown` when the upper end lies below 0. A
+  `GuardrailMetric` per guardrail lands in `AnalysisResult.guardrails`. Guardrails are not
+  corrected among themselves: each must hold on its own, so a correction would only loosen the
+  rule.
+- `metrics=[MetricSpec(...)]` gives each metric its role (`secondary` or `guardrail`), its
+  direction (`higher_is_better`, the default, or `lower_is_better`: refunds, bounces, latency;
+  the effect is then turned around so that a positive value is good), the scale of its effect
+  (`relative`, the default, or `difference`) and a guardrail's `margin`, required for a
+  guardrail.
+
+A result can be any engine's: `analyze()`'s own `AnalysisResult`, a list of fixed, exact,
+sequential or group-sequential comparisons, a `ContinuousMetricResult` run with a `control_label`
+(each challenger's own p-value and intervals, on every route that tests means), or a list of `MetricEffect` built by hand. A result analysed at a higher alpha than
+the primary, a one-sided secondary, a relative effect on a mean whose control is not positive, and a
+guardrail without an interval or from a Bayesian result are refused.
+
+`AnalysisPlan` gains `metrics`, `metric_correction` and `metric_gate`, so the roles, directions, margins and
+correction are fixed before the data come in. A metric analysed but not in the plan is recorded as
+a deviation with `metric_added_post_hoc`; a spec or correction that differs from the plan's is
+refused. Plans without these fields keep their hash.
+
+`foe.stats.multiple_testing` gains `holm`, `benjamini_yekutieli` and `e_bh` next to
+`benjamini_hochberg`, and `Correction` gains `holm`, `benjamini_yekutieli` and `e_bh`.
+`AnalysisSettings` echoes `metric_correction`, `metric_gate` and `guardrail_alpha`. A new diagnostic flag,
+`guardrail_inconclusive`, marks a result with an inconclusive guardrail.
+
+### Added: regression adjustment with several covariates
+
+`FrequentistEngine.run_lin_adjustment` adjusts for several covariates at once: pre-period
+metrics, user attributes fixed at entry, or a prediction of the outcome from a model trained
+without the experiment's data (CUPAC).
+
+- `pre_period_kpi` takes one column name or a list. Each challenger's effect is Lin's
+  interacted-regression estimate at the covariate means, with the HC3 standard error plus the
+  variance of the covariate means, so the interval covers the effect in the population when the
+  change alters how the outcome depends on the covariates. Binary outcomes keep the
+  skewness-corrected score test and its intervals, now with any number of covariates.
+- `missing="indicator"` (the default): a missing covariate value is set to 0 and a
+  "<column> missing" indicator joins the covariates, so users without pre-period data stay in
+  the analysis. `missing="drop"` keeps the earlier behaviour of leaving those rows out.
+- `LinAdjustmentRow` gains `covariates` (with the indicators), `variance_ratio` (the adjusted
+  test's variance over the unadjusted one's: below 1 the adjustment gained precision) and
+  `covariate_imbalance_p_value`.
+- New gating flag `covariate_imbalance`: the covariates' means differ across the arms
+  (Mahalanobis distance with the covariance of all rows, p < 0.001), so a covariate was probably
+  measured after assignment. New gating flag `covariate_leakage_suspected`: a covariate equals
+  the outcome in an arm, or the covariates explain 99% of the outcome's variance in the control.
+  New diagnostic flag `many_covariates`: more covariates than the square root of the smallest
+  arm's rows minus 1.
+- Known limit: on binary outcomes with skewed or strongly predictive covariates at a low
+  conversion rate, the score test is conservative and can have less power than no adjustment
+  (`variance_ratio` above 1). The single-covariate test has the same limit. Tracked as roadmap
+  C3.1b.
+
+### Added: a region of practical equivalence (ROPE) for the primary and the secondary metrics
+
+`analyze(rope=RopeSettings(low=-0.02, high=0.02))` sets the effects that are too small to matter,
+on the relative lift (the default) or on the difference (`scale="difference"`), with
+`low < 0 < high`. `AnalysisResult.rope` gives each challenger's effect and one of four statuses,
+from the interval its method reports:
+
+- `above_rope`: the interval lies above the ROPE, so the effect is larger than any negligible one;
+- `below_rope`: the interval lies below it;
+- `inside`: the interval lies within it, so the challenger is practically equivalent to the
+  control (equivalence by two one-sided tests at the interval's one-sided level, `rope.alpha`);
+- `inconclusive`: none of these at this sample, which is the usual answer: on a 3% rate with no true
+  change, a ±2% relative ROPE gives `inside` in about 40% of experiments at a million visitors an
+  arm.
+
+Every method of `analyze()` has a status: the fixed and exact intervals, the always-valid interval
+of the mixture sequential test (on the difference scale only, the scale it has an interval on),
+the repeated interval of the group-sequential test, and, for the Bayesian method, the new
+equal-tailed posterior interval. A secondary metric takes its own ROPE in its `MetricSpec`
+(`rope=...`, on the metric's scale) and reports `rope_status`. `AnalysisPlan.rope` fixes the ROPE
+before the data; a ROPE given with a plan that has none is recorded as a deviation with
+`options_changed`, and one that differs from the plan's is refused.
+
+`BayesianResult` gains `ci_diff` and `ci_relative`, the equal-tailed posterior intervals of the
+difference and of the relative lift, with `ci_tail` (1 − 0.95^(1/k) for k challengers, the tail
+of the recommendation's level) in each tail, from `run_probability_analysis` and
+`run_mean_analysis`. A Bayesian result can be a secondary metric with an interval but is still
+refused as a guardrail. `foe.core.models.methods` now holds `BAYES_FAMILY_LEVEL` and
+`bayes_level`, still importable from `foe.analysis.recommend`.
+
+### Added: triggered analysis, reported for all assigned users (dilution)
+
+When only some assigned users reach the changed part of the product, analysing just those users
+(the triggered users) gives a sharper test, but its effect is not the effect on the whole
+population. `analyze()` takes the assigned users' counts and reports both:
+
+- Pass the triggered users' counts as `visitors` and `conversions`, and
+  `dilution=Dilution(visitors=[...], conversions=[...])` with every assigned user per arm. The
+  primary method runs on the triggered users; the decision is that test's.
+- `AnalysisResult.dilution` (`DilutedEffect`): the share triggered per arm, the chi-square test
+  that it is the same in every arm (`imbalance_statistic`, `imbalance_p_value` at
+  `imbalance_alpha` = 0.01), and per challenger a `DilutedEstimate`: the site-wide effect
+  `estimate` (the triggered users' difference times the share triggered of the pair), its `se`
+  and `ci`, `estimate_relative` (over the control's rate among all its assigned users) with a
+  Fieller interval `ci_relative`, and the untriggered users' difference with its two-sided score
+  test (`complement_effect`, `complement_p_value`). Intervals are at the primary's per-comparison
+  level (Dunnett's across challengers), one-sided for `greater` and `less`.
+- The sample-ratio check runs on the assigned users, not the triggered ones.
+- New gating flag `trigger_imbalance`: the share triggered differs across arms, so the change
+  moved who triggers and the triggered groups are no longer comparable; the recommendation is
+  `investigate_data_quality`. New diagnostic flag `trigger_complement_effect`: the untriggered
+  users differ at the primary's level, so the trigger may miss users the change reaches.
+  `relative_interval_unbounded` also covers the relative site-wide interval.
+
+Only with the `fixed` and `exact` methods. `AnalysisPlan` gains `trigger` (true when a triggered
+analysis is planned); one a plan does not declare adds `options_changed`.
+
 ## 3.8.0 (2026-12-24)
 
 A minor release: no public field, function or flag code is removed or renamed, and
