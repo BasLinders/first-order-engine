@@ -68,8 +68,8 @@ def test_restricted_fit_is_constrained_least_squares():
     sol = np.linalg.solve(kkt, np.r_[2 * X.T @ y, theta])[:4]
     d = a1.m - ratio * a0.m - theta
     lam = d / (a1.a00 + ratio**2 * a0.a00)
-    got = [a1.m - a1.a00 * lam, a1.b - a1.a01 * lam,
-           a0.m + ratio * a0.a00 * lam, a0.b + ratio * a0.a01 * lam]
+    got = [a1.m - a1.a00 * lam, a1.b[0] - a1.a0[0] * lam,
+           a0.m + ratio * a0.a00 * lam, a0.b[0] + ratio * a0.a0[0] * lam]
     np.testing.assert_allclose(got, sol, rtol=1e-9, atol=1e-12)
 
 

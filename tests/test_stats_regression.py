@@ -74,7 +74,10 @@ def population_term(df, variant, control="control", x_col="pre", y_col="y",
 def test_lin_adjustment_matches_r(case):
     kwargs, ref, intercept = R_REF[case]
     df = lin_frame(**kwargs["lin_frame"])
-    res = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")
+    # The R references drop rows without a covariate value (missing="drop"); with no missing
+    # covariate value the two settings agree.
+    res = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control",
+                                               missing="drop")
     assert [r.variant for r in res] == ["B", "C"]
     for r in res:
         ate, se, p = ref[r.variant]

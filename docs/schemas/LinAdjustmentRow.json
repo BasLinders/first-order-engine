@@ -953,6 +953,8 @@
       "enum": [
         "srm_detected",
         "trigger_imbalance",
+        "covariate_imbalance",
+        "covariate_leakage_suspected",
         "insufficient_variance",
         "sparse_conversions",
         "relative_interval_undefined",
@@ -981,6 +983,7 @@
         "guardrail_inconclusive",
         "weak_instrument",
         "trigger_complement_effect",
+        "many_covariates",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",
@@ -1145,6 +1148,35 @@
       ],
       "title": "Control"
     },
+    "covariate_imbalance_p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "p-value of the check that the covariates' means are equal across all arms (Mahalanobis distance with the covariance of all rows, chi-square); below 0.001 the rows carry covariate_imbalance. The same on every row. None without covariate variation.",
+      "title": "Covariate Imbalance P Value"
+    },
+    "covariates": {
+      "description": "The regression's covariates: the columns given, then a '<column> missing' indicator for each column with missing values (missing='indicator').",
+      "items": {
+        "type": "string"
+      },
+      "title": "Covariates",
+      "type": "array"
+    },
     "is_significant": {
       "title": "Is Significant",
       "type": "boolean"
@@ -1213,6 +1245,27 @@
         }
       ],
       "title": "Std Err"
+    },
+    "variance_ratio": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Variance of the adjusted test over the unadjusted one's, for reference: below 1 the adjustment gained precision, above 1 it cost more than the covariates explain. Continuous outcomes: std_err squared over the unpooled variance of the difference of means. Binary outcomes: the score's variance at no effect over the two-sample score test's. None when either is undefined.",
+      "title": "Variance Ratio"
     },
     "variant": {
       "anyOf": [
