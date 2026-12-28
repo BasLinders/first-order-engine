@@ -177,7 +177,7 @@ def _revenue(arms, lognormal=True):
                      else 30 * (1 + rng.pareto(2.5, 4000)))
             rows += [{"variant": arm, "revenue": v} for v in np.where(buy, spend, 0.0)]
         result = ContinuousMetricEngine.run_comparison_suite(pd.DataFrame(rows), config)
-        if bool(result.mean_comparisons) == lognormal:
+        if (result.mean_comparisons[0].method == "lognormal") == lognormal:
             return result
     raise AssertionError("no seed gave the route")
 
@@ -189,10 +189,13 @@ def test_read_continuous_result():
     m = two.mean_comparisons[0]
     assert e.ci == pytest.approx((m.ratio_ci_low - 1, m.ratio_ci_high - 1))
     assert e.p_value == two.p_value and e.alpha_side == pytest.approx(0.025)
-    three = read(_revenue(["A", "B", "C"]), EffectScale.DIFFERENCE, "rev")
-    assert all(x.p_value is None for x in three.effects)  # a global test with 3 arms
+    three = _revenue(["A", "B", "C"])  # each challenger's own p-value, not the global one
+    assert [x.p_value for x in read(three, EffectScale.DIFFERENCE, "rev").effects] == [
+        m.p_value for m in three.mean_comparisons]
+    welch = _revenue(["A", "B"], lognormal=False)
+    assert read(welch, EffectScale.DIFFERENCE, "rev").effects[0].p_value == welch.p_value
     with pytest.raises(ValueError, match="no effect per challenger"):
-        read(_revenue(["A", "B"], lognormal=False), EffectScale.DIFFERENCE, "rev")
+        read(two.model_copy(update={"mean_comparisons": None}), EffectScale.DIFFERENCE, "rev")
 
 
 def test_read_refuses_unknown_and_mixed_scale():

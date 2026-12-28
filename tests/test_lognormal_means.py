@@ -184,16 +184,11 @@ def test_mean_comparisons_from_the_draws():
     assert again.mean_comparisons == result.mean_comparisons
 
 
-def test_no_mean_comparisons_without_a_control_or_off_the_route():
+def test_no_mean_comparisons_without_a_control():
     rng = np.random.default_rng(11)
     groups = {"A": rng.lognormal(3, 1, 600), "B": rng.lognormal(3, 1, 600)}
     result = ContinuousMetricEngine.run_comparison_suite(_frame(groups), ContinuousMetricConfig(kpi="revenue"))
     assert result.test_name == "Lognormal test of means"
-    assert result.mean_comparisons is None
-    normal = {"A": rng.normal(50, 5, 600), "B": rng.normal(50, 5, 600)}
-    result = ContinuousMetricEngine.run_comparison_suite(
-        _frame(normal), ContinuousMetricConfig(kpi="revenue", control_label="A"),
-    )
     assert result.mean_comparisons is None
 
 

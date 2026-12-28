@@ -10,6 +10,12 @@ from foe.stats import distributions as dist
 from foe.stats import oneway
 from foe.core.models import AnalysisUnit, RiskFlag
 from foe.continuous._types import _PathOutcome
+from foe.continuous.comparisons import (
+    gamma_mean_comparisons,
+    pooled_mean_comparisons,
+    unbounded_flags,
+    welch_mean_comparisons,
+)
 from foe.continuous.posthoc import (
     dunn_test,
     eta_squared,
@@ -70,6 +76,8 @@ def _run_gamma_path(
         if means.p_value < alpha:
             top = int(np.argmax(means.fit.means))
             outcome.highest_mean_label = means.fit.labels[top]
+        if control_label:
+            outcome.mean_comparisons = gamma_mean_comparisons(means.fit, control_label, alpha)
 
     # 2. Distribution test (secondary): LRT, each group its own model.
     outcome.distribution_test_name = _gamma_distribution_test_name(unit)
@@ -325,6 +333,12 @@ def _run_heuristic_path(
         means = [float(np.mean(g)) for g in groups]
         outcome.highest_mean_label = labels[int(np.argmax(means))]
 
+    if control_label and outcome.test_name in ("Standard ANOVA", "Welch's ANOVA"):
+        compare = (pooled_mean_comparisons if outcome.test_name == "Standard ANOVA"
+                   else welch_mean_comparisons)
+        outcome.mean_comparisons = compare(labels, groups, control_label, alpha)
+        outcome.flags.extend(unbounded_flags(outcome.mean_comparisons))
+
     if lognormal is not None and outcome.p_value < alpha and num_groups > 2:
         if control_label:
             outcome.posthoc = lognormal_vs_control(lognormal, control_label, alpha)
@@ -439,6 +453,9 @@ def _run_negbin_path(
         dispersion_alpha=dispersion_alpha,
         variance_mean_ratio=var_mean_ratio,
     )
+    if control_label:
+        outcome.mean_comparisons = welch_mean_comparisons(labels, groups, control_label, alpha)
+        outcome.flags.extend(unbounded_flags(outcome.mean_comparisons))
     if p_value < alpha:
         means = [float(g.mean()) for g in groups]
         outcome.highest_mean_label = labels[int(np.argmax(means))]

@@ -189,7 +189,8 @@ def lognormal_mean_comparisons(
     """
     Each challenger against the control from the test's draws: the estimated means, their
     difference and ratio, and equal-tailed intervals at 1 - alpha per comparison (percentiles of
-    exp(T_variant) - exp(T_control) and of exp(T_variant - T_control)).
+    exp(T_variant) - exp(T_control) and of exp(T_variant - T_control)). ``p_value`` is the pair's
+    equal-tailed generalized p-value, unadjusted (two variants: the test's own).
     """
     control_label = str(control_label)
     if control_label not in test.labels:
@@ -200,8 +201,10 @@ def lognormal_mean_comparisons(
     for i, lbl in enumerate(test.labels):
         if i == c:
             continue
+        d = test.draws[i] - test.draws[c]
+        p_val = float(min(2.0 * min(np.mean(d <= 0.0), np.mean(d >= 0.0)), 1.0))
         diff = np.exp(test.draws[i]) - np.exp(test.draws[c])
-        ratio = np.exp(test.draws[i] - test.draws[c])
+        ratio = np.exp(d)
         d_lo, d_hi = np.quantile(diff, q)
         r_lo, r_hi = np.quantile(ratio, q)
         out.append(MeanComparison(
@@ -211,6 +214,6 @@ def lognormal_mean_comparisons(
             mean_diff=float(test.means[i] - test.means[c]),
             ci_low=float(d_lo), ci_high=float(d_hi),
             ratio=float(test.means[i] / test.means[c]),
-            ratio_ci_low=float(r_lo), ratio_ci_high=float(r_hi),
+            ratio_ci_low=float(r_lo), ratio_ci_high=float(r_hi), p_value=p_val,
         ))
     return out

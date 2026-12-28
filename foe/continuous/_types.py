@@ -63,7 +63,7 @@ class _PathOutcome:
     highest_mean_label: str | None = None
     # Zero-inflated per-visitor data: conversion x spend-per-buyer tests.
     two_part: TwoPartResult | None = None
-    # Lognormal test of means: each challenger vs the control.
+    # Each challenger vs the control, on every route that tests means.
     mean_comparisons: list[MeanComparison] | None = None
     extra_warnings: list[str] = field(default_factory=list)
     flags: list[RiskFlag] = field(default_factory=list)
