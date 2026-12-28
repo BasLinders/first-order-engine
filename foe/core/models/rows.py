@@ -34,6 +34,32 @@ class LinAdjustmentRow(FoeModel):
     std_err: float
     ci_relative: Optional[List[float]]
     ci_relative_method: Optional[str]
+    covariates: List[str] = Field(
+        default_factory=list,
+        description=(
+            "The regression's covariates: the columns given, then a '<column> missing' "
+            "indicator for each column with missing values (missing='indicator')."
+        ),
+    )
+    variance_ratio: Optional[float] = Field(
+        default=None,
+        description=(
+            "Variance of the adjusted test over the unadjusted one's, for reference: below 1 "
+            "the adjustment gained precision, above 1 it cost more than the covariates explain. "
+            "Continuous outcomes: std_err squared over the unpooled variance of the difference of "
+            "means. Binary outcomes: the score's variance at no effect over the two-sample score "
+            "test's. None when either is undefined."
+        ),
+    )
+    covariate_imbalance_p_value: Optional[float] = Field(
+        default=None,
+        description=(
+            "p-value of the check that the covariates' means are equal across all arms "
+            "(Mahalanobis distance with the covariance of all rows, chi-square); below 0.001 "
+            "the rows carry covariate_imbalance. The same on every row. None without covariate "
+            "variation."
+        ),
+    )
     risk_flags: RiskFlags
     analysis_settings: AnalysisSettings = Field(..., description=_SETTINGS)
     schema_version: SchemaVersion = SCHEMA_VERSION

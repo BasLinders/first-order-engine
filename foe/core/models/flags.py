@@ -28,6 +28,8 @@ class RiskFlag(str, Enum):
     # Gating.
     SRM_DETECTED = "srm_detected"
     TRIGGER_IMBALANCE = "trigger_imbalance"
+    COVARIATE_IMBALANCE = "covariate_imbalance"
+    COVARIATE_LEAKAGE_SUSPECTED = "covariate_leakage_suspected"
 
     # Diagnostic: frequentist and exact tests.
     INSUFFICIENT_VARIANCE = "insufficient_variance"
@@ -75,6 +77,9 @@ class RiskFlag(str, Enum):
     # Diagnostic: triggered analysis (analyze(dilution=...)).
     TRIGGER_COMPLEMENT_EFFECT = "trigger_complement_effect"
 
+    # Diagnostic: regression adjustment (run_lin_adjustment).
+    MANY_COVARIATES = "many_covariates"
+
     # Diagnostic: Bayesian Monte Carlo.
     LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
 
@@ -84,7 +89,12 @@ class RiskFlag(str, Enum):
         return self in GATING_FLAGS
 
 
-GATING_FLAGS = frozenset({RiskFlag.SRM_DETECTED, RiskFlag.TRIGGER_IMBALANCE})
+GATING_FLAGS = frozenset({
+    RiskFlag.SRM_DETECTED,
+    RiskFlag.TRIGGER_IMBALANCE,
+    RiskFlag.COVARIATE_IMBALANCE,
+    RiskFlag.COVARIATE_LEAKAGE_SUSPECTED,
+})
 
 _ORDER = {flag: i for i, flag in enumerate(RiskFlag)}
 
