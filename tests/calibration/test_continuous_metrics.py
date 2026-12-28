@@ -1471,7 +1471,7 @@ def test_routes_match_the_engine():
         res = _engine_p(vrows, ContinuousApproach.HEURISTIC, AnalysisUnit.PER_VISITOR)
         _check_heuristic(heuristic, res, _looks_lognormal(n_buyers, Lv)[0], G)
         routes.add(res.test_name)
-        if G == 2 and res.mean_comparisons:
+        if G == 2 and res.mean_comparisons[0].method == "lognormal":
             row = res.mean_comparisons[0]
             t = _gv_draws(gv_rng, n_buyers, Lv, nv, lognormal_route.DRAWS)[:, 0]
             limits = np.quantile(np.exp(t[1]) - np.exp(t[0]), [ALPHA / 2, 1 - ALPHA / 2])

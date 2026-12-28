@@ -40,8 +40,9 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [26_dunnett](26_dunnett.ipynb) | `foe.stats.dunnett.dunnett_critical`; `apply_dunnett`; `run_synthesis`, `run_lin_adjustment` and `assess_result_risk` → `alpha_per_comparison`, `alpha`, `correction`, `is_significant` | Dunnett's single-step test across challengers (C2.1) | base R only: the coverage integral by `integrate`, split where the integrand steps, and the critical value by `uniroot` (`validation_helpers.DUNNETT_R`); the published critical values for ν = ∞; the coverage on 10⁶ draws of the joint normal by `chol` and `rnorm`; R's counts (`rbinom`) and the decision p < level written out | 954 |
 | [27_compliance](27_compliance.ipynb) | `analyze(exposure=...)` → `ComplierEffect` (`estimate`, `wald_se`, `ci`, `ci_bounded`, `ci_relative`, `ci_relative_bounded`, `complier_share`, `first_stage_f`, `complier_rate_control`, `complier_rate_variant`, `alpha_side`), the `weak_instrument` and `relative_interval_unbounded` flags | the effect on the users who received the change, with assignment as the instrument (C2.4) | base R only: unit-level rows rebuilt from R's counts (`rmultinom`); two-stage least squares written out with `solve` and its HC0 sandwich by hand; the first stage and reduced form by `lm`; the inverted test's quadratic solved by `polyroot` with variances and covariances from the rows; Dunnett's per-comparison level computed in R | 1800 |
 | [28_trigger](28_trigger.ipynb) | `analyze(dilution=...)` → `DilutedEffect` (`trigger_rates`, `imbalance_statistic`, `imbalance_p_value`) and per challenger `DilutedEstimate` (`trigger_rate`, `triggered_effect`, `estimate`, `se`, `ci`, `estimate_relative`, `ci_relative`, `ci_relative_bounded`, `alpha_side`, `complement_effect`, `complement_p_value`); the SRM check on the assigned users; the `trigger_imbalance` and `trigger_complement_effect` flags and the gated recommendation | the site-wide effect of a change analysed on the triggered users (C2.5) | base R only: counts drawn with `rmultinom`; the estimate and its delta-method variance written out; Fieller's quadratic solved by `polyroot`; `chisq.test(correct = FALSE)` on the arms × (triggered, not) table and `chisq.test` on the assigned users; the skewness-corrected score test written out and solved by `polyroot`; Dunnett's per-comparison level computed in R | 2057 |
+| [30_mean_comparisons](30_mean_comparisons.ipynb) | `run_comparison_suite` → `mean_comparisons` (`ci_low`, `ci_high`, `ratio_ci_low`, `ratio_ci_high`, `p_value`) on the Welch, pooled and Gamma routes; the lognormal pairs' `p_value`; `analyze(secondary=...)` → `adjusted_p_values` | each challenger's mean against the control's (C1.21) | base R only: `t.test`, `lm` with `confint`, intercept-only `glm` fits per variant, Fieller's limits by `uniroot`, the generalized variable from `rnorm` and `rchisq`, `p.adjust` | 1275 |
 
-All 24251 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
+All 25526 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
 re-run on Windows with R 4.6.1 for the native post-hocs and outlier helpers, and again (R 4.6.1,
 scipy 1.18.1, statsmodels 0.15.0) for the underdispersed NB case, and again (R 4.6.1, rpy2 3.6.9, scipy 1.16.3, statsmodels
@@ -101,7 +102,9 @@ in R (`validation_helpers.DUNNETT_R`) in place of Šidák's for the score test a
 the gate off in part C and a part H for the gate (12979 checks, 720 of them new, about 10 s), and notebook 05
 re-run with Dunnett's level for the binomial planner with three or more variants (121 checks); for C2.4 (the same
 versions) notebook 27 added and run the same way (1800 checks, about 2 s); for C2.5 (the same
-versions) notebook 28 added and run the same way (2057 checks, about 1 s).
+versions) notebook 28 added and run the same way (2057 checks, about 1 s); for C1.21 (R 4.6.1) notebook 30 added and
+run the same way (1275 checks, about 25 s), and notebooks 12 (209), 23 (254) and 25 (12979) re-run
+without a change.
 
 ### Tolerances
 

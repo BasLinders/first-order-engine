@@ -147,6 +147,7 @@ def ratio_outcome(
                 ci_low=c.ci_difference[0], ci_high=c.ci_difference[1],
                 ratio=c.ratio,
                 ratio_ci_low=c.ci_ratio.low, ratio_ci_high=c.ci_ratio.high,
+                p_value=c.p_value,
             ))
     if unbounded:
         outcome.flags.append(RiskFlag.RELATIVE_INTERVAL_UNBOUNDED)

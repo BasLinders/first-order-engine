@@ -204,20 +204,26 @@ def _trajectory(c, scale: EffectScale, name: str, path: str) -> Tuple[MetricEffe
 
 
 def _continuous(r: ContinuousMetricResult, scale: EffectScale, name: str) -> Source:
-    """A continuous result: intervals from mean_comparisons (lognormal and delta routes); the
-    test's p-value per challenger only with one challenger (with more it is a global test)."""
+    """A continuous result: intervals and p-values from mean_comparisons. A result from before
+    the rows carried a p-value has the test's own with one challenger, none with more (there it is
+    a global test)."""
     rows = list(r.mean_comparisons or [])
     if not rows:
         raise ValueError(
             f"metric {name!r}: the {r.test_name} result reports no effect per challenger "
-            "(mean_comparisons come only from the lognormal and delta-method routes); give a "
-            "list of MetricEffect from your own test instead."
+            "(mean_comparisons). Set control_label in ContinuousMetricConfig; a rank test, or a "
+            "test that could not be computed, has none, so give a list of MetricEffect instead."
         )
-    # With one challenger the test is that challenger's; with more it is a global test.
-    p = r.p_value if len(rows) == 1 else None
+    only = r.p_value if len(rows) == 1 else None
     effects = []
     for i, m in enumerate(rows):
         side = (1.0 - m.confidence_level) / 2.0
+        p = m.p_value if m.p_value is not None else only
+        if scale == EffectScale.RELATIVE and m.mean_control <= 0:
+            raise ValueError(
+                f"metric {name!r}: the control's mean is {m.mean_control:.4g}, so a relative "
+                "effect has no direction; use scale='difference'."
+            )
         if scale == EffectScale.DIFFERENCE:
             ci, estimate, field = (m.ci_low, m.ci_high), m.mean_diff, f"mean_comparisons[{i}].ci_low"
         else:

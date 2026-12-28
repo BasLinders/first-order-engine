@@ -475,9 +475,11 @@ The design of §9 holds, with these points settled while writing the code:
   interval holds Ville's bound at the full per-comparison level at each end, so its `alpha_side`
   is that level, not half of it. A guardrail's `alpha` is the largest `alpha_side` of its effects,
   echoed as `AnalysisSettings.guardrail_alpha`.
-- **Continuous results** are read from `mean_comparisons` (lognormal and delta-method routes). The
-  p-value counts per challenger only with one challenger. The Welch route reports no interval per
-  challenger and is refused, with a message that says so.
+- **Continuous results** are read from `mean_comparisons`, which every route that tests means fills
+  when the config has a `control_label`: each challenger's own unadjusted p-value and intervals
+  ([continuous means](continuous-means.md), §10). A rank test, a test that could not be computed
+  and a result without a control are refused, with a message that says so. A relative effect
+  against a control mean that is not positive is refused: its sign has no direction.
 - **Refusals.** A source analysed at an alpha above the primary's; a one-sided secondary (its
   p-value is not the two-sided one the family assumes); a guardrail without an interval (a
   Bayesian result; as a secondary it is reported untested); the mSPRT on the relative scale (it

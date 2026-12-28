@@ -217,6 +217,15 @@ class MeanComparison(FoeModel):
     totals, the difference interval is the Wald interval and the ratio
     interval Fieller's, which is (-inf, inf) when the control's ratio is not
     distinguishable from 0. Both are at 1 - alpha, unadjusted.
+
+    The other routes report the sample means with ``method`` "welch" (Welch's t-test, also for
+    count KPIs), "pooled" (the t-test with the ANOVA's variance) or "gamma" (Welch's test on the
+    log-means of the Gamma route). For "welch" and "pooled" the ratio interval is Fieller's, as
+    above. For "gamma" the ratio interval comes from the test and the difference interval from
+    the delta method.
+
+    ``p_value`` is the pair's two-sided p-value, not adjusted for the number of challengers; with
+    two variants it is the result's own. None in results from FOE versions before it was added.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -233,6 +242,10 @@ class MeanComparison(FoeModel):
     ratio: float
     ratio_ci_low: float
     ratio_ci_high: float
+    p_value: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0,
+        description="Two-sided p-value of this pair, not adjusted for the number of challengers.",
+    )
 
 
 # Deprecated alias: the LRT post-hocs used to return GammaPosthocResult.
@@ -369,11 +382,11 @@ class ContinuousMetricResult(FoeModel):
     # zero_inflation_threshold (and the KPI is not routed to Negative
     # Binomial): tests of conversion and of mean spend per buyer.
     two_part: Optional[TwoPartResult] = None
-    # Lognormal test of means (heuristic route, non-normal data whose log
-    # values pass the check) and the delta-method ratio test (unit_col, per
-    # transaction), with a control_label: each challenger vs the control with
-    # intervals for the difference and the ratio of the means. Pass the
-    # lognormal rows (per visitor) to run_business_case to project from them.
+    # With a control_label, on every route that tests means: each challenger vs
+    # the control with an unadjusted p-value and intervals for the difference
+    # and the ratio of the means; ``method`` says which test. None when a rank
+    # test replaced the test of means or the test could not be computed. Pass
+    # the rows (per visitor) to run_business_case to project from them.
     mean_comparisons: Optional[List[MeanComparison]] = None
     # Non-fatal interpretive notices (e.g. dropped zero rows, no zeros found).
     warnings: List[str] = Field(default_factory=list)

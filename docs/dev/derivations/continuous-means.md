@@ -1,6 +1,7 @@
 # Continuous tests of means: dispersion per arm and heavy tails (roadmap item C1.11)
 
-Status: **implemented 2026-12-15**; decisions in §8, settled during implementation in §9.
+Status: **implemented 2026-12-15**; decisions in §8, settled during implementation in §9;
+the comparisons per challenger on every route (C1.21) in §10, implemented 2026-12-28.
 
 The continuous-metric engine compares means with three kinds of test: the Gamma Wald test on log
 means (per transaction, and per visitor as a two-part hurdle), the negative-binomial (NB2)
@@ -548,3 +549,49 @@ accept the cells that follow from it.
     On the grid (5,000-replicate screen, then the suite): the four-arm cells at σ 0.75 / 1.5,
     1 : 0.25 went from 10.0%–10.1% to 6.0%–6.7% per transaction and from 8.8% to 5.6% per visitor;
     the Lomax cells did not get worse (14.9% → 14.5% at most, per visitor 13.3% → 11.8%).
+
+## 10. Each challenger against the control, on every route
+
+`mean_comparisons` was filled by the lognormal test (§9 item 1) and the delta-method ratio test only.
+A metric role in `analyze()` ([metric roles](metric-roles-rope.md)) needs an interval and a p-value per
+challenger, so a revenue metric was accepted or refused by the route its data happened to take:
+on simulated revenue per visitor (20,000 visitors an arm, 5% buying, 60 data sets a shape) 6 were
+refused with lognormal spend and all 60 with Gamma or Lomax spend. With three or more variants
+no p-value per challenger was reported, so a secondary metric could never be significant.
+
+**Estimators.** No new test: each row is the route's own test for one pair. Challenger g, control
+0, means m, variances of the means v, degrees of freedom d.
+
+| `method` | Test and p-value | Difference | Ratio |
+|---|---|---|---|
+| "welch" (Welch's ANOVA, counts) | t = (m_g − m_0)/√(v_g + v_0), v = s²/n, Welch–Satterthwaite df | the t interval | Fieller's set with the same critical value |
+| "pooled" (standard ANOVA) | the same with v = MSE/n, N − G df | the t interval | Fieller's set with the same critical value |
+| "gamma" | Welch's t on the log-means (§3.1) | delta method: a log-mean with variance v gives the mean the variance m²v | exp of the test's interval |
+| "lognormal" | the pair's equal-tailed generalized p-value | percentiles of the draws (§9 item 1) | percentiles of the draws |
+| "delta" | the Wald z test ([ratio metrics](ratio-metrics.md)) | the Wald interval | Fieller's set |
+
+Sources: Welch's test as in §3.1 and §9 item 4; Fieller's set as in
+[relative-lift intervals](relative-lift-intervals.md).
+
+**Consistency.** At R = 1 Fieller's inequality (m_g − R m_0)² ≤ t²(v_g + R² v_0) is the t test's, so a
+bounded "welch" or "pooled" ratio interval excludes 1 exactly when the difference interval excludes 0
+and p < α. The Welch–Satterthwaite df are those at R = 1 for every R. For "gamma" the ratio interval
+agrees with the test; the difference interval can disagree near the threshold. Per transaction
+m²v = s²/n, so that interval is Welch's.
+
+**Levels.** Intervals at 1 − α and p-values per challenger, unadjusted, as §9 item 6. The correction
+over challengers is the consumer's: Holm over every (metric, challenger) pair in `analyze()`, none
+for a guardrail.
+
+**Edge cases.** An unbounded Fieller set is (−∞, ∞) with `relative_interval_unbounded`. A rank test
+compares no means and reports no row. A control that is not a variant is refused on every route.
+
+**Calibration** (`tests/calibration/test_mean_comparison_rates.py`, 20,000 replicates a design, about
+17 s): Gamma spend per visitor with 10,000 or 40,000 control visitors, normal values with 50 or 200
+rows, challengers of 0.25, 1 or 4 times the control, lift 0% and 30%. With equal arms every tail is
+within the tolerance of 2.5%. With a challenger of a quarter of the control one tail reaches 3.8% at 10,000
+visitors and 3.1% at 40,000: the skewness limit of §3.2, on the smaller arm's side (3 cells strict
+expected failures, 10 near the tolerance). Holm over three challengers rejects
+wrongly in at most 5.3% of experiments (nominal 5%, within the tolerance of 5.6%).
+
+**R notebook 30**: 1,275 checks in base R (`t.test`, `lm`, `glm`, `uniroot`, `p.adjust`).
