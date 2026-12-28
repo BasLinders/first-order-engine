@@ -11,8 +11,7 @@ without the experiment's data (CUPAC).
   skewness-corrected score test and its intervals, now with any number of covariates.
 - `missing="indicator"` (the default): a missing covariate value is set to 0 and a
   "<column> missing" indicator joins the covariates, so users without pre-period data stay in
-  the analysis. `missing="drop"` keeps the earlier behaviour of leaving those rows out. **This
-  changes results for data with missing covariate values.**
+  the analysis. `missing="drop"` keeps the earlier behaviour of leaving those rows out.
 - `LinAdjustmentRow` gains `covariates` (with the indicators), `variance_ratio` (the adjusted
   test's variance over the unadjusted one's: below 1 the adjustment gained precision) and
   `covariate_imbalance_p_value`.
