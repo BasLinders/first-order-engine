@@ -77,10 +77,16 @@ def group_streams(arrs) -> list:
     draws the same values wherever it stands and whatever its label; groups with the same values
     still draw independently.
     """
+    return keyed_streams([np.sort(np.asarray(a, dtype="<f8")).tobytes() for a in arrs])
+
+
+def keyed_streams(keys) -> list:
+    """group_streams' generators from each group's key (bytes): the values' bytes there, an arm's
+    statistics where only sums are known (``foe.continuous.mean_test``)."""
     seen: dict = {}
     out = []
-    for a in arrs:
-        digest = hashlib.sha256(np.sort(np.asarray(a, dtype="<f8")).tobytes()).digest()
+    for key in keys:
+        digest = hashlib.sha256(key).digest()
         words = [int.from_bytes(digest[i:i + 4], "little") for i in range(0, 16, 4)]
         k = seen.get(digest, 0)
         seen[digest] = k + 1
@@ -89,17 +95,25 @@ def group_streams(arrs) -> list:
 
 
 def _draws(rng, x, unit: AnalysisUnit) -> tuple[float, float, np.ndarray]:
-    pos = x[x > 0]
-    k = pos.size
-    logs = np.log(pos)
-    ybar, s2 = float(logs.mean()), float(logs.var(ddof=1))
+    logs = np.log(x[x > 0])
+    n = x.size if unit == AnalysisUnit.PER_VISITOR else None
+    return generalized_draws(rng, logs.size, float(logs.mean()), float(logs.var(ddof=1)), n)
+
+
+def generalized_draws(
+    rng, k: int, ybar: float, s2: float, n: int | None,
+) -> tuple[float, float, np.ndarray]:
+    """
+    One group's plug-in log-mean, its large-sample variance and DRAWS generalized variables, from
+    the number, mean and variance (divisor k - 1) of its log values. n: its visitors, for the mean
+    per visitor; None for the mean of the values themselves.
+    """
     z = rng.standard_normal(DRAWS)
     u2 = rng.chisquare(k - 1, DRAWS) / (k - 1)
     t = ybar - z / np.sqrt(u2) * np.sqrt(s2 / k) + 0.5 * s2 / u2
     estimate = ybar + 0.5 * s2
     variance = s2 / k + s2 * s2 / (2.0 * (k - 1))
-    if unit == AnalysisUnit.PER_VISITOR:
-        n = x.size
+    if n is not None:
         p = k / n
         var_p = (1.0 - p) / (n * p)
         z_p = rng.standard_normal(DRAWS)

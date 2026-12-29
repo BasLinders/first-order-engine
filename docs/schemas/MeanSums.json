@@ -1,0 +1,158 @@
+{
+  "description": "One arm's sums over its visitors' totals y, for a mean per visitor (revenue per visitor).\n\n``sum_sq`` squares each visitor's total: a visitor who buys twice adds (y1 + y2)^2, not\ny1^2 + y2^2. The four sums of natural logs are over the positive totals; without them the\nlognormal test is not available and Welch's test is used.",
+  "properties": {
+    "label": {
+      "description": "The arm's label.",
+      "minLength": 1,
+      "title": "Label",
+      "type": "string"
+    },
+    "negative_units": {
+      "default": 0,
+      "description": "Visitors with a negative total (refunds).",
+      "minimum": 0,
+      "title": "Negative Units",
+      "type": "integer"
+    },
+    "positive_units": {
+      "description": "Visitors with a positive total.",
+      "minimum": 0,
+      "title": "Positive Units",
+      "type": "integer"
+    },
+    "sum": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of y.",
+      "title": "Sum"
+    },
+    "sum_log": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y) over y > 0.",
+      "title": "Sum Log"
+    },
+    "sum_log_cube": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^3 over y > 0.",
+      "title": "Sum Log Cube"
+    },
+    "sum_log_fourth": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^4 over y > 0.",
+      "title": "Sum Log Fourth"
+    },
+    "sum_log_sq": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^2 over y > 0.",
+      "title": "Sum Log Sq"
+    },
+    "sum_sq": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of y^2.",
+      "title": "Sum Sq"
+    },
+    "units": {
+      "description": "Every visitor of the arm, also those at 0.",
+      "minimum": 2,
+      "title": "Units",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "label",
+    "units",
+    "positive_units",
+    "sum",
+    "sum_sq"
+  ],
+  "title": "MeanSums",
+  "type": "object"
+}

@@ -1,0 +1,1326 @@
+{
+  "$defs": {
+    "AlternativeHypothesis": {
+      "description": "Matches the 'tail' logic; string-based for clean JSON serialization.",
+      "enum": [
+        "two-sided",
+        "greater",
+        "less"
+      ],
+      "title": "AlternativeHypothesis",
+      "type": "string"
+    },
+    "AnalysisMethod": {
+      "description": "The method ``analyze()`` runs after the SRM check.",
+      "enum": [
+        "fixed",
+        "exact",
+        "bayesian",
+        "sequential",
+        "group_sequential"
+      ],
+      "title": "AnalysisMethod",
+      "type": "string"
+    },
+    "AnalysisSettings": {
+      "description": "How a result was computed: the settings as used, a fingerprint of the\ndata, the caller's look identifier and the FOE version. ``None`` marks a\nsetting the method does not use. See docs/stability.md.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Significance level as given, before correction.",
+          "title": "Alpha"
+        },
+        "alpha_per_comparison": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Level each comparison was decided at, after correction.",
+          "title": "Alpha Per Comparison"
+        },
+        "alternative": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlternativeHypothesis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "approach": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContinuousApproach"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "baseline_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fixed baseline rate of a one-sample sequential test.",
+          "title": "Baseline Rate"
+        },
+        "beta_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BetaPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How alpha_per_comparison follows from alpha."
+        },
+        "count_max_unique": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Max Unique"
+        },
+        "count_max_unique_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count Max Unique Ratio"
+        },
+        "expected_ratio": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Expected allocation weights, as given.",
+          "title": "Expected Ratio"
+        },
+        "foe_version": {
+          "description": "FOE release that computed the result.",
+          "title": "Foe Version",
+          "type": "string"
+        },
+        "guardrail_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One-sided level of the guardrail outcomes; None without guardrails.",
+          "title": "Guardrail Alpha"
+        },
+        "history": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HistorySettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "History given as prior information, as given."
+        },
+        "input_hash": {
+          "description": "SHA-256 of the data analysed, variant labels and column names excluded (64 lowercase hex digits). Format in docs/stability.md.",
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "lift_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiftPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lift prior used: the caller's, or the default N(0, 1) on log lift. None in results from FOE versions without a default."
+        },
+        "look_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The caller's identifier for this look at the data, echoed unchanged. On a fixed-horizon result it adds fixed_horizon_peeking.",
+          "title": "Look Id"
+        },
+        "max_visitors": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planned visitors (units, for a mean or ratio metric): the cap, or the group-sequential horizon.",
+          "title": "Max Visitors"
+        },
+        "mde": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Minimum detectable effect of a sequential test of a mean or ratio metric, an absolute difference in the metric's unit; tau = mde².",
+          "title": "Mde"
+        },
+        "mean_prior": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeanPriorSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Bayesian model of means: the arms' Normal-Inverse-chi^2 prior; None there is the reference prior p(mu, sigma^2) proportional to 1 / sigma^2."
+        },
+        "metric_correction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Correction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Correction across the secondary metrics (holm, benjamini_hochberg, benjamini_yekutieli, e_bh or none); None without secondary metrics."
+        },
+        "metric_gate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricGate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the secondary metrics depend on the primary: serial (tested only when every challenger's primary test rejects) or none; None without secondary metrics."
+        },
+        "metric_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MetricKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What a test of sums compared: a mean per unit, a ratio, or a mean adjusted for a pre-period covariate."
+        },
+        "n_samples": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Monte Carlo draws.",
+          "title": "N Samples"
+        },
+        "plan_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "SHA-256 of the analysis plan analyze() was given; None without a plan.",
+          "title": "Plan Hash"
+        },
+        "power": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Planned power at the pre-specified MDE.",
+          "title": "Power"
+        },
+        "prior_probability": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "P(H1): prior probability of a real effect.",
+          "title": "Prior Probability"
+        },
+        "reduction_factor": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Variance factor φ applied to the arm variances.",
+          "title": "Reduction Factor"
+        },
+        "rope": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RopeSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The primary metric's region of practical equivalence; None without one."
+        },
+        "route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeanRoute"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Means: the model or test used. normal: the values (Bayesian), Welch's test (fixed). lognormal: a share of positive values with lognormal sizes."
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seed that reproduces this call when passed back as seed=.",
+          "title": "Seed"
+        },
+        "sensitivity_methods": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AnalysisMethod"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Methods analyze() ran as sensitivity checks next to the primary, in order; None outside analyze() or when none were asked for.",
+          "title": "Sensitivity Methods"
+        },
+        "spending_function": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GSDSpendingMethod"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lan-DeMets spending function of a group-sequential test."
+        },
+        "srm_alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Level of the sample ratio mismatch check that analyze() runs first.",
+          "title": "Srm Alpha"
+        },
+        "tau": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mixing variance of the mixture sequential test (MDE²).",
+          "title": "Tau"
+        },
+        "type_ii_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type II error that sets the sequential futility boundary.",
+          "title": "Type Ii Error"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnalysisUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unit_col": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column with the randomisation unit's id, as given.",
+          "title": "Unit Col"
+        },
+        "zero_inflation_threshold": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zero Inflation Threshold"
+        }
+      },
+      "required": [
+        "input_hash",
+        "foe_version"
+      ],
+      "title": "AnalysisSettings",
+      "type": "object"
+    },
+    "AnalysisUnit": {
+      "description": "The unit one row of the metric represents. Determines zero handling and,\nfor the Gamma family, which likelihood model is used.\n\nPER_VISITOR\n    Rows are visitors; non-buyers count as 0 and are kept. Captures both\n    conversion-rate and spend effects. The Gamma path uses a two-part\n    (hurdle) model: Bernoulli(convert) x Gamma(spend | convert).\nPER_TRANSACTION\n    Rows are orders; zero-value rows are excluded. Measures order value\n    among buyers only. The Gamma path uses a single Gamma per variant.",
+      "enum": [
+        "per_visitor",
+        "per_transaction"
+      ],
+      "title": "AnalysisUnit",
+      "type": "string"
+    },
+    "BetaPriorSettings": {
+      "description": "The Beta prior of every arm's conversion rate, before any history.",
+      "properties": {
+        "alpha": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Alpha"
+        },
+        "beta": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Beta"
+        }
+      },
+      "required": [
+        "alpha",
+        "beta"
+      ],
+      "title": "BetaPriorSettings",
+      "type": "object"
+    },
+    "ContinuousApproach": {
+      "description": "Which analysis path the engine should take.",
+      "enum": [
+        "heuristic",
+        "gamma"
+      ],
+      "title": "ContinuousApproach",
+      "type": "string"
+    },
+    "Correction": {
+      "description": "A correction for multiple tests: across challengers, how ``alpha_per_comparison`` follows\nfrom ``alpha`` (``dunnett``: Dunnett's single-step test, roadmap item C2.1); across metrics\n(``metric_correction``), how the secondary family's p-values are adjusted (roadmap item B3).",
+      "enum": [
+        "none",
+        "sidak",
+        "bonferroni",
+        "benjamini_hochberg",
+        "holm",
+        "benjamini_yekutieli",
+        "e_bh",
+        "dunnett"
+      ],
+      "title": "Correction",
+      "type": "string"
+    },
+    "EffectScale": {
+      "description": "The scale of an effect: challenger minus control, or relative to the control.",
+      "enum": [
+        "difference",
+        "relative"
+      ],
+      "title": "EffectScale",
+      "type": "string"
+    },
+    "GSDSpendingMethod": {
+      "description": "Lan-DeMets spending function of a group-sequential test.",
+      "enum": [
+        "pocock",
+        "obrien_fleming"
+      ],
+      "title": "GSDSpendingMethod",
+      "type": "string"
+    },
+    "HistorySettings": {
+      "description": "History used as prior information, split between the arms by visitors.",
+      "properties": {
+        "conversions": {
+          "title": "Conversions",
+          "type": "integer"
+        },
+        "visitors": {
+          "title": "Visitors",
+          "type": "integer"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Weight"
+        }
+      },
+      "required": [
+        "conversions",
+        "visitors",
+        "weight"
+      ],
+      "title": "HistorySettings",
+      "type": "object"
+    },
+    "LiftPriorSettings": {
+      "description": "The prior on each challenger's log lift: a normal one, or a zero-centred scale mixture of\nnormals (``scales`` and ``weights``, from ``estimate_lift_prior``). For a mixture,\n``mean_log_lift`` is 0 and ``std_log_lift`` is the mixture's standard deviation.",
+      "properties": {
+        "mean_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mean Log Lift"
+        },
+        "scales": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Standard deviations of the mixture's components; None: normal.",
+          "title": "Scales"
+        },
+        "std_log_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Std Log Lift"
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "Infinity",
+                      "-Infinity",
+                      "NaN"
+                    ],
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Weights of the mixture's components; None: normal.",
+          "title": "Weights"
+        }
+      },
+      "required": [
+        "mean_log_lift",
+        "std_log_lift"
+      ],
+      "title": "LiftPriorSettings",
+      "type": "object"
+    },
+    "MeanPriorSettings": {
+      "description": "The Normal-Inverse-chi^2 prior of every arm's mean and variance on the route's scale (the\nvalues, or the logs of the positive values): mu | sigma^2 ~ N(mu0, sigma^2 / kappa0),\nsigma^2 ~ Inv-chi^2(nu0, sigma0_sq).",
+      "properties": {
+        "kappa0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Kappa0"
+        },
+        "mu0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Mu0"
+        },
+        "nu0": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Nu0"
+        },
+        "sigma0_sq": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Sigma0 Sq"
+        }
+      },
+      "required": [
+        "mu0",
+        "kappa0",
+        "nu0",
+        "sigma0_sq"
+      ],
+      "title": "MeanPriorSettings",
+      "type": "object"
+    },
+    "MeanRoute": {
+      "description": "The model a Bayesian analysis of means used (roadmap B2,\ndocs/dev/derivations/sequential-means.md, section 6).\n\nNORMAL\n    The values are modelled as normal with a Normal-Inverse-chi^2 prior: under the\n    reference prior each arm's mean is t(n - 1) around its sample mean with scale s / sqrt(n).\nLOGNORMAL\n    A hurdle model: the share of units with a positive value (Beta posterior, per visitor)\n    times the mean of the positive values, whose logs are modelled as normal; the mean is\n    p exp(mu + sigma^2 / 2). Taken when every arm's positive values look lognormal.",
+      "enum": [
+        "normal",
+        "lognormal"
+      ],
+      "title": "MeanRoute",
+      "type": "string"
+    },
+    "MetricGate": {
+      "description": "How the secondary metrics depend on the primary (roadmap item C2.2; derivation note\ndocs/dev/derivations/multiplicity.md, section 5.2).\n\n``serial``: the secondaries are tested only when every challenger's primary test rejects;\nthe familywise error rate over the primary and the secondaries together is then at most\nalpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha\non its own (up to 2 alpha over both).",
+      "enum": [
+        "serial",
+        "none"
+      ],
+      "title": "MetricGate",
+      "type": "string"
+    },
+    "MetricKind": {
+      "description": "What a sequential test of sums compares: a mean per unit, a ratio of totals, or a mean\nper unit adjusted for a pre-period covariate (Lin's interacted estimator).",
+      "enum": [
+        "mean",
+        "ratio",
+        "adjusted_mean"
+      ],
+      "title": "MetricKind",
+      "type": "string"
+    },
+    "RiskFlag": {
+      "description": "Machine-readable risk codes. The value is the code that JSON carries.",
+      "enum": [
+        "srm_detected",
+        "trigger_imbalance",
+        "covariate_imbalance",
+        "covariate_leakage_suspected",
+        "insufficient_variance",
+        "sparse_conversions",
+        "relative_interval_undefined",
+        "relative_interval_unbounded",
+        "control_inferred",
+        "high_false_positive_risk",
+        "fixed_horizon_peeking",
+        "segment_srm_detected",
+        "primary_test_failed",
+        "secondary_test_failed",
+        "rank_test_fallback",
+        "poor_distribution_fit",
+        "posthoc_not_run",
+        "orders_not_clustered",
+        "separation",
+        "not_converged",
+        "term_not_estimable",
+        "continuity_correction_applied",
+        "methods_disagree",
+        "metric_added_post_hoc",
+        "method_changed",
+        "alpha_changed",
+        "options_changed",
+        "arms_changed",
+        "stopped_before_plan",
+        "guardrail_inconclusive",
+        "weak_instrument",
+        "trigger_complement_effect",
+        "many_covariates",
+        "low_effective_sample_size"
+      ],
+      "title": "RiskFlag",
+      "type": "string"
+    },
+    "RopeSettings": {
+      "description": "The region of practical equivalence: effects in [low, high] are too small to matter. Set\nbefore the data, with low < 0 < high, on ``scale`` (relative: -0.02 is 2% below the\ncontrol's value).",
+      "properties": {
+        "high": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Upper limit, above 0.",
+          "title": "High"
+        },
+        "low": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "Lower limit, below 0.",
+          "title": "Low"
+        },
+        "scale": {
+          "$ref": "#/$defs/EffectScale",
+          "default": "relative",
+          "description": "Scale of the limits and of the effects."
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "RopeSettings",
+      "type": "object"
+    },
+    "RouteReason": {
+      "description": "Why a test of means took its route.\n\nGIVEN\n    The caller named the route.\nCHECK_PASSED\n    Every arm's positive totals look lognormal: the lognormal test.\nCHECK_FAILED\n    Some arm's positive totals do not: Welch's test.\nCHECK_NOT_POSSIBLE\n    An arm has a negative total, too few positive ones (fewer than 8) or positive totals that\n    are all equal: Welch's test.\nNO_LOG_SUMS\n    The sums of logs were not given: Welch's test.",
+      "enum": [
+        "given",
+        "check_passed",
+        "check_failed",
+        "check_not_possible",
+        "no_log_sums"
+      ],
+      "title": "RouteReason",
+      "type": "string"
+    }
+  },
+  "description": "One challenger's mean per visitor against the control's, tested at a fixed horizon.\n\n``route`` names the test: \"normal\" is Welch's test of the sample means, \"lognormal\" the\ngeneralized test of the means under a share of buyers and a lognormal spend per buyer. On the\nroute \"lognormal\" ``mean`` and ``control_mean`` are that model's estimates, not the sample\nmeans. ``p_value`` is not adjusted for the number of challengers: ``is_significant`` compares\nit with ``analysis_settings.alpha_per_comparison``, and the intervals are at that level.",
+  "properties": {
+    "absolute_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "mean - control_mean",
+      "title": "Absolute Diff"
+    },
+    "analysis_settings": {
+      "$ref": "#/$defs/AnalysisSettings"
+    },
+    "check_p_value": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Smallest p-value over the arms of the normality check on the logs of the positive totals; None when it was not or could not be made.",
+      "title": "Check P Value"
+    },
+    "ci_diff": {
+      "description": "Interval for the difference at alpha_per_comparison. One-sided tests have an unbounded side, as in FrequentistResult; (-inf, inf) without a variance.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "title": "Ci Diff",
+      "type": "array"
+    },
+    "ci_relative": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Interval for uplift, at the same level and direction. (-inf, inf) when the control mean is too imprecise to bound a ratio (relative_interval_unbounded). None when uplift is None.",
+      "title": "Ci Relative"
+    },
+    "ci_relative_method": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "'fieller' or 'generalized' (route lognormal); None without ci_relative.",
+      "title": "Ci Relative Method"
+    },
+    "conclusion": {
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "control_mean": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "The control's estimated mean per visitor.",
+      "title": "Control Mean"
+    },
+    "is_significant": {
+      "title": "Is Significant",
+      "type": "boolean"
+    },
+    "mean": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "The challenger's estimated mean per visitor.",
+      "title": "Mean"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "risk_flags": {
+      "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+      "items": {
+        "$ref": "#/$defs/RiskFlag"
+      },
+      "title": "Risk Flags",
+      "type": "array"
+    },
+    "route": {
+      "$ref": "#/$defs/MeanRoute"
+    },
+    "route_reason": {
+      "$ref": "#/$defs/RouteReason"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "description": "Result contract version; see docs/stability.md.",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "uplift": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Relative lift (absolute_diff / control_mean). None when the control mean is not positive, where a relative lift has no meaning.",
+      "title": "Uplift"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant_label",
+    "control_label",
+    "route",
+    "route_reason",
+    "mean",
+    "control_mean",
+    "absolute_diff",
+    "uplift",
+    "p_value",
+    "is_significant",
+    "ci_diff",
+    "conclusion",
+    "analysis_settings"
+  ],
+  "title": "MeanTestResult",
+  "type": "object"
+}

@@ -342,7 +342,7 @@
             }
           ],
           "default": null,
-          "description": "What a sequential test of sums compared: a mean per unit, a ratio, or a mean adjusted for a pre-period covariate."
+          "description": "What a test of sums compared: a mean per unit, a ratio, or a mean adjusted for a pre-period covariate."
         },
         "n_samples": {
           "anyOf": [
@@ -456,7 +456,7 @@
             }
           ],
           "default": null,
-          "description": "Bayesian model of means: the model used, normal on the values or the hurdle model on the logs of the positive values."
+          "description": "Means: the model or test used. normal: the values (Bayesian), Welch's test (fixed). lognormal: a share of positive values with lognormal sizes."
         },
         "seed": {
           "anyOf": [

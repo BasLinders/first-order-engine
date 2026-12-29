@@ -216,6 +216,7 @@ jobs:
           - test_lift_prior_history_reference
           - test_lin_adjustment
           - test_mean_comparison_rates
+          - test_mean_test_rates
           - test_methods_disagree
           - test_metric_gate_rates
           - test_metric_role_rates

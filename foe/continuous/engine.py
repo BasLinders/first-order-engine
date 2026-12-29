@@ -26,6 +26,7 @@ from foe.continuous._types import _finite_or_none
 from foe.continuous.paths import _run_gamma_path, _run_heuristic_path
 from foe.continuous import gamma as _gamma
 from foe.continuous import gamma_means as _gamma_means
+from foe.continuous import mean_test as _mean_test
 from foe.continuous import monetary as _monetary
 from foe.continuous import negbin as _negbin
 from foe.continuous import outliers as _outliers
@@ -416,6 +417,10 @@ class ContinuousMetricEngine:
     unit), both routes are replaced by the delta-method test of the ratio of
     totals per variant (``ratio_test_from_sums`` gives it from six sums per
     variant); it can add insufficient_variance and relative_interval_unbounded.
+
+    ``mean_test_from_sums`` tests a mean per visitor (revenue per visitor) from sums per variant,
+    without the rows: the lognormal test of means when the lognormality check passes, Welch's
+    test otherwise. It returns one ``MeanTestResult`` per challenger.
     """
 
     # ------------------------------------------------------------------ #
@@ -480,6 +485,7 @@ class ContinuousMetricEngine:
 
     run_comparison_suite = staticmethod(run_comparison_suite)
     ratio_test_from_sums = staticmethod(_ratio.ratio_test_from_sums)
+    mean_test_from_sums = staticmethod(_mean_test.mean_test_from_sums)
 
     # ------------------------------------------------------------------ #
     # Path implementations
