@@ -185,8 +185,8 @@ class AnalysisSettings(FoeModel):
     route: Optional[MeanRoute] = Field(
         default=None,
         description=(
-            "Bayesian model of means: the model used, normal on the values or the hurdle "
-            "model on the logs of the positive values."
+            "Means: the model or test used. normal: the values (Bayesian), Welch's test (fixed). "
+            "lognormal: a share of positive values with lognormal sizes."
         ),
     )
     n_samples: Optional[int] = Field(default=None, description="Monte Carlo draws.")
@@ -224,7 +224,7 @@ class AnalysisSettings(FoeModel):
     metric_kind: Optional[MetricKind] = Field(
         default=None,
         description=(
-            "What a sequential test of sums compared: a mean per unit, a ratio, or a mean "
+            "What a test of sums compared: a mean per unit, a ratio, or a mean "
             "adjusted for a pre-period covariate."
         ),
     )

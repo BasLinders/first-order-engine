@@ -56,6 +56,7 @@ from foe.core.models.continuous import (
     TwoPartResult,
     ContinuousMetricResult,
 )
+from foe.core.models.means import MeanSums, MeanTestResult, RouteReason
 from foe.core.models.sequential import (
     SequentialDataPoint,
     SequentialConfig,
@@ -187,6 +188,9 @@ __all__ = [
     "PairwiseComparisonResult",
     "RatioSums",
     "MeanComparison",
+    "MeanSums",
+    "MeanTestResult",
+    "RouteReason",
     "GammaPosthocResult",
     "OutlierDetectionResult",
     "TwoPartResult",

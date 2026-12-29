@@ -117,6 +117,34 @@ reached up to 1.3 times the tolerance. A skewness estimated from a history of a 
 metric is too low until the history has drawn the tail, so the size is then a lower bound
 ([derivation note](dev/derivations/tail-sample-size.md)).
 
+## Revenue per visitor from sums
+
+`ContinuousMetricEngine.mean_test_from_sums` tests a mean per visitor without the rows, from sums a
+query can compute per variant:
+
+```python
+from foe.core.models import MeanSums
+
+control = MeanSums(
+    label="A", units=20000, positive_units=1000, sum=51200.0, sum_sq=5.9e6,
+    sum_log=3580.0, sum_log_sq=13500.0, sum_log_cube=53100.0, sum_log_fourth=216000.0,
+)
+ContinuousMetricEngine.mean_test_from_sums([control, challenger], kpi="revenue")
+```
+
+`units` counts every visitor and `positive_units` the buyers. The sums are over each visitor's
+total, so a visitor with two orders adds (y₁ + y₂)² to `sum_sq`; the logs are natural logs of the
+positive totals. The test is the lognormal test of means when every variant's positive totals pass
+the lognormality check, and Welch's test otherwise; `route` and `route_reason` say which and why.
+Without the four sums of logs it is always Welch's test. Naming a `route` skips the check: decide
+that before seeing the data.
+
+Measured with equal means at a nominal 5%, 5% buyers and 10,000 or 80,000 control visitors
+(calibration module `test_mean_test_rates`): at most 5.6% on lognormal spend. On spend that is not
+lognormal, at most 5.4% with equal arms and 7.6% with a challenger a quarter of the control's size,
+nearly all of it finding the smaller arm worse. Split revenue tests equally
+([design note](dev/design/continuous-primary.md), §4).
+
 ## Orders of the same buyer
 
 Per transaction, a revenue export has one row per order, and a buyer with several orders adds
