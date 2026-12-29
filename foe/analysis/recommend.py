@@ -8,7 +8,7 @@ read back from JSON.
 
 Rules per challenger (note section 4):
 
-- fixed, exact: significant with a higher rate: ship; otherwise do_not_ship (a significant
+- fixed, exact: significant with a higher rate (or mean per visitor, A12): ship; otherwise do_not_ship (a significant
   lower rate sets harm_shown). With a look_id (repeated looks), every challenger is
   continue_collecting_data.
 - bayesian: P(beat control) >= 0.95 ** (1 / k) for k challengers: ship; <= 0.10:
@@ -42,6 +42,7 @@ above_rope is reported, not required.
 
 from typing import List, Optional, Tuple
 
+from foe.analysis.means import difference, is_mean, order_key
 from foe.core.models import (
     AlternativeHypothesis,
     AnalysisMethod,
@@ -54,6 +55,7 @@ from foe.core.models import (
     GroupSequentialStatus,
     GroupSequentialTrajectory,
     GuardrailOutcome,
+    MeanTestResult,
     Recommendation,
     RecommendedAction,
     RiskFlag,
@@ -85,18 +87,17 @@ def recommend(result: AnalysisResult) -> Recommendation:
 
     Returns:
         Recommendation: ``action``; ``variants`` (the challengers it applies to, for ship
-        ordered by observed rate, highest first, which is not a ranking); ``by_variant`` in
+        ordered by observed rate, or for a mean by its estimated difference, highest first,
+        which is not a ranking); ``by_variant`` in
         arm order with ``harm_shown`` and the evidence; ``blocking_flags`` (gating flags that
         forced investigate_data_quality); ``caveats`` (the diagnostic flags); ``rationale``.
         Whether to roll back a harmful challenger, run longer, or act on a caveat is the
         caller's decision.
     """
-    control = result.arms[0]
     k = len(result.comparisons)
     rows: List[Tuple[VariantRecommendation, str]] = []
     for i, comparison in enumerate(result.comparisons):
-        arm = result.arms[i + 1]
-        rows.append(_one(result, i, comparison, arm.rate - control.rate, k))
+        rows.append(_one(result, i, comparison, difference(result, i), k))
     held_by_guardrail = False
     if result.rope is not None and not _holds_all(result):
         rows = [_roped(result, i, row, text) for i, (row, text) in enumerate(rows)]
@@ -120,9 +121,10 @@ def recommend(result: AnalysisResult) -> Recommendation:
         action = next(a for a in _PRECEDENCE if any(r.action == a for r in by_variant))
         variants = [r.variant for r in by_variant if r.action == action]
         if action == _A.SHIP:
-            rate = {arm.label: arm.rate for arm in result.arms}
-            variants.sort(key=lambda v: -rate[v])
-        lead = _lead(action, variants, _inside(result, variants))
+            key = {arm.label: order_key(result, i) for i, arm in enumerate(result.arms[1:])}
+            variants.sort(key=lambda v: -key[v])
+        lead = _lead(action, variants, _inside(result, variants),
+                     "estimated mean" if is_mean(result) else "observed rate")
     sentences = [lead] + [text for _, text in rows]
     if result.rope is not None and _one_sided(result):
         sentences.append(
@@ -151,14 +153,15 @@ def recommend(result: AnalysisResult) -> Recommendation:
     )
 
 
-def _lead(action: RecommendedAction, variants: List[str], inside: bool = False) -> str:
+def _lead(action: RecommendedAction, variants: List[str], inside: bool = False,
+          ordered_by: str = "observed rate") -> str:
     names = _join(variants)
     if action == _A.SHIP:
         if len(variants) == 1:
             return f"Ship {names}."
         return (
             f"Ship one of {names}: each beat the control, but they were not compared with "
-            "each other, so the order (by observed rate) is not a ranking."
+            f"each other, so the order (by {ordered_by}) is not a ranking."
         )
     if action == _A.STOP_AND_ROLLBACK:
         return f"Stop and roll back {names}."
@@ -353,7 +356,7 @@ def _fixed(
     c,
     diff: float,
 ) -> Tuple[VariantRecommendation, str]:
-    assert isinstance(c, (FrequentistResult, BoschlooResult))
+    assert isinstance(c, (FrequentistResult, BoschlooResult, MeanTestResult))
     settings = c.analysis_settings
     level = settings.alpha_per_comparison
     if level is None:
@@ -397,14 +400,15 @@ def _fixed(
             f"{planned.value}; keep collecting data and analyse at the planned sample with the "
             "planned method."
         )
+    what = "mean per visitor" if isinstance(c, MeanTestResult) else "rate"
     alternative = settings.alternative or AlternativeHypothesis.TWO_SIDED
     better = c.is_significant and diff > 0 and alternative != AlternativeHypothesis.LESS
     worse = c.is_significant and diff < 0 and alternative != AlternativeHypothesis.GREATER
     if better:
-        action, text = _A.SHIP, f"{name}: its rate is higher than the control's ({p})."
+        action, text = _A.SHIP, f"{name}: its {what} is higher than the control's ({p})."
     elif worse:
         action = _A.DO_NOT_SHIP
-        text = f"{name}: its rate is lower than the control's ({p}); harm shown."
+        text = f"{name}: its {what} is lower than the control's ({p}); harm shown."
     else:
         action = _A.DO_NOT_SHIP
         text = (

@@ -177,9 +177,18 @@
       ],
       "title": "LiftPriorSettings",
       "type": "object"
+    },
+    "MeanRoute": {
+      "description": "The model a Bayesian analysis of means used (roadmap B2,\ndocs/dev/derivations/sequential-means.md, section 6).\n\nNORMAL\n    The values are modelled as normal with a Normal-Inverse-chi^2 prior: under the\n    reference prior each arm's mean is t(n - 1) around its sample mean with scale s / sqrt(n).\nLOGNORMAL\n    A hurdle model: the share of units with a positive value (Beta posterior, per visitor)\n    times the mean of the positive values, whose logs are modelled as normal; the mean is\n    p exp(mu + sigma^2 / 2). Taken when every arm's positive values look lognormal.",
+      "enum": [
+        "normal",
+        "lognormal"
+      ],
+      "title": "MeanRoute",
+      "type": "string"
     }
   },
-  "description": "Options of ``method=\"bayesian\"`` (``BayesianEngine.run_probability_analysis``).\nThe priors take the settings models or the engine's ``BetaPrior``, ``LiftPrior`` and\n``History``.",
+  "description": "Options of ``method=\"bayesian\"`` (``BayesianEngine.run_probability_analysis``, or for a mean\nper visitor ``run_mean_analysis_from_sums``).\nThe priors take the settings models or the engine's ``BetaPrior``, ``LiftPrior`` and\n``History``.",
   "properties": {
     "beta_prior": {
       "anyOf": [
@@ -191,7 +200,7 @@
         }
       ],
       "default": null,
-      "description": "Beta prior of every arm's rate; None: Beta(1, 1)."
+      "description": "Beta prior of every arm's rate (a mean: of its share of visitors with a positive total); None: Beta(1, 1)."
     },
     "history": {
       "anyOf": [
@@ -203,7 +212,7 @@
         }
       ],
       "default": null,
-      "description": "History of the metric, split between the arms by visitors; None: none."
+      "description": "History of the metric, split between the arms by visitors; None: none. Rates only."
     },
     "lift_prior": {
       "anyOf": [
@@ -223,6 +232,18 @@
       "exclusiveMinimum": 0,
       "title": "N Samples",
       "type": "integer"
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MeanRoute"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A mean per visitor only. normal or lognormal: the model; None: lognormal when every arm passes the lognormality check, normal otherwise."
     },
     "seed": {
       "anyOf": [

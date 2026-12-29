@@ -27,6 +27,7 @@ from foe.core.models import (
     GroupSequentialStatus,
     GroupSequentialTrajectory,
     GuardrailOutcome,
+    MeanTestResult,
     MetricGate,
     MetricRole,
     MetricSpec,
@@ -99,7 +100,7 @@ def primary_rejects(result: AnalysisResult) -> List[bool]:
     """
     out = []
     for c in result.comparisons:
-        if isinstance(c, (FrequentistResult, BoschlooResult)):
+        if isinstance(c, (FrequentistResult, BoschlooResult, MeanTestResult)):
             out.append(bool(c.is_significant))
         elif isinstance(c, SequentialTrajectory):
             out.append(any(look.status in (SequentialStatus.WINNER,

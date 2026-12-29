@@ -9,7 +9,7 @@ one-sided error per comparison, tau.
 - tau: alpha per comparison / 2 for a two-sided fixed or exact primary, alpha per comparison
   for a one-sided one, 1 - 0.95 ** (1 / k) for the Bayesian primary.
 - Fixed and exact verdict: benefit when p < 2 tau (two-sided; p < tau one-sided "greater") with
-  a higher rate; harm likewise with a lower rate (one-sided "less"); none otherwise.
+  a higher rate or mean; harm likewise with a lower one (one-sided "less"); none otherwise.
 - Bayesian verdict: benefit when P(beat control) >= 1 - tau, harm when <= tau, none otherwise.
 - untestable when the comparison has insufficient_variance; it is not compared.
 
@@ -19,6 +19,7 @@ continue_collecting_data whatever the data show).
 
 from typing import List, Tuple
 
+from foe.analysis.means import difference
 from foe.analysis.recommend import bayes_level
 from foe.core.models import (
     AlternativeHypothesis,
@@ -29,6 +30,7 @@ from foe.core.models import (
     Evidence,
     EvidenceKind,
     FrequentistResult,
+    MeanTestResult,
     RiskFlag,
     Verdict,
     VerdictKind,
@@ -55,8 +57,8 @@ def tail_level(result: AnalysisResult) -> float:
 
 
 def verdict(comparison, diff: float, tau: float, path: str) -> Tuple[VerdictKind, Evidence]:
-    """One comparison's verdict at tau, and the value it rests on. diff: challenger rate minus
-    control rate. path: the comparison's path in the result, e.g. 'sensitivity[0].comparisons[1]'."""
+    """One comparison's verdict at tau, and the value it rests on. diff: challenger minus
+    control, for its sign. path: the comparison's path in the result, e.g. 'sensitivity[0].comparisons[1]'."""
     if isinstance(comparison, BayesianResult):
         p = comparison.prob_beat_control
         evidence = Evidence(kind=EvidenceKind.PROBABILITY_BEATS_CONTROL, value=p,
@@ -68,7 +70,7 @@ def verdict(comparison, diff: float, tau: float, path: str) -> Tuple[VerdictKind
         if p <= tau:
             return _V.HARM, evidence
         return _V.NONE, evidence
-    assert isinstance(comparison, (FrequentistResult, BoschlooResult))
+    assert isinstance(comparison, (FrequentistResult, BoschlooResult, MeanTestResult))
     alternative = comparison.analysis_settings.alternative or AlternativeHypothesis.TWO_SIDED
     two_sided = alternative == AlternativeHypothesis.TWO_SIDED
     threshold = 2.0 * tau if two_sided else tau
@@ -88,12 +90,11 @@ def verdict(comparison, diff: float, tau: float, path: str) -> Tuple[VerdictKind
 def verdicts(result: AnalysisResult, comparisons: list, index: int) -> List[Verdict]:
     """The verdicts of sensitivity check ``index`` (its ``comparisons``) against the primary."""
     tau = tail_level(result)
-    control = result.arms[0].rate
     out = []
     for i, (primary, check) in enumerate(zip(result.comparisons, comparisons)):
-        diff = result.arms[i + 1].rate - control
-        mine, _ = verdict(primary, diff, tau, f"comparisons[{i}]")
-        theirs, evidence = verdict(check, diff, tau, f"sensitivity[{index}].comparisons[{i}]")
+        mine, _ = verdict(primary, difference(result, i), tau, f"comparisons[{i}]")
+        theirs, evidence = verdict(check, difference(result, i, check), tau,
+                                   f"sensitivity[{index}].comparisons[{i}]")
         untestable = _V.UNTESTABLE in (mine, theirs)
         out.append(Verdict(
             variant=result.arms[i + 1].label, verdict=theirs, primary_verdict=mine,

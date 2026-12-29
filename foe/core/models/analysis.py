@@ -16,6 +16,7 @@ from foe.core.models.base import SCHEMA_VERSION, FoeModel, SchemaVersion
 from foe.core.models.bayesian import BayesianResult
 from foe.core.models.flags import RiskFlags
 from foe.core.models.frequentist import BoschlooResult, FrequentistResult
+from foe.core.models.means import MeanTestResult
 from foe.core.models.methods import AnalysisMethod
 from foe.core.models.exposure import ComplierEffect
 from foe.core.models.trigger import DilutedEffect
@@ -32,6 +33,7 @@ from foe.core.models.plan import PlanCheck
 from foe.core.models.recommendation import Recommendation
 from foe.core.models.sensitivity import Verdict
 from foe.core.models.rows import SrmCheck
+from foe.core.models.sequential_options import MetricKind
 from foe.core.models.settings import AnalysisSettings
 from foe.core.models.trajectory import GroupSequentialTrajectory, SequentialTrajectory
 
@@ -45,8 +47,23 @@ class ArmSummary(FoeModel):
 
     label: str
     visitors: int
-    conversions: int
-    rate: float = Field(..., description="conversions / visitors.")
+    conversions: int = Field(
+        ..., description="Converted visitors; for a mean, visitors with a positive total."
+    )
+    rate: float = Field(
+        ...,
+        description="conversions / visitors, also when the primary is a mean (then not the primary).",
+    )
+    total: Optional[float] = Field(
+        default=None, description="Sum of the visitors' totals; None for a conversion primary."
+    )
+    mean: Optional[float] = Field(
+        default=None,
+        description=(
+            "total / visitors, the sample mean; None for a conversion primary. On the lognormal "
+            "route the comparison's estimates are the model's and differ from it."
+        ),
+    )
 
 
 Comparison = Union[
@@ -55,6 +72,7 @@ Comparison = Union[
     BayesianResult,
     SequentialTrajectory,
     GroupSequentialTrajectory,
+    MeanTestResult,
 ]
 
 RESULT_FOR = {
@@ -64,6 +82,14 @@ RESULT_FOR = {
     AnalysisMethod.SEQUENTIAL: SequentialTrajectory,
     AnalysisMethod.GROUP_SEQUENTIAL: GroupSequentialTrajectory,
 }
+
+
+def _wrong_types(method: AnalysisMethod, comparisons: list, allowed: tuple) -> None:
+    wrong = [type(c).__name__ for c in comparisons if not isinstance(c, allowed)]
+    if wrong or len({type(c) for c in comparisons}) > 1:
+        names = " or ".join(t.__name__ for t in allowed)
+        raise ValueError(f"method {method.value!r} returns {names}, got "
+                         f"{wrong or [type(c).__name__ for c in comparisons]}.")
 
 
 class SensitivityCheck(FoeModel):
@@ -85,10 +111,10 @@ class SensitivityCheck(FoeModel):
 
     @model_validator(mode="after")
     def _check_comparisons(self) -> "SensitivityCheck":
-        target = RESULT_FOR[self.method]
-        wrong = [type(c).__name__ for c in self.comparisons if not isinstance(c, target)]
-        if wrong:
-            raise ValueError(f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
+        allowed = (RESULT_FOR[self.method],)
+        if self.method == AnalysisMethod.FIXED:
+            allowed += (MeanTestResult,)
+        _wrong_types(self.method, self.comparisons, allowed)
         if len(self.verdicts) != len(self.comparisons):
             raise ValueError("verdicts must have one entry per comparison.")
         return self
@@ -110,13 +136,21 @@ class AnalysisResult(FoeModel):
     """
 
     method: AnalysisMethod
+    metric_kind: Optional[MetricKind] = Field(
+        default=None,
+        description=(
+            "mean: the primary is a mean per visitor (analyze(values=...)); None: a conversion "
+            "rate."
+        ),
+    )
     arms: List[ArmSummary] = Field(..., min_length=2, description="Control first.")
     srm: SrmCheck
     comparisons: List[Comparison] = Field(
         ...,
         min_length=1,
         description=(
-            "One per challenger, in arm order: FrequentistResult (fixed), BoschlooResult "
+            "One per challenger, in arm order: FrequentistResult (fixed), MeanTestResult (fixed, "
+            "for a mean per visitor), BoschlooResult "
             "(exact), BayesianResult (bayesian), SequentialTrajectory (sequential) or "
             "GroupSequentialTrajectory (group_sequential)."
         ),
@@ -182,9 +216,9 @@ class AnalysisResult(FoeModel):
     @model_validator(mode="after")
     def _check_comparisons(self) -> "AnalysisResult":
         target = RESULT_FOR[self.method]
-        wrong = [type(c).__name__ for c in self.comparisons if not isinstance(c, target)]
-        if wrong:
-            raise ValueError(f"method {self.method.value!r} returns {target.__name__}, got {wrong}.")
+        if self.metric_kind == MetricKind.MEAN and self.method == AnalysisMethod.FIXED:
+            target = MeanTestResult
+        _wrong_types(self.method, self.comparisons, (target,))
         if len(self.comparisons) != len(self.arms) - 1:
             raise ValueError("comparisons must have one entry per challenger.")
         return self

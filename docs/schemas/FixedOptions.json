@@ -9,9 +9,18 @@
       ],
       "title": "AlternativeHypothesis",
       "type": "string"
+    },
+    "MeanRoute": {
+      "description": "The model a Bayesian analysis of means used (roadmap B2,\ndocs/dev/derivations/sequential-means.md, section 6).\n\nNORMAL\n    The values are modelled as normal with a Normal-Inverse-chi^2 prior: under the\n    reference prior each arm's mean is t(n - 1) around its sample mean with scale s / sqrt(n).\nLOGNORMAL\n    A hurdle model: the share of units with a positive value (Beta posterior, per visitor)\n    times the mean of the positive values, whose logs are modelled as normal; the mean is\n    p exp(mu + sigma^2 / 2). Taken when every arm's positive values look lognormal.",
+      "enum": [
+        "normal",
+        "lognormal"
+      ],
+      "title": "MeanRoute",
+      "type": "string"
     }
   },
-  "description": "Options of ``method=\"fixed\"``: the score test of ``FrequentistEngine.run_synthesis``.",
+  "description": "Options of ``method=\"fixed\"``: the score test of ``FrequentistEngine.run_synthesis``, or for a\nmean per visitor ``ContinuousMetricEngine.mean_test_from_sums``.",
   "properties": {
     "alternative": {
       "$ref": "#/$defs/AlternativeHypothesis",
@@ -33,8 +42,20 @@
         }
       ],
       "default": 1.0,
-      "description": "Variance factor φ (see ExperimentInput.reduction_factor).",
+      "description": "Variance factor φ (see ExperimentInput.reduction_factor); rates only.",
       "title": "Reduction Factor"
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MeanRoute"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A mean per visitor only. normal: Welch's test; lognormal: the lognormal test of means; None: the lognormal test when every arm passes the lognormality check, Welch's otherwise."
     }
   },
   "title": "FixedOptions",

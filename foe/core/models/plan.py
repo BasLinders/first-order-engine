@@ -15,7 +15,7 @@ mixture sequential test.
 import hashlib
 import json
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pydantic import Field, field_validator, model_validator
 
@@ -25,6 +25,7 @@ from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON, AnalysisMethod
 from foe.core.models.metrics import MetricGate, MetricRole, MetricSpec, RopeSettings
 from foe.core.models.settings import Correction
 from foe.core.models.options import OPTIONS_FOR, MethodOptions, SequentialOptions
+from foe.core.models.sequential_options import MetricKind
 
 _METHOD_OF = {cls: method for method, cls in OPTIONS_FOR.items()}
 
@@ -86,6 +87,13 @@ class AnalysisPlan(FoeModel):
     primary_metric: str = Field(
         ..., min_length=1, description="The metric analyze() decides on (analyze(metric=...))."
     )
+    metric_kind: Optional[MetricKind] = Field(
+        default=None,
+        description=(
+            "mean: the primary is a mean per visitor (analyze(values=...)); None: a conversion "
+            "rate."
+        ),
+    )
     variants: List[str] = Field(..., min_length=2, description="Variant labels, control first.")
     expected_split: Optional[List[float]] = Field(
         default=None, description="Planned traffic weights per variant; None: equal."
@@ -113,7 +121,8 @@ class AnalysisPlan(FoeModel):
         default=None,
         gt=0.0,
         description=(
-            "Minimum detectable effect, an absolute difference in rate; recorded (checked "
+            "Minimum detectable effect, an absolute difference in rate, or in the metric's unit "
+            "for a mean; recorded (checked "
             "against tau = mde² for the sequential method)."
         ),
     )
@@ -232,6 +241,12 @@ class AnalysisPlan(FoeModel):
                 f"method {method.value!r} takes no planned_visitors; its horizon is "
                 "max_visitors in its options."
             )
+        check_metric_kind(
+            self.metric_kind, [(method, self.options)] +
+            [(c.method, c.options) for c in self.sensitivity],
+        )
+        if self.metric_kind is not None and (self.exposure or self.trigger):
+            raise ValueError("exposure and trigger are for a conversion primary.")
         _check_metrics(self.primary_metric, self.metrics, self.metric_correction)
         if (
             isinstance(self.options, SequentialOptions)
@@ -265,6 +280,32 @@ METRIC_CORRECTIONS = (
     Correction.E_BH,
     Correction.NONE,
 )
+
+
+_MEAN_METHODS = (AnalysisMethod.FIXED, AnalysisMethod.BAYESIAN)
+
+
+def check_metric_kind(
+    kind: Optional[MetricKind], methods: Sequence[Tuple[AnalysisMethod, MethodOptions]]
+) -> None:
+    """Refuses methods and options that do not apply to the primary's kind: for a mean per visitor
+    the methods without a test here and the options of rates, for a rate a mean's ``route``."""
+    if kind not in (None, MetricKind.MEAN):
+        raise ValueError(f"metric_kind {kind.value!r} cannot be the primary; use 'mean' or None.")
+    for method, options in methods:
+        if kind is None:
+            if getattr(options, "route", None) is not None:
+                raise ValueError("route is for a mean per visitor (analyze(values=...)).")
+            continue
+        if method not in _MEAN_METHODS:
+            raise ValueError(
+                f"method {method.value!r} does not take a mean per visitor; use "
+                + " or ".join(m.value for m in _MEAN_METHODS) + "."
+            )
+        if getattr(options, "reduction_factor", 1.0) != 1.0:
+            raise ValueError("reduction_factor does not apply to a mean per visitor.")
+        if getattr(options, "history", None) is not None:
+            raise ValueError("history is of a conversion rate; it does not apply to a mean.")
 
 
 def _check_metrics(
@@ -342,4 +383,5 @@ class PlanCheck(FoeModel):
         return self
 
 
-__all__ = ["METRIC_CORRECTIONS", "AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck"]
+__all__ = ["METRIC_CORRECTIONS", "AnalysisPlan", "PlanCheck", "PlanDeviation", "PlannedCheck",
+           "check_metric_kind"]

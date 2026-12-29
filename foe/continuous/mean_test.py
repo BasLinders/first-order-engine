@@ -42,6 +42,7 @@ from foe.core.models import (
     RiskFlag,
     RouteReason,
 )
+from foe.core.models.means import interval_side
 from foe.core.models.settings import echo
 from foe.core.settings_echo import peeking_flags
 from foe.core.wording import fmt_p_value
@@ -177,8 +178,7 @@ def _conclusion(kpi: str, label: str, control: str, route: MeanRoute, pair: _Pai
     against = f", tested at {level:.4g} because of the other challengers" if corrected else ""
     found = f"the {TEST_NAMES[route]} ({fmt_p_value(pair.p_value)}{against})"
     if significant:
-        # The side of the interval, which is the test's; a two-sided interval excludes 0.
-        up = pair.ci_diff[0] >= 0 if alternative == _TWO else alternative == _GREATER
+        up = interval_side(pair.ci_diff) > 0
         return (
             f"Significant difference: {found} finds that '{label}' has a "
             f"{'higher' if up else 'lower'} mean {kpi} per visitor than '{control}'."

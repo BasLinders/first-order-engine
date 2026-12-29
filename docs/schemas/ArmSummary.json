@@ -2,12 +2,34 @@
   "description": "One arm's counts, as analysed.",
   "properties": {
     "conversions": {
+      "description": "Converted visitors; for a mean, visitors with a positive total.",
       "title": "Conversions",
       "type": "integer"
     },
     "label": {
       "title": "Label",
       "type": "string"
+    },
+    "mean": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "total / visitors, the sample mean; None for a conversion primary. On the lognormal route the comparison's estimates are the model's and differ from it.",
+      "title": "Mean"
     },
     "rate": {
       "anyOf": [
@@ -23,8 +45,29 @@
           "type": "string"
         }
       ],
-      "description": "conversions / visitors.",
+      "description": "conversions / visitors, also when the primary is a mean (then not the primary).",
       "title": "Rate"
+    },
+    "total": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the visitors' totals; None for a conversion primary.",
+      "title": "Total"
     },
     "visitors": {
       "title": "Visitors",

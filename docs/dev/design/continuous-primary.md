@@ -1,8 +1,9 @@
 # A continuous primary in `analyze()` (roadmap item A12)
 
-Status: decided 2026-12-29; decisions in §11. **Work package 1 (§10), the fixed test from sums, is
-implemented**: `ContinuousMetricEngine.mean_test_from_sums`, with `MeanSums` and `MeanTestResult`.
-`analyze()` does not take a mean yet. Settled during implementation:
+Status: decided 2026-12-29; decisions in §11. **Work packages 1 and 2 (§10) are implemented**:
+the fixed test from sums (`ContinuousMetricEngine.mean_test_from_sums`, with `MeanSums` and
+`MeanTestResult`) and `analyze(values=...)` with `ArmValues` for the fixed and Bayesian methods. The
+sequential methods refuse a mean until package 3. Settled during implementation:
 
 - **The result's fields are named as the other comparisons of `analyze()`** (`variant_label`,
   `control_label`, `ci_diff`, `uplift`, `ci_relative`), not as `MeanComparison`'s, so a caller reads
@@ -16,6 +17,13 @@ implemented**: `ContinuousMetricEngine.mean_test_from_sums`, with `MeanSums` and
   5.6%; on the other shapes at most 5.4% with equal arms and 7.6% with a challenger a quarter of
   the control. Any of three challengers (Bonferroni): at most 4.4% with equal arms and 7.1% with
   quarter-size challengers.
+- **Direction** (§7) is the side of 0 the fixed test's interval lies on (its midpoint), and for
+  the Bayesian method the posterior mean of the difference. An interval's end is not used alone:
+  with simulated draws it can fall a rounding across 0 while the test rejects.
+- **Without a positive control mean** the relative effect has no interval: a relative ROPE is
+  `inconclusive`, a relative guardrail is refused, and the difference scale works as usual.
+- **The missing-logs rule (decision 3) covers the sensitivity checks** a plan names as well.
+- **A plan for a mean** also refuses `reduction_factor`, `history`, `exposure` and `trigger`.
 
 ## 1. Goal
 

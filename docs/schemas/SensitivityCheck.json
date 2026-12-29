@@ -2397,6 +2397,277 @@
       "title": "MeanRoute",
       "type": "string"
     },
+    "MeanTestResult": {
+      "description": "One challenger's mean per visitor against the control's, tested at a fixed horizon.\n\n``route`` names the test: \"normal\" is Welch's test of the sample means, \"lognormal\" the\ngeneralized test of the means under a share of buyers and a lognormal spend per buyer. On the\nroute \"lognormal\" ``mean`` and ``control_mean`` are that model's estimates, not the sample\nmeans. ``p_value`` is not adjusted for the number of challengers: ``is_significant`` compares\nit with ``analysis_settings.alpha_per_comparison``, and the intervals are at that level.",
+      "properties": {
+        "absolute_diff": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "mean - control_mean",
+          "title": "Absolute Diff"
+        },
+        "analysis_settings": {
+          "$ref": "#/$defs/AnalysisSettings"
+        },
+        "check_p_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Smallest p-value over the arms of the normality check on the logs of the positive totals; None when it was not or could not be made.",
+          "title": "Check P Value"
+        },
+        "ci_diff": {
+          "description": "Interval for the difference at alpha_per_comparison. One-sided tests have an unbounded side, as in FrequentistResult; (-inf, inf) without a variance.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ],
+                  "type": "string"
+                }
+              ]
+            }
+          ],
+          "title": "Ci Diff",
+          "type": "array"
+        },
+        "ci_relative": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ],
+                      "type": "string"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Interval for uplift, at the same level and direction. (-inf, inf) when the control mean is too imprecise to bound a ratio (relative_interval_unbounded). None when uplift is None.",
+          "title": "Ci Relative"
+        },
+        "ci_relative_method": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "'fieller' or 'generalized' (route lognormal); None without ci_relative.",
+          "title": "Ci Relative Method"
+        },
+        "conclusion": {
+          "title": "Conclusion",
+          "type": "string"
+        },
+        "control_label": {
+          "title": "Control Label",
+          "type": "string"
+        },
+        "control_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "The control's estimated mean per visitor.",
+          "title": "Control Mean"
+        },
+        "is_significant": {
+          "title": "Is Significant",
+          "type": "boolean"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "description": "The challenger's estimated mean per visitor.",
+          "title": "Mean"
+        },
+        "p_value": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "P Value"
+        },
+        "risk_flags": {
+          "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
+          "items": {
+            "$ref": "#/$defs/RiskFlag"
+          },
+          "title": "Risk Flags",
+          "type": "array"
+        },
+        "route": {
+          "$ref": "#/$defs/MeanRoute"
+        },
+        "route_reason": {
+          "$ref": "#/$defs/RouteReason"
+        },
+        "schema_version": {
+          "const": "1",
+          "default": "1",
+          "description": "Result contract version; see docs/stability.md.",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "uplift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Relative lift (absolute_diff / control_mean). None when the control mean is not positive, where a relative lift has no meaning.",
+          "title": "Uplift"
+        },
+        "variant_label": {
+          "title": "Variant Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "variant_label",
+        "control_label",
+        "route",
+        "route_reason",
+        "mean",
+        "control_mean",
+        "absolute_diff",
+        "uplift",
+        "p_value",
+        "is_significant",
+        "ci_diff",
+        "conclusion",
+        "analysis_settings"
+      ],
+      "title": "MeanTestResult",
+      "type": "object"
+    },
     "MetricGate": {
       "description": "How the secondary metrics depend on the primary (roadmap item C2.2; derivation note\ndocs/dev/derivations/multiplicity.md, section 5.2).\n\n``serial``: the secondaries are tested only when every challenger's primary test rejects;\nthe familywise error rate over the primary and the secondaries together is then at most\nalpha. ``none``: the secondaries are tested whatever the primary shows, each family at alpha\non its own (up to 2 alpha over both).",
       "enum": [
@@ -2508,6 +2779,18 @@
       ],
       "title": "RopeSettings",
       "type": "object"
+    },
+    "RouteReason": {
+      "description": "Why a test of means took its route.\n\nGIVEN\n    The caller named the route.\nCHECK_PASSED\n    Every arm's positive totals look lognormal: the lognormal test.\nCHECK_FAILED\n    Some arm's positive totals do not: Welch's test.\nCHECK_NOT_POSSIBLE\n    An arm has a negative total, too few positive ones (fewer than 8) or positive totals that\n    are all equal: Welch's test.\nNO_LOG_SUMS\n    The sums of logs were not given: Welch's test.",
+      "enum": [
+        "given",
+        "check_passed",
+        "check_failed",
+        "check_not_possible",
+        "no_log_sums"
+      ],
+      "title": "RouteReason",
+      "type": "string"
     },
     "SequentialLook": {
       "description": "One look (date) of a mixture sequential test (mSPRT).",
@@ -2949,6 +3232,9 @@
           },
           {
             "$ref": "#/$defs/GroupSequentialTrajectory"
+          },
+          {
+            "$ref": "#/$defs/MeanTestResult"
           }
         ]
       },
