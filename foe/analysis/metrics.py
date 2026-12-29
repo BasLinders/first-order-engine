@@ -28,6 +28,7 @@ from foe.core.models import (
     GroupSequentialTrajectory,
     GuardrailMetric,
     GuardrailOutcome,
+    MeanTestResult,
     MetricDirection,
     MetricEffect,
     RiskFlag,
@@ -49,7 +50,9 @@ _TRAJECTORIES = (
     SequentialTrajectory, GroupSequentialTrajectory, SequentialMeanTrajectory,
     GroupSequentialMeanTrajectory,
 )
-_ONE_COMPARISON = (FrequentistResult, BoschlooResult, BayesianResult) + _TRAJECTORIES
+_ONE_COMPARISON = (
+    FrequentistResult, BoschlooResult, BayesianResult, MeanTestResult,
+) + _TRAJECTORIES
 # Tolerance when comparing a source's level with the primary's.
 _LEVEL_TOL = 1e-9
 
@@ -76,7 +79,7 @@ def read(result: Any, scale: EffectScale, name: str) -> Source:
 
     Takes an ``AnalysisResult``, a ``ContinuousMetricResult``, a list of ``MetricEffect`` (taken
     as given, on ``scale``), or a list of comparisons of one kind: ``FrequentistResult``,
-    ``BoschlooResult``, ``BayesianResult`` or a sequential or group-sequential trajectory (of
+    ``BoschlooResult``, ``MeanTestResult``, ``BayesianResult`` or a sequential or group-sequential trajectory (of
     rates or of means).
     """
     if isinstance(result, AnalysisResult):
@@ -122,7 +125,7 @@ def _comparisons(items: list, scale: EffectScale, name: str, prefix: str,
         settings = c.analysis_settings
         alphas.add(settings.alpha)
         flags += list(c.risk_flags)
-        if isinstance(c, (FrequentistResult, BoschlooResult)):
+        if isinstance(c, (FrequentistResult, BoschlooResult, MeanTestResult)):
             effect, sided = _fixed(c, scale, name, path, rates)
         elif isinstance(c, BayesianResult):
             effect, sided = _bayesian(c, scale, path), False
@@ -144,7 +147,7 @@ def _fixed(c, scale: EffectScale, name: str, path: str,
     side, one_sided = _side(alpha_pc, settings.alternative, halve=True)
     if scale == EffectScale.DIFFERENCE:
         ci, field = c.ci_diff, f"{path}.ci_diff"
-        if isinstance(c, BoschlooResult):
+        if isinstance(c, (BoschlooResult, MeanTestResult)):
             estimate = c.absolute_diff
         elif rates is not None and c.control_label in rates:
             estimate = c.conversion_rate - rates[c.control_label]

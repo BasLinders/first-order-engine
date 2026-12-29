@@ -1,0 +1,138 @@
+{
+  "additionalProperties": false,
+  "description": "One arm's sums for ``analyze(values=...)``: MeanSums' fields without the counts, which are the\ncall's ``visitors`` and ``conversions`` (the visitors with a positive total).",
+  "properties": {
+    "negative_units": {
+      "default": 0,
+      "description": "Visitors with a negative total (refunds).",
+      "minimum": 0,
+      "title": "Negative Units",
+      "type": "integer"
+    },
+    "sum": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of the visitors' totals y.",
+      "title": "Sum"
+    },
+    "sum_log": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the natural log of y over y > 0.",
+      "title": "Sum Log"
+    },
+    "sum_log_cube": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^3 over y > 0.",
+      "title": "Sum Log Cube"
+    },
+    "sum_log_fourth": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^4 over y > 0.",
+      "title": "Sum Log Fourth"
+    },
+    "sum_log_sq": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of log(y)^2 over y > 0.",
+      "title": "Sum Log Sq"
+    },
+    "sum_sq": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Sum of y^2: each visitor's total, squared.",
+      "title": "Sum Sq"
+    }
+  },
+  "required": [
+    "sum",
+    "sum_sq"
+  ],
+  "title": "ArmValues",
+  "type": "object"
+}

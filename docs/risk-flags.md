@@ -127,7 +127,7 @@ from foe.core.models import MeanSums
 
 control = MeanSums(
     label="A", units=20000, positive_units=1000, sum=51200.0, sum_sq=5.9e6,
-    sum_log=3580.0, sum_log_sq=13500.0, sum_log_cube=53100.0, sum_log_fourth=216000.0,
+    sum_log=3580.0, sum_log_sq=13500.0, sum_log_cube=53230.0, sum_log_fourth=218270.0,
 )
 ContinuousMetricEngine.mean_test_from_sums([control, challenger], kpi="revenue")
 ```
@@ -144,6 +144,27 @@ Measured with equal means at a nominal 5%, 5% buyers and 10,000 or 80,000 contro
 lognormal, at most 5.4% with equal arms and 7.6% with a challenger a quarter of the control's size,
 nearly all of it finding the smaller arm worse. Split revenue tests equally
 ([design note](dev/design/continuous-primary.md), §4).
+
+`analyze()` takes the same sums in `values`, with `visitors` as `units` and `conversions` as
+`positive_units`, and makes the mean per visitor the primary:
+
+```python
+result = analyze(
+    variants=["A", "B"], visitors=[20000, 20000], conversions=[1000, 1040],
+    values=[
+        {"sum": 51200.0, "sum_sq": 5.9e6, "sum_log": 3580.0, "sum_log_sq": 13500.0,
+         "sum_log_cube": 53230.0, "sum_log_fourth": 218270.0},
+        {"sum": 55100.0, "sum_sq": 6.4e6, "sum_log": 3744.0, "sum_log_sq": 14190.0,
+         "sum_log_cube": 56205.0, "sum_log_fourth": 231455.0},
+    ],
+    recommend=True,
+)
+```
+
+The methods are `fixed` and `bayesian`. Read the effect from `comparisons` and the sample means from
+`arms[].mean`: `arms[].rate` is the share of buyers, which can move the other way. A plan for
+such a test has `metric_kind="mean"`. It needs the sums of logs, unless its options fix
+`route="normal"`: otherwise leaving them out after seeing the data would choose the test.
 
 ## Orders of the same buyer
 

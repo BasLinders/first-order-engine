@@ -1,6 +1,7 @@
 """
-``analyze()``: one entry point for a conversion experiment (roadmap item A4b; design note
-docs/dev/design/analyze-facade.md, section 4).
+``analyze()``: one entry point for an experiment on a conversion rate (roadmap item A4b; design
+note docs/dev/design/analyze-facade.md, section 4) or a mean per visitor (A12;
+docs/dev/design/continuous-primary.md).
 
 It runs the sample ratio mismatch check and then one method, and returns one
 ``AnalysisResult``. Every number comes from an existing engine, unchanged: the facade builds
@@ -12,6 +13,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 import pandas as pd
 
 from foe.analysis.exposure import attach_exposure
+from foe.analysis.means import as_sums, check_plan_kind, check_routes, run_means
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
 from foe.analysis.roles import attach
@@ -26,12 +28,15 @@ from foe.core.models import (
     AnalysisResult,
     AnalysisSettings,
     ArmSummary,
+    ArmValues,
     BayesianOptions,
     Correction,
     ExactOptions,
     ExperimentInput,
     GroupSequentialOptions,
+    MeanSums,
     MetricGate,
+    MetricKind,
     MetricSpec,
     Dilution,
     Exposure,
@@ -42,6 +47,7 @@ from foe.core.models import (
     SequentialOptions,
 )
 from foe.core.models.options import OPTIONS_FOR, MethodOptions
+from foe.core.models.plan import check_metric_kind
 from foe.core.models.flags import ordered_flags
 from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON
 from foe.frequentist import BoschlooEngine, FrequentistEngine
@@ -77,14 +83,17 @@ def analyze(
     metric_gate: Union[MetricGate, str, None] = None,
     exposure: Union[Exposure, Dict[str, Any], None] = None,
     dilution: Union[Dilution, Dict[str, Any], None] = None,
+    values: Optional[Sequence[Union[ArmValues, Dict[str, Any]]]] = None,
 ) -> AnalysisResult:
     """
-    Analyses one conversion metric of an A/B/n experiment: the SRM check, then ``method``.
+    Analyses one conversion metric, or with ``values`` one mean per visitor (revenue per visitor),
+    of an A/B/n experiment: the SRM check, then ``method``.
 
     Args:
         variants: Variant labels, the control first.
         visitors: Visitors per variant, in the order of ``variants``.
-        conversions: Conversions per variant, in the order of ``variants``.
+        conversions: Conversions per variant, in the order of ``variants``. With ``values``: the
+            visitors with a positive total (the buyers).
         method: ``fixed`` (score test, ``FrequentistEngine.run_synthesis``), ``exact``
             (Boschloo, ``BoschlooEngine``), ``bayesian`` (``BayesianEngine``), ``sequential``
             (mixture sequential test, ``SequentialEngine``) or ``group_sequential``
@@ -175,6 +184,19 @@ def analyze(
             triggered users differ between arms; ``trigger_complement_effect`` when the
             untriggered users differ. Only with ``fixed`` and ``exact``. With a plan that does
             not declare ``trigger``, adds ``options_changed``.
+        values: Makes the primary a mean per visitor: one ``ArmValues`` (or dict of its fields)
+            per variant, in the order of ``variants``, with the ``sum`` and ``sum_sq`` of the
+            visitors' totals, ``negative_units`` when there are refunds, and the four sums of logs
+            (``sum_log``, ``sum_log_sq``, ``sum_log_cube``, ``sum_log_fourth``). Methods ``fixed``
+            (``ContinuousMetricEngine.mean_test_from_sums``: the lognormal test of means when
+            every arm passes the lognormality check, Welch's test otherwise or without the sums
+            of logs; ``MeanTestResult``) and ``bayesian``
+            (``BayesianEngine.run_mean_analysis_from_sums``). ``route`` in their options names the
+            test instead. The arms then carry ``total`` and ``mean``, ``metric_kind`` is "mean",
+            and ``rate`` remains the share of buyers, not the primary. A plan needs
+            ``metric_kind="mean"``, and the sums of logs unless its ``route`` is "normal". Split
+            revenue tests equally: with unequal arms and a heavy tail that is not lognormal,
+            Welch's test finds the smaller arm worse too often.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -208,7 +230,11 @@ def analyze(
             For exposure: counts that do not fit the arms (more exposed users or conversions
             than the arm has) and a method other than ``fixed`` or ``exact``. For dilution:
             assigned counts that do not hold the triggered ones, and a method other than
-            ``fixed`` or ``exact``.
+            ``fixed`` or ``exact``. For ``values``: sums that no data can produce or that do not
+            fit the counts, another method or sensitivity method than ``fixed`` and ``bayesian``,
+            ``exposure``, ``dilution``, ``reduction_factor`` or ``history``, a plan for the other
+            kind of metric, and missing sums of logs where the plan or ``route`` needs them.
+            ``route`` without ``values``.
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
@@ -216,6 +242,7 @@ def analyze(
         method = AnalysisMethod(method) if method is not None else AnalysisMethod.FIXED
     else:
         plan = as_plan(plan)
+        check_plan_kind(plan, values is not None)
         if plan_hash is not None and plan_hash != plan.plan_hash():
             raise ValueError(
                 f"The plan's hash {plan.plan_hash()} differs from the recorded {plan_hash}: "
@@ -228,6 +255,8 @@ def analyze(
             chosen.expected_split, chosen.sensitivity, chosen.metric
         )
     for name, given in (("exposure", exposure), ("dilution", dilution)):
+        if given is not None and values is not None:
+            raise ValueError(f"{name} is for a conversion primary; it does not take values.")
         if given is not None and method not in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
             raise ValueError(
                 f"{name} needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
@@ -237,6 +266,8 @@ def analyze(
     alpha = _alpha(method, alpha)
     expected = _expected_split(expected_split, len(variants))
     checks = _sensitivity(method, sensitivity)
+    kind = None if values is None else MetricKind.MEAN
+    check_metric_kind(kind, [(method, opts)] + checks)
 
     data = ExperimentInput(
         visitors=list(visitors),
@@ -248,6 +279,10 @@ def analyze(
         look_id=look_id,
     )
     frame = _looks_frame(method, looks, data)
+    sums = None
+    if values is not None:
+        sums = as_sums(values, variants, data.visitors, data.conversions)
+        check_routes(sums, [opts] + [o for _, o in checks], planned=plan is not None)
 
     assigned = list(data.visitors)
     if dilution is not None:
@@ -255,7 +290,7 @@ def analyze(
         check_dilution(dilution, variants, list(data.visitors), list(data.conversions))
         assigned = list(dilution.visitors)
     srm = SRMEngine.calculate_chi_squared(assigned, expected, alpha=SRM_ALPHA)
-    comparisons = _run(method, opts, data, alpha, frame)
+    comparisons = _run(method, opts, data, alpha, frame, sums)
 
     settings = comparisons[0].analysis_settings
     plan_check = None
@@ -287,10 +322,8 @@ def analyze(
         flags += [d.flag for d in plan_check.deviations if d.flag is not None]
     result = AnalysisResult(
         method=method,
-        arms=[
-            ArmSummary(label=label, visitors=n, conversions=x, rate=x / n)
-            for label, n, x in zip(variants, data.visitors, data.conversions)
-        ],
+        metric_kind=kind,
+        arms=_arms(data, sums),
         srm=srm,
         comparisons=comparisons,
         risk_flags=ordered_flags(flags),
@@ -305,7 +338,7 @@ def analyze(
                                        AlternativeHypothesis.TWO_SIDED),
                 "reduction_factor": getattr(check_opts, "reduction_factor", 1.0),
             })
-            found = _run(check_method, check_opts, check_data, alpha, None)
+            found = _run(check_method, check_opts, check_data, alpha, None, sums)
             rows = verdicts(result, found, index)
             done.append(SensitivityCheck(
                 method=check_method, comparisons=found, verdicts=rows,
@@ -331,6 +364,15 @@ def analyze(
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result
+
+
+def _arms(data: ExperimentInput, sums: Optional[List[MeanSums]]) -> List[ArmSummary]:
+    totals = [None] * len(data.visitors) if sums is None else [s.sum for s in sums]
+    return [
+        ArmSummary(label=label, visitors=n, conversions=x, rate=x / n, total=total,
+                   mean=None if total is None else total / n)
+        for label, n, x, total in zip(data.labels, data.visitors, data.conversions, totals)
+    ]
 
 
 # --------------------------------------------------------------------- #
@@ -495,7 +537,11 @@ def _run(
     data: ExperimentInput,
     alpha: Optional[float],
     frame: Optional[pd.DataFrame],
+    sums: Optional[List[MeanSums]] = None,
 ) -> list:
+    if sums is not None:
+        return run_means(method, opts, sums, alpha, data.look_id,
+                         _lift_prior(getattr(opts, "lift_prior", None)))
     if method == AnalysisMethod.FIXED:
         return FrequentistEngine.run_synthesis(data)
     if method == AnalysisMethod.EXACT:

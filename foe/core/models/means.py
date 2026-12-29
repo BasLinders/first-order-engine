@@ -20,6 +20,31 @@ LOG_SUMS = ("sum_log", "sum_log_sq", "sum_log_cube", "sum_log_fourth")
 _ROUNDING = 1e-9
 
 
+class ArmValues(FoeModel):
+    """
+    One arm's sums for ``analyze(values=...)``: MeanSums' fields without the counts, which are the
+    call's ``visitors`` and ``conversions`` (the visitors with a positive total).
+    """
+
+    model_config = ConfigDict(frozen=True, allow_inf_nan=False, extra="forbid")
+
+    sum: float = Field(..., description="Sum of the visitors' totals y.")
+    sum_sq: float = Field(
+        ..., ge=0.0, description="Sum of y^2: each visitor's total, squared."
+    )
+    negative_units: int = Field(
+        default=0, ge=0, description="Visitors with a negative total (refunds)."
+    )
+    sum_log: Optional[float] = Field(
+        default=None, description="Sum of the natural log of y over y > 0."
+    )
+    sum_log_sq: Optional[float] = Field(default=None, description="Sum of log(y)^2 over y > 0.")
+    sum_log_cube: Optional[float] = Field(default=None, description="Sum of log(y)^3 over y > 0.")
+    sum_log_fourth: Optional[float] = Field(
+        default=None, description="Sum of log(y)^4 over y > 0."
+    )
+
+
 class MeanSums(FoeModel):
     """
     One arm's sums over its visitors' totals y, for a mean per visitor (revenue per visitor).
@@ -111,6 +136,16 @@ class MeanSums(FoeModel):
         )
 
 
+def interval_side(ci: Tuple[float, float]) -> float:
+    """
+    The side of 0 an interval lies on, as a signed number: its midpoint, infinite for a one-sided
+    interval, 0 when both ends are infinite. Unlike an end's own sign it does not flip when an end
+    of a simulated interval is a rounding away from 0.
+    """
+    total = ci[0] + ci[1]
+    return 0.0 if math.isnan(total) else total / 2.0
+
+
 class RouteReason(str, Enum):
     """
     Why a test of means took its route.
@@ -196,4 +231,4 @@ class MeanTestResult(FoeModel):
     )
 
 
-__all__ = ["LOG_SUMS", "MeanSums", "MeanTestResult", "RouteReason"]
+__all__ = ["LOG_SUMS", "ArmValues", "MeanSums", "MeanTestResult", "RouteReason", "interval_side"]

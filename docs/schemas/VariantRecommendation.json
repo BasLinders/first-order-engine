@@ -122,7 +122,7 @@
       "type": "array"
     },
     "harm_shown": {
-      "description": "The comparison shows the challenger's rate below the control's, whatever the action. What to do about it (for example rolling back) is the caller's decision.",
+      "description": "The comparison shows the challenger's rate or mean below the control's, whatever the action. What to do about it (for example rolling back) is the caller's decision.",
       "title": "Harm Shown",
       "type": "boolean"
     },

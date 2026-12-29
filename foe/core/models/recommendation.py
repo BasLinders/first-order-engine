@@ -91,7 +91,7 @@ class VariantRecommendation(FoeModel):
     harm_shown: bool = Field(
         ...,
         description=(
-            "The comparison shows the challenger's rate below the control's, whatever the "
+            "The comparison shows the challenger's rate or mean below the control's, whatever the "
             "action. What to do about it (for example rolling back) is the caller's decision."
         ),
     )
@@ -110,8 +110,8 @@ class Recommendation(FoeModel):
     variants: List[str] = Field(
         default_factory=list,
         description=(
-            "The challengers the action applies to; for ship ordered by observed rate, highest "
-            "first (not a ranking: challengers are not compared with each other). Empty for "
+            "The challengers the action applies to; for ship ordered by observed rate, or for "
+            "a mean by its estimated difference, highest first (not a ranking: challengers are not compared with each other). Empty for "
             "investigate_data_quality."
         ),
     )
