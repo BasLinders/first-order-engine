@@ -530,8 +530,9 @@ class SequentialEngine:
         the variance S²_var/n_var + S²_ctrl/n_ctrl + (b_var - b_ctrl)² P with the residual
         variances S² and P the variance of the covariate mean (note section 5); tau = ``mde``², with ``mde`` an
         absolute difference in the metric's unit fixed before the test. The guarantee is
-        asymptotic: false positives stay at or below alpha with equal arms. With unequal arms
-        and heavy tails they do not: up to 28% at a nominal 5% with the heavier tail in an
+        asymptotic: false positives stay at or below alpha with equal arms and equal tails. With
+        equal arms and a heavier lognormal tail in one they reach 7.6%, and with unequal arms
+        and heavy tails up to 28% at a nominal 5% with the heavier tail in an
         arm a quarter of the other's size and 200 visitors a day (note section 7.1). Equal
         splits are recommended for revenue tests.
 

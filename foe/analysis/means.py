@@ -4,12 +4,14 @@ note docs/dev/design/continuous-primary.md).
 
 ``as_sums`` turns the call's ``values`` into each arm's ``MeanSums``, with ``conversions`` as the
 visitors with a positive total. ``run_means`` calls the engine of the method on them:
-``ContinuousMetricEngine.mean_test_from_sums`` (fixed) or
-``BayesianEngine.run_mean_analysis_from_sums`` (bayesian). ``difference`` is the challenger's
+``ContinuousMetricEngine.mean_test_from_sums`` (fixed),
+``BayesianEngine.run_mean_analysis_from_sums`` (bayesian), or ``process_mean_trajectory`` of
+``SequentialEngine`` (sequential) or ``GSDEngine`` (group_sequential) on the looks. ``difference`` is the challenger's
 difference from the control that the decision rules read the direction from, for either kind of
 primary.
 """
 
+import math
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 import pandas as pd
@@ -26,14 +28,19 @@ from foe.core.models import (
     BayesianOptions,
     BayesianResult,
     FixedOptions,
+    GroupSequentialMeanTrajectory,
+    GroupSequentialOptions,
     MeanRoute,
     MeanSums,
     MeanTestResult,
     MetricKind,
+    SequentialMeanTrajectory,
+    SequentialOptions,
 )
 from foe.core.models.means import interval_side
 from foe.core.models.methods import DEFAULT_ALPHA
 from foe.core.models.options import MethodOptions
+from foe.sequential import GSDEngine, SequentialEngine
 
 
 def as_sums(
@@ -70,11 +77,11 @@ def check_routes(
     """
     The routes against the sums of logs: 'lognormal' needs them, and under a plan a route left to
     the lognormality check does too. Otherwise leaving them out, after seeing the data, would
-    choose Welch's test.
+    choose Welch's test. The sequential methods have no route: they always use Welch's variance.
     """
     if sums[0].has_logs:
         return
-    for route in (getattr(o, "route", None) for o in options):
+    for route in (o.route for o in options if isinstance(o, (FixedOptions, BayesianOptions))):
         if route == MeanRoute.LOGNORMAL:
             raise ValueError(
                 "route='lognormal' needs the sums of logs in values (sum_log, sum_log_sq, "
@@ -90,14 +97,19 @@ def check_routes(
 def run_means(
     method: AnalysisMethod, opts: MethodOptions, sums: Sequence[MeanSums],
     alpha: Optional[float], look_id: Optional[str], lift_prior: Any,
-) -> List[Union[MeanTestResult, BayesianResult]]:
-    """One comparison per challenger, in arm order, as the method's engine returns them."""
+    looks: Optional[pd.DataFrame] = None,
+) -> List[Union[MeanTestResult, BayesianResult, SequentialMeanTrajectory,
+                GroupSequentialMeanTrajectory]]:
+    """One comparison per challenger, in arm order, as the method's engine returns them; the
+    sequential methods read ``looks`` (``inputs.looks_frame``)."""
     if method == AnalysisMethod.FIXED:
         assert isinstance(opts, FixedOptions)
         return ContinuousMetricEngine.mean_test_from_sums(
             sums, alpha=DEFAULT_ALPHA if alpha is None else alpha, alternative=opts.alternative,
             route=opts.route, look_id=look_id,
         )
+    if isinstance(opts, (SequentialOptions, GroupSequentialOptions)):
+        return _run_looks(opts, [s.label for s in sums], alpha, look_id, looks)
     assert isinstance(opts, BayesianOptions)
     frame = pd.DataFrame({
         "variant_name": [s.label for s in sums],
@@ -110,6 +122,26 @@ def run_means(
     )
 
 
+def _run_looks(
+    opts: Union[SequentialOptions, GroupSequentialOptions], labels: List[str],
+    alpha: Optional[float], look_id: Optional[str], looks: Optional[pd.DataFrame],
+) -> List[Union[SequentialMeanTrajectory, GroupSequentialMeanTrajectory]]:
+    if isinstance(opts, SequentialOptions):
+        found = SequentialEngine().process_mean_trajectory(
+            looks, mde=math.sqrt(opts.tau), alpha=alpha, beta=opts.type_ii_error,
+            num_variants=len(labels) - 1, max_units=opts.max_visitors,
+            control_group_name=labels[0], look_id=look_id,
+        )
+    else:
+        found = GSDEngine().process_mean_trajectory(
+            looks, alpha=alpha, max_units=opts.max_visitors,
+            spending_method=opts.spending_function, control_group_name=labels[0],
+            alternative=opts.alternative, look_id=look_id,
+        )
+    by_name = {t.variant_name: t for t in found}
+    return [by_name[label] for label in labels[1:]]
+
+
 def is_mean(result: AnalysisResult) -> bool:
     """Whether the primary is a mean per visitor."""
     return result.metric_kind == MetricKind.MEAN
@@ -120,13 +152,16 @@ def difference(result: AnalysisResult, i: int, comparison: Any = None) -> float:
     Challenger ``i`` minus the control, for its sign, from ``comparison`` (a sensitivity check's;
     None: the primary's). Conversions: the observed rates. A mean: the
     side of 0 the fixed test's interval lies on, or the posterior mean of the difference; under
-    the lognormal model these can differ in sign from the sample means.
+    the lognormal model these can differ in sign from the sample means. For the sequential
+    methods, which compare sample means: their difference at the latest look.
     """
     comparison = result.comparisons[i] if comparison is None else comparison
     if isinstance(comparison, MeanTestResult):
         return interval_side(comparison.ci_diff)
     if is_mean(result) and isinstance(comparison, BayesianResult):
         return comparison.expected_uplift - comparison.expected_loss
+    if is_mean(result):
+        return result.arms[i + 1].mean - result.arms[0].mean
     return result.arms[i + 1].rate - result.arms[0].rate
 
 

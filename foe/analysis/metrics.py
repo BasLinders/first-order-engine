@@ -195,6 +195,9 @@ def _trajectory(c, scale: EffectScale, name: str, path: str) -> Tuple[MetricEffe
             )
         low, high = look.ci_relative_low, look.ci_relative_high
         field = f"{at}.ci_relative_low"
+        control = getattr(look, "control_estimate", None)
+        if control is not None and control <= 0:
+            low = None  # a relative lift has no direction, as for MeanTestResult
     ci = None if low is None or high is None else _finite_pair((low, high))
     p = look.always_valid_p_value if mixture else c.repeated_p_value
     e_value = math.exp(min(look.llr, 700.0)) if mixture else None

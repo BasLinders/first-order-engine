@@ -25,6 +25,7 @@ from foe.core.models import (
     Correction,
     FrequentistResult,
     GroupSequentialStatus,
+    GroupSequentialMeanTrajectory,
     GroupSequentialTrajectory,
     GuardrailOutcome,
     MeanTestResult,
@@ -36,6 +37,7 @@ from foe.core.models import (
     RiskFlag,
     SecondaryMetric,
     SequentialStatus,
+    SequentialMeanTrajectory,
     SequentialTrajectory,
 )
 from foe.core.models.flags import ordered_flags
@@ -102,11 +104,11 @@ def primary_rejects(result: AnalysisResult) -> List[bool]:
     for c in result.comparisons:
         if isinstance(c, (FrequentistResult, BoschlooResult, MeanTestResult)):
             out.append(bool(c.is_significant))
-        elif isinstance(c, SequentialTrajectory):
+        elif isinstance(c, (SequentialTrajectory, SequentialMeanTrajectory)):
             out.append(any(look.status in (SequentialStatus.WINNER,
                                            SequentialStatus.SIGNIFICANT_LOSS)
                            for look in c.looks))
-        elif isinstance(c, GroupSequentialTrajectory):
+        elif isinstance(c, (GroupSequentialTrajectory, GroupSequentialMeanTrajectory)):
             out.append(any(look.status == GroupSequentialStatus.SIGNIFICANT
                            for look in c.looks))
         else:

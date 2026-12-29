@@ -20,6 +20,28 @@ LOG_SUMS = ("sum_log", "sum_log_sq", "sum_log_cube", "sum_log_fourth")
 _ROUNDING = 1e-9
 
 
+def check_sums(who: str, units: int, positive: int, negative: int, total: float,
+               squares: float) -> None:
+    """Refuses a sum and a sum of squares that no data can produce with these visitors."""
+    k = positive + negative
+    if k > units:
+        raise ValueError(f"{who}: positive_units and negative_units together exceed units.")
+    if total ** 2 > k * squares * (1.0 + _ROUNDING):
+        raise ValueError(
+            f"{who}: sum_sq ({squares}) is too small for a sum of {total} over "
+            f"{k} visitors with a non-zero total. sum_sq adds the square of each "
+            "visitor's total."
+        )
+    if k == 0 and squares > 0:
+        raise ValueError(f"{who}: a non-zero sum_sq without a visitor with a non-zero total.")
+    if k > 0 and not squares > 0:
+        raise ValueError(f"{who}: visitors with a non-zero total but sum_sq 0.")
+    if (negative == 0 and positive > 0 and not total > 0) or (
+        positive == 0 and negative > 0 and not total < 0
+    ):
+        raise ValueError(f"{who}: the sign of sum contradicts the numbers of visitors.")
+
+
 class ArmValues(FoeModel):
     """
     One arm's sums for ``analyze(values=...)``: MeanSums' fields without the counts, which are the
@@ -79,21 +101,9 @@ class MeanSums(FoeModel):
     @model_validator(mode="after")
     def _possible(self) -> "MeanSums":
         """Refuses sums that no data can produce."""
-        who, k, neg = f"Variant '{self.label}'", self.positive_units, self.negative_units
-        if k + neg > self.units:
-            raise ValueError(f"{who}: positive_units and negative_units together exceed units.")
-        if self.sum ** 2 > (k + neg) * self.sum_sq * (1.0 + _ROUNDING):
-            raise ValueError(
-                f"{who}: sum_sq ({self.sum_sq}) is too small for a sum of {self.sum} over "
-                f"{k + neg} visitors with a non-zero total. sum_sq adds the square of each "
-                "visitor's total."
-            )
-        if k + neg == 0 and self.sum_sq > 0:
-            raise ValueError(f"{who}: a non-zero sum_sq without a visitor with a non-zero total.")
-        if k + neg > 0 and not self.sum_sq > 0:
-            raise ValueError(f"{who}: visitors with a non-zero total but sum_sq 0.")
-        if (neg == 0 and k > 0 and not self.sum > 0) or (k == 0 and neg > 0 and not self.sum < 0):
-            raise ValueError(f"{who}: the sign of sum contradicts the numbers of visitors.")
+        who = f"Variant '{self.label}'"
+        check_sums(who, self.units, self.positive_units, self.negative_units, self.sum,
+                   self.sum_sq)
         logs = [getattr(self, name) for name in LOG_SUMS]
         if all(v is None for v in logs):
             return self
@@ -231,4 +241,5 @@ class MeanTestResult(FoeModel):
     )
 
 
-__all__ = ["LOG_SUMS", "ArmValues", "MeanSums", "MeanTestResult", "RouteReason", "interval_side"]
+__all__ = ["LOG_SUMS", "ArmValues", "MeanSums", "MeanTestResult", "RouteReason", "check_sums",
+           "interval_side"]

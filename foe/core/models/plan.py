@@ -282,14 +282,15 @@ METRIC_CORRECTIONS = (
 )
 
 
-_MEAN_METHODS = (AnalysisMethod.FIXED, AnalysisMethod.BAYESIAN)
+_MEAN_METHODS = (AnalysisMethod.FIXED, AnalysisMethod.BAYESIAN, AnalysisMethod.SEQUENTIAL,
+                 AnalysisMethod.GROUP_SEQUENTIAL)
 
 
 def check_metric_kind(
     kind: Optional[MetricKind], methods: Sequence[Tuple[AnalysisMethod, MethodOptions]]
 ) -> None:
     """Refuses methods and options that do not apply to the primary's kind: for a mean per visitor
-    the methods without a test here and the options of rates, for a rate a mean's ``route``."""
+    the exact method and the options of rates, for a rate a mean's ``route``."""
     if kind not in (None, MetricKind.MEAN):
         raise ValueError(f"metric_kind {kind.value!r} cannot be the primary; use 'mean' or None.")
     for method, options in methods:
@@ -300,7 +301,7 @@ def check_metric_kind(
         if method not in _MEAN_METHODS:
             raise ValueError(
                 f"method {method.value!r} does not take a mean per visitor; use "
-                + " or ".join(m.value for m in _MEAN_METHODS) + "."
+                + ", ".join(m.value for m in _MEAN_METHODS) + "."
             )
         if getattr(options, "reduction_factor", 1.0) != 1.0:
             raise ValueError("reduction_factor does not apply to a mean per visitor.")

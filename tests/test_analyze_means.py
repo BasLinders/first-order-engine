@@ -230,7 +230,6 @@ def test_plan_of_the_other_kind():
 
 @pytest.mark.parametrize("change, match", [
     ({"method": "exact"}, "'exact' does not take a mean"),
-    ({"method": "sequential", "options": {"tau": 0.01}, "planned_visitors": None}, "does not take"),
     ({"sensitivity": ["exact"]}, "'exact' does not take a mean"),
     ({"options": {"reduction_factor": 0.8}}, "reduction_factor"),
     ({"method": "bayesian", "options": {"history": {
@@ -257,7 +256,7 @@ def test_old_plans_keep_their_hash():
 
 @pytest.mark.parametrize("kw, match", [
     ({"method": "exact"}, "'exact' does not take a mean"),
-    ({"method": "group_sequential", "options": {"max_visitors": 50000}}, "does not take a mean"),
+    ({"method": "group_sequential", "options": {"max_visitors": 50000}}, "needs looks"),
     ({"sensitivity": ["exact"]}, "'exact' does not take a mean"),
     ({"options": {"reduction_factor": 0.8}}, "reduction_factor"),
     ({"exposure": {"exposed": [0, 5], "exposed_conversions": [0, 1]}}, "conversion primary"),

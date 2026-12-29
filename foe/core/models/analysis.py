@@ -35,7 +35,12 @@ from foe.core.models.sensitivity import Verdict
 from foe.core.models.rows import SrmCheck
 from foe.core.models.sequential_options import MetricKind
 from foe.core.models.settings import AnalysisSettings
-from foe.core.models.trajectory import GroupSequentialTrajectory, SequentialTrajectory
+from foe.core.models.trajectory import (
+    GroupSequentialMeanTrajectory,
+    GroupSequentialTrajectory,
+    SequentialMeanTrajectory,
+    SequentialTrajectory,
+)
 
 
 # --------------------------------------------------------------------- #
@@ -73,6 +78,8 @@ Comparison = Union[
     SequentialTrajectory,
     GroupSequentialTrajectory,
     MeanTestResult,
+    SequentialMeanTrajectory,
+    GroupSequentialMeanTrajectory,
 ]
 
 RESULT_FOR = {
@@ -81,6 +88,14 @@ RESULT_FOR = {
     AnalysisMethod.BAYESIAN: BayesianResult,
     AnalysisMethod.SEQUENTIAL: SequentialTrajectory,
     AnalysisMethod.GROUP_SEQUENTIAL: GroupSequentialTrajectory,
+}
+
+# The same for a mean per visitor; the exact method has no test of means.
+MEAN_RESULT_FOR = {
+    AnalysisMethod.FIXED: MeanTestResult,
+    AnalysisMethod.BAYESIAN: BayesianResult,
+    AnalysisMethod.SEQUENTIAL: SequentialMeanTrajectory,
+    AnalysisMethod.GROUP_SEQUENTIAL: GroupSequentialMeanTrajectory,
 }
 
 
@@ -152,7 +167,8 @@ class AnalysisResult(FoeModel):
             "One per challenger, in arm order: FrequentistResult (fixed), MeanTestResult (fixed, "
             "for a mean per visitor), BoschlooResult "
             "(exact), BayesianResult (bayesian), SequentialTrajectory (sequential) or "
-            "GroupSequentialTrajectory (group_sequential)."
+            "GroupSequentialTrajectory (group_sequential); for a mean per visitor the last two "
+            "are SequentialMeanTrajectory and GroupSequentialMeanTrajectory."
         ),
     )
     sensitivity: List[SensitivityCheck] = Field(
@@ -215,9 +231,10 @@ class AnalysisResult(FoeModel):
 
     @model_validator(mode="after")
     def _check_comparisons(self) -> "AnalysisResult":
-        target = RESULT_FOR[self.method]
-        if self.metric_kind == MetricKind.MEAN and self.method == AnalysisMethod.FIXED:
-            target = MeanTestResult
+        results = MEAN_RESULT_FOR if self.metric_kind == MetricKind.MEAN else RESULT_FOR
+        if self.method not in results:
+            raise ValueError(f"method {self.method.value!r} has no test of a mean per visitor.")
+        target = results[self.method]
         _wrong_types(self.method, self.comparisons, (target,))
         if len(self.comparisons) != len(self.arms) - 1:
             raise ValueError("comparisons must have one entry per challenger.")
@@ -249,7 +266,8 @@ class AnalysisResult(FoeModel):
 
 
 def _comparison_row(comparison: Comparison) -> FoeModel:
-    if isinstance(comparison, (SequentialTrajectory, GroupSequentialTrajectory)):
+    if isinstance(comparison, (SequentialTrajectory, GroupSequentialTrajectory,
+                               SequentialMeanTrajectory, GroupSequentialMeanTrajectory)):
         return comparison.final
     return comparison
 

@@ -1,5 +1,5 @@
 {
-  "description": "A single time-series data point for sequential testing algorithms.",
+  "description": "One arm's cumulative counts at one date, for the sequential methods. For a mean per visitor\n(``analyze(values=...)``) also ``sum`` and ``sum_sq`` over the visitors' totals to date, with\n``conversions`` the visitors with a positive total.",
   "properties": {
     "conversions": {
       "minimum": 0,
@@ -10,6 +10,56 @@
       "format": "date",
       "title": "Date",
       "type": "string"
+    },
+    "negative_units": {
+      "default": 0,
+      "description": "Visitors with a negative total to date (refunds).",
+      "minimum": 0,
+      "title": "Negative Units",
+      "type": "integer"
+    },
+    "sum": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of the visitors' totals to date; None for a conversion rate.",
+      "title": "Sum"
+    },
+    "sum_sq": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Sum of each visitor's total to date, squared; None for a conversion rate.",
+      "title": "Sum Sq"
     },
     "variant_name": {
       "title": "Variant Name",

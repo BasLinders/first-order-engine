@@ -53,6 +53,7 @@ from foe.core.models import (
     EvidenceKind,
     FrequentistResult,
     GroupSequentialStatus,
+    GroupSequentialMeanTrajectory,
     GroupSequentialTrajectory,
     GuardrailOutcome,
     MeanTestResult,
@@ -61,6 +62,7 @@ from foe.core.models import (
     RiskFlag,
     RopeStatus,
     SequentialStatus,
+    SequentialMeanTrajectory,
     SequentialTrajectory,
     VariantRecommendation,
 )
@@ -462,8 +464,15 @@ def _first(looks, statuses) -> Optional[int]:
     return next((j for j, look in enumerate(looks) if look.status in statuses), None)
 
 
+def _metric(c) -> str:
+    """What a trajectory compares, for the rationale."""
+    means = (SequentialMeanTrajectory, GroupSequentialMeanTrajectory)
+    return "mean per visitor" if isinstance(c, means) else "rate"
+
+
 def _sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
-    assert isinstance(c, SequentialTrajectory)
+    assert isinstance(c, (SequentialTrajectory, SequentialMeanTrajectory))
+    metric = _metric(c)
     looks = c.looks
     j = _first(looks, (SequentialStatus.WINNER, SequentialStatus.SIGNIFICANT_LOSS))
     if j is None:
@@ -484,11 +493,11 @@ def _sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
         if status == SequentialStatus.WINNER:
             return VariantRecommendation(variant=name, action=_A.SHIP, harm_shown=False,
                                          evidence=evidence + extra), (
-                f"{name}: crossed the boundary with a higher rate {when} {llr}."
+                f"{name}: crossed the boundary with a higher {metric} {when} {llr}."
             )
         return VariantRecommendation(variant=name, action=_A.STOP_AND_ROLLBACK,
                                      harm_shown=True, evidence=evidence + extra), (
-            f"{name}: crossed the boundary with a lower rate {when} {llr}; harm shown."
+            f"{name}: crossed the boundary with a lower {metric} {when} {llr}; harm shown."
         )
     if status == SequentialStatus.LOSER:
         evidence.append(Evidence(kind=EvidenceKind.LLR, value=look.llr,
@@ -539,7 +548,8 @@ def _interval_evidence(at, look, kind, name, p_value, level, relative: bool, p_f
 
 
 def _group_sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
-    assert isinstance(c, GroupSequentialTrajectory)
+    assert isinstance(c, (GroupSequentialTrajectory, GroupSequentialMeanTrajectory))
+    metric = _metric(c)
     looks = c.looks
     j = _first(looks, (GroupSequentialStatus.SIGNIFICANT,))
     if j is None:
@@ -564,11 +574,11 @@ def _group_sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, s
         if look.z_score > 0:
             return VariantRecommendation(variant=name, action=_A.SHIP, harm_shown=False,
                                          evidence=evidence), (
-                f"{name}: crossed the boundary with a higher rate {when} ({z})."
+                f"{name}: crossed the boundary with a higher {metric} {when} ({z})."
             )
         return VariantRecommendation(variant=name, action=_A.STOP_AND_ROLLBACK,
                                      harm_shown=True, evidence=evidence), (
-            f"{name}: crossed the boundary with a lower rate {when} ({z}); harm shown."
+            f"{name}: crossed the boundary with a lower {metric} {when} ({z}); harm shown."
         )
     if status == GroupSequentialStatus.CAP_REACHED:
         return VariantRecommendation(variant=name, action=_A.DO_NOT_SHIP, harm_shown=False,
