@@ -1,0 +1,151 @@
+{
+  "$defs": {
+    "AATest": {
+      "description": "A test of an A/A check.\n\nSCORE\n    The score test of two rates, as ``FrequentistEngine.run_synthesis``.\nWELCH\n    Welch's test of two means.\nLOGNORMAL\n    The lognormal test of two means, as ``ContinuousMetricEngine.mean_test_from_sums``.",
+      "enum": [
+        "score",
+        "welch",
+        "lognormal"
+      ],
+      "title": "AATest",
+      "type": "string"
+    },
+    "ResampleUnit": {
+      "description": "What the resampled test takes as one independent observation: a unit, or each of its rows.",
+      "enum": [
+        "unit",
+        "row"
+      ],
+      "title": "ResampleUnit",
+      "type": "string"
+    }
+  },
+  "description": "How often a test finds a difference on this metric when the units are assigned at random: an\nestimate of the test's false-positive rate, at ``analysis_settings.alpha`` without a correction.",
+  "properties": {
+    "ci_rate": {
+      "description": "Wilson's 95% interval for the rate.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "title": "Ci Rate",
+      "type": "array"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "is_above_alpha": {
+      "description": "p_value below 0.01.",
+      "title": "Is Above Alpha",
+      "type": "boolean"
+    },
+    "metric": {
+      "title": "Metric",
+      "type": "string"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Exact binomial test against a rate of at most alpha.",
+      "title": "P Value"
+    },
+    "rate": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "rejections / resamples",
+      "title": "Rate"
+    },
+    "rejections": {
+      "minimum": 0,
+      "title": "Rejections",
+      "type": "integer"
+    },
+    "resample_per": {
+      "$ref": "#/$defs/ResampleUnit"
+    },
+    "resamples": {
+      "minimum": 1,
+      "title": "Resamples",
+      "type": "integer"
+    },
+    "test": {
+      "$ref": "#/$defs/AATest"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "metric",
+    "variant_label",
+    "control_label",
+    "test",
+    "resample_per",
+    "resamples",
+    "rejections",
+    "rate",
+    "ci_rate",
+    "p_value",
+    "is_above_alpha"
+  ],
+  "title": "ResampledRate",
+  "type": "object"
+}

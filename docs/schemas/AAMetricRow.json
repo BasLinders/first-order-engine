@@ -1,0 +1,192 @@
+{
+  "$defs": {
+    "AATest": {
+      "description": "A test of an A/A check.\n\nSCORE\n    The score test of two rates, as ``FrequentistEngine.run_synthesis``.\nWELCH\n    Welch's test of two means.\nLOGNORMAL\n    The lognormal test of two means, as ``ContinuousMetricEngine.mean_test_from_sums``.",
+      "enum": [
+        "score",
+        "welch",
+        "lognormal"
+      ],
+      "title": "AATest",
+      "type": "string"
+    }
+  },
+  "description": "One metric of one variant against the control's, per unit.",
+  "properties": {
+    "absolute_diff": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "estimate - control_estimate",
+      "title": "Absolute Diff"
+    },
+    "adjusted_p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Holm's, over every metric and variant.",
+      "title": "Adjusted P Value"
+    },
+    "ci_diff": {
+      "description": "Interval for the difference at analysis_settings.alpha_per_comparison.",
+      "maxItems": 2,
+      "minItems": 2,
+      "prefixItems": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "Infinity",
+                "-Infinity",
+                "NaN"
+              ],
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "title": "Ci Diff",
+      "type": "array"
+    },
+    "control_estimate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "Control Estimate"
+    },
+    "control_label": {
+      "title": "Control Label",
+      "type": "string"
+    },
+    "control_units": {
+      "minimum": 0,
+      "title": "Control Units",
+      "type": "integer"
+    },
+    "estimate": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Mean total per unit; the share of units for a metric of 0 and 1.",
+      "title": "Estimate"
+    },
+    "is_different": {
+      "description": "adjusted_p_value below analysis_settings.alpha.",
+      "title": "Is Different",
+      "type": "boolean"
+    },
+    "metric": {
+      "title": "Metric",
+      "type": "string"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Of this test alone.",
+      "title": "P Value"
+    },
+    "test": {
+      "$ref": "#/$defs/AATest"
+    },
+    "units": {
+      "description": "The variant's units in the test.",
+      "minimum": 0,
+      "title": "Units",
+      "type": "integer"
+    },
+    "variant_label": {
+      "title": "Variant Label",
+      "type": "string"
+    }
+  },
+  "required": [
+    "metric",
+    "variant_label",
+    "control_label",
+    "test",
+    "units",
+    "control_units",
+    "estimate",
+    "control_estimate",
+    "absolute_diff",
+    "ci_diff",
+    "p_value",
+    "adjusted_p_value",
+    "is_different"
+  ],
+  "title": "AAMetricRow",
+  "type": "object"
+}

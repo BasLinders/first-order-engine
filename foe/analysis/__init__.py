@@ -4,16 +4,27 @@ mismatch check, then one method (fixed, exact, Bayesian, sequential or group-seq
 one ``AnalysisResult``; ``recommend()``, the action such a result supports (roadmap A2); and
 the analysis plan that ``analyze(plan=...)`` checks itself against (``AnalysisPlan``,
 ``plan_hash``; roadmap C1.2). ``check_units()`` checks an experiment's rows for units in
-several variants, repeated units and missing ids or outcomes (roadmap A8).
+several variants, repeated units and missing ids or outcomes (roadmap A8), and ``aa_check()``
+reads an A/A test (roadmap A7).
 
 Import from this package (``from foe.analysis import analyze``) or from ``foe``; the
 submodules are an implementation detail.
 """
 
+from foe.analysis.aa import aa_check
 from foe.analysis.facade import DEFAULT_ALPHA, SRM_ALPHA, analyze
 from foe.analysis.plan import plan_hash
 from foe.analysis.recommend import recommend
 from foe.analysis.units import check_unit_counts, check_units
+from foe.core.models.aa import (
+    AACheck,
+    AAMetricRow,
+    AAPeriod,
+    AAStatus,
+    AATest,
+    ResampledRate,
+    ResampleUnit,
+)
 from foe.core.models.analysis import (
     AnalysisMethod,
     AnalysisResult,
@@ -44,6 +55,11 @@ from foe.core.models.recommendation import (
 )
 
 __all__ = [
+    "AACheck",
+    "AAMetricRow",
+    "AAPeriod",
+    "AAStatus",
+    "AATest",
     "AnalysisMethod",
     "AnalysisPlan",
     "AnalysisResult",
@@ -64,6 +80,8 @@ __all__ = [
     "PlannedCheck",
     "Recommendation",
     "RecommendedAction",
+    "ResampleUnit",
+    "ResampledRate",
     "SRM_ALPHA",
     "SensitivityCheck",
     "SequentialOptions",
@@ -72,6 +90,7 @@ __all__ = [
     "VariantsSeen",
     "Verdict",
     "VerdictKind",
+    "aa_check",
     "analyze",
     "check_unit_counts",
     "check_units",
