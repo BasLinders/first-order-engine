@@ -1,0 +1,49 @@
+{
+  "description": "One variant's rows and units. A unit seen in several variants counts in each.",
+  "properties": {
+    "blank_unit_rows": {
+      "description": "Rows without a unit id.",
+      "minimum": 0,
+      "title": "Blank Unit Rows",
+      "type": "integer"
+    },
+    "cross_arm_units": {
+      "description": "Of those, the units that also have a row in another variant.",
+      "minimum": 0,
+      "title": "Cross Arm Units",
+      "type": "integer"
+    },
+    "duplicate_units": {
+      "description": "Of those, the units with more than one row in the variant.",
+      "minimum": 0,
+      "title": "Duplicate Units",
+      "type": "integer"
+    },
+    "rows": {
+      "description": "Rows of the variant, blank unit ids included.",
+      "minimum": 0,
+      "title": "Rows",
+      "type": "integer"
+    },
+    "units": {
+      "description": "Distinct units with a row in the variant.",
+      "minimum": 0,
+      "title": "Units",
+      "type": "integer"
+    },
+    "variant": {
+      "title": "Variant",
+      "type": "string"
+    }
+  },
+  "required": [
+    "variant",
+    "rows",
+    "units",
+    "cross_arm_units",
+    "duplicate_units",
+    "blank_unit_rows"
+  ],
+  "title": "ArmUnits",
+  "type": "object"
+}

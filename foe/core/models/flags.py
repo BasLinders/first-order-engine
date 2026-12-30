@@ -28,6 +28,7 @@ class RiskFlag(str, Enum):
     # Gating.
     SRM_DETECTED = "srm_detected"
     TRIGGER_IMBALANCE = "trigger_imbalance"
+    BLANK_OUTCOME_IMBALANCE = "blank_outcome_imbalance"
     COVARIATE_IMBALANCE = "covariate_imbalance"
     COVARIATE_LEAKAGE_SUSPECTED = "covariate_leakage_suspected"
 
@@ -80,6 +81,11 @@ class RiskFlag(str, Enum):
     # Diagnostic: regression adjustment (run_lin_adjustment).
     MANY_COVARIATES = "many_covariates"
 
+    # Diagnostic: unit-level integrity (check_units).
+    CROSS_ARM_UNITS = "cross_arm_units"
+    DUPLICATE_UNITS = "duplicate_units"
+    BLANK_UNIT_IDS = "blank_unit_ids"
+
     # Diagnostic: Bayesian Monte Carlo.
     LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
 
@@ -92,6 +98,7 @@ class RiskFlag(str, Enum):
 GATING_FLAGS = frozenset({
     RiskFlag.SRM_DETECTED,
     RiskFlag.TRIGGER_IMBALANCE,
+    RiskFlag.BLANK_OUTCOME_IMBALANCE,
     RiskFlag.COVARIATE_IMBALANCE,
     RiskFlag.COVARIATE_LEAKAGE_SUSPECTED,
 })

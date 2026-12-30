@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "BlankOutcomeTest": {
+      "description": "The test behind a ``BlankOutcomes`` p-value.\n\nCHI_SQUARE\n    Pearson's chi-square test, when every expected count is at least 5.\nEXACT\n    Boschloo's exact test of each variant against the others together, Bonferroni-corrected\n    with three or more variants. With few missing values and unequal variants the chi-square test\n    rejects too often.",
+      "enum": [
+        "chi_square",
+        "exact"
+      ],
+      "title": "BlankOutcomeTest",
+      "type": "string"
+    }
+  },
+  "description": "Whether one outcome is missing equally often in every variant: a test of independence of\nvariant and missingness. It counts units, a unit as missing when any of its rows is, and leaves\nout units seen in several variants, whose variant is not clear.",
+  "properties": {
+    "blank_units": {
+      "description": "Of those, units with a missing value.",
+      "items": {
+        "type": "integer"
+      },
+      "title": "Blank Units",
+      "type": "array"
+    },
+    "is_imbalanced": {
+      "description": "p_value below analysis_settings.alpha.",
+      "title": "Is Imbalanced",
+      "type": "boolean"
+    },
+    "outcome": {
+      "title": "Outcome",
+      "type": "string"
+    },
+    "p_value": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "title": "P Value"
+    },
+    "statistic": {
+      "anyOf": [
+        {
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "enum": [
+            "Infinity",
+            "-Infinity",
+            "NaN"
+          ],
+          "type": "string"
+        }
+      ],
+      "description": "Pearson's chi-square statistic.",
+      "title": "Statistic"
+    },
+    "test": {
+      "$ref": "#/$defs/BlankOutcomeTest"
+    },
+    "units": {
+      "description": "Units per variant, in the order of ``variants``.",
+      "items": {
+        "type": "integer"
+      },
+      "title": "Units",
+      "type": "array"
+    }
+  },
+  "required": [
+    "outcome",
+    "units",
+    "blank_units",
+    "test",
+    "statistic",
+    "p_value",
+    "is_imbalanced"
+  ],
+  "title": "BlankOutcomes",
+  "type": "object"
+}

@@ -953,6 +953,7 @@
       "enum": [
         "srm_detected",
         "trigger_imbalance",
+        "blank_outcome_imbalance",
         "covariate_imbalance",
         "covariate_leakage_suspected",
         "insufficient_variance",
@@ -984,6 +985,9 @@
         "weak_instrument",
         "trigger_complement_effect",
         "many_covariates",
+        "cross_arm_units",
+        "duplicate_units",
+        "blank_unit_ids",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

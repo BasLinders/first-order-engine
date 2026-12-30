@@ -8,7 +8,7 @@ It runs the sample ratio mismatch check and then one method, and returns one
 the engine's input, calls it and collects the results. It keeps no state and writes no files.
 """
 
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
+from typing import Any, Dict, List, Literal, Mapping, Optional, Sequence, Union, overload
 
 import pandas as pd
 
@@ -28,6 +28,7 @@ from foe.analysis.roles import attach
 from foe.analysis.rope import attach_rope
 from foe.analysis.sensitivity import verdicts
 from foe.analysis.trigger import as_dilution, attach_dilution, check_dilution
+from foe.analysis.validation import withheld
 from foe.bayesian import BayesianEngine, BetaPrior, History, LiftPrior, MixtureLiftPrior
 from foe.core.models import (
     AlternativeHypothesis,
@@ -35,6 +36,7 @@ from foe.core.models import (
     AnalysisPlan,
     AnalysisResult,
     AnalysisSettings,
+    AnalysisValidation,
     ArmSummary,
     ArmValues,
     BayesianOptions,
@@ -66,6 +68,18 @@ from foe.srm import SRMEngine
 SRM_ALPHA = 0.01
 
 
+@overload
+def analyze(
+    variants: Sequence[str],
+    visitors: Sequence[int],
+    conversions: Sequence[int],
+    *,
+    validate_only: Literal[True],
+    **options: Any,
+) -> AnalysisValidation: ...
+
+
+@overload
 def analyze(
     variants: Sequence[str],
     visitors: Sequence[int],
@@ -90,7 +104,36 @@ def analyze(
     exposure: Union[Exposure, Dict[str, Any], None] = None,
     dilution: Union[Dilution, Dict[str, Any], None] = None,
     values: Optional[Sequence[Union[ArmValues, Dict[str, Any]]]] = None,
-) -> AnalysisResult:
+    validate_only: Literal[False] = False,
+) -> AnalysisResult: ...
+
+
+def analyze(
+    variants: Sequence[str],
+    visitors: Sequence[int],
+    conversions: Sequence[int],
+    method: Union[AnalysisMethod, str, None] = None,
+    expected_split: Optional[Sequence[float]] = None,
+    alpha: Optional[float] = None,
+    look_id: Optional[str] = None,
+    looks: Optional[Sequence[SequentialDataPoint]] = None,
+    options: Union[MethodOptions, Dict[str, Any], None] = None,
+    recommend: bool = False,
+    sensitivity: Optional[Sequence[Union[AnalysisMethod, str, MethodOptions]]] = None,
+    plan: Union[AnalysisPlan, Dict[str, Any], None] = None,
+    plan_hash: Optional[str] = None,
+    metric: Optional[str] = None,
+    secondary: Optional[Mapping[str, Any]] = None,
+    guardrails: Optional[Mapping[str, Any]] = None,
+    metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]] = None,
+    metric_correction: Union[Correction, str, None] = None,
+    rope: Union[RopeSettings, Dict[str, Any], None] = None,
+    metric_gate: Union[MetricGate, str, None] = None,
+    exposure: Union[Exposure, Dict[str, Any], None] = None,
+    dilution: Union[Dilution, Dict[str, Any], None] = None,
+    values: Optional[Sequence[Union[ArmValues, Dict[str, Any]]]] = None,
+    validate_only: bool = False,
+) -> Union[AnalysisResult, AnalysisValidation]:
     """
     Analyses one conversion metric, or with ``values`` one mean per visitor (revenue per visitor),
     of an A/B/n experiment: the SRM check, then ``method``.
@@ -208,9 +251,17 @@ def analyze(
             ``route`` is "normal". Split revenue tests equally: with unequal arms and a heavy
             tail Welch's variance finds the smaller arm worse too often. The sequential methods
             err most, and with tails that differ also with equal arms.
+        validate_only: Check the call without showing its outcome, for a dry run of a data
+            pipeline or a look at the sample ratio while the experiment runs. It raises exactly
+            when the analysis would. The analysis does run, and takes as long, but its rates,
+            effects, p-values and intervals are left out of the result. ``recommend`` is ignored.
 
     Returns:
-        AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
+        AnalysisValidation: With ``validate_only``: the SRM check, the plan check, the settings,
+        the flags on the data, the design and the plan, and ``passed``, false with a gating
+        flag.
+
+        AnalysisResult: Otherwise: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
         the union of every part's flags (``srm_detected`` gates the comparisons: explain the
         mismatch before reading them); ``analysis_settings``, the method's echo with
         ``srm_alpha``, ``expected_ratio``, ``sensitivity_methods``, ``metric_correction``,
@@ -372,6 +423,8 @@ def analyze(
         result = attach_exposure(result, exposure, plan)
     if dilution is not None:
         result = attach_dilution(result, dilution, plan)
+    if validate_only:
+        return withheld(result)
     if recommend:
         result = result.model_copy(update={"recommendation": recommend_action(result)})
     return result

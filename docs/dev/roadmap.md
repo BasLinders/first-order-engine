@@ -182,14 +182,22 @@ hash are added with the items that give them a value.
 - Flags `stale_sequential_tau` and `bayesian_repeated_looks`.
 - A mismatch raises unless `force=True`, which adds `state_mismatch`.
 
-### A7. Dry run and A/A checks ☐
+### A7. Dry run and A/A checks ◐
 
-- `validate_only=True`: check inputs and SRM, run no inference.
-- `aa_check()` on pre-period data: SRM, covariate balance, null preservation.
+Design note, with A8: [design/aa-checks.md](design/aa-checks.md), decisions in §9.
+
+- `validate_only=True` ☑: check inputs, plan and SRM and show no outcome. The analysis runs inside it,
+  so that it refuses exactly what the analysis refuses.
+- `aa_check()` on a live A/A test (two identical variants run by the testing tool) and on pre-period
+  data: SRM, unit integrity, balance, null preservation.
 - Optional resampling over N random reassignments to estimate the empirical false-positive rate
   (Wilson CI, exact binomial test).
 
-### A8. Unit-level integrity on row-level input ☐
+### A8. Unit-level integrity on row-level input ◐
+
+Designed with A7: [design/aa-checks.md](design/aa-checks.md). `check_units()` ☑; the check from counts
+per combination of variants, with the GA4 query ☐. Neither check depends on the source of the data,
+so that other analytics tools and warehouses can be added.
 
 - A unit-id column raises `duplicate_units`, `cross_arm_units` and `blank_unit_ids`.
 - A 2×K chi-square on blank-outcome rates across arms raises `blank_outcome_imbalance`.
@@ -256,6 +264,14 @@ sensitivity checks, the ROPE and the recommendation. The engines exist (B1, B2, 
   group-sequential, Bayesian). A ratio primary (AOV) later: its denominator is the buyers, so the
   SRM check needs every assigned visitor.
 - Not part of A11, which changes no statistics.
+
+### A13. Other analytics tools and warehouses ☐
+
+- The extraction (`foe/data`) reads GA4 exports in BigQuery only. Other analytics tools and warehouse
+  structures are to follow.
+- Statistics and checks take rows under the caller's column names, or counts in a neutral form, and
+  never names of a source. A new source is then a set of queries with the existing results.
+- Not scheduled; design note first. New extraction work until then (A8) follows the second point.
 
 ## 5. Part B — Statistical methods
 
@@ -496,7 +512,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | 3. Trust | C1.3 ☑ → C1.9 ☑ → C1.10 ☑ → C1.11 ☑ → C1.13 ☑ → C1.15 ☑ → C1.7 ☑ → C1.1 ☑ → C1.2 ☑ → C1.4 ☑ → C1.6 ☑ → C1.12 ☑ → C1.19 ☑ → C1.14 ☑ → C1.16 ☑ → B1 ☑ → C1.20 ☑ → C1.17 ☑ → C1.18 ☑ (B1 is pulled forward from stage 4: the continuous engine's default unit, per transaction, treats orders as independent, so its standard errors are too small with no flag; C1.20 before C1.17 so that C1.16 ships with its sampler fix; C1.19 is a fix to the plan check and the recommendation (C1.2, A2), next because it changes an action; C1.16 follows C1.7 and does not block A4b; C1.18 is a fix to the forecasting engines, which A4b does not use; C1.14 is a fix to a shipped engine that A4b does not use, so it does not block A4b; C1.3 for the existing engines, C1.9, C1.10, C1.11, C1.13, C1.15 and C1.7 come before A4b; C1.9, C1.10, C1.11, C1.13 and C1.15 are fixes to shipped methods, done once their notes are signed off; C1.13 after the Bayesian slice and Boschloo's intervals (C1.10); C1.11 and C1.10 right after the continuous calibration slice, before the Lin and Bayesian slices, per-visitor test first) | ☑ |
 | 3b. Tests on samples | C8.1 ☑ (outside A/B; started 2026-12-19 while C1.14 is in review; does not block A4b) | ☑ |
 | 4. A/B core | B2 ☑ → B3 ☑ + B4 ☑ → C2.1 ☑ → C2.2 ☑ → C2.4 ☑ → C2.5 ☑ | ☑ |
-| 4b. Revenue and gates | C1.21 ☑ → release 3.9.0 ☑ → A12 ☑ → A7 → A8 (before the rest of stage 5: they decide what a caller can safely do, and covariate adjustment gains most on continuous outcomes, which A12 brings into the facade; B5/C3.1 landed before it) | ◐ |
+| 4b. Revenue and gates | C1.21 ☑ → release 3.9.0 ☑ → A12 ☑ → A7 + A8, in one design note (before the rest of stage 5: they decide what a caller can safely do, and covariate adjustment gains most on continuous outcomes, which A12 brings into the facade; B5/C3.1 landed before it) | ◐ |
 | 5. Variance reduction | B5/C3.1 ☑ → C3.1b → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A10 (A7 and A8 moved to stage 4b) | ☐ |
 | 6b. Typed API surface | A11 (a) → (b) → (c) → (d) → (e) (issue #46; breaking parts wait for a major release or ship next to the old methods; can start any time, as it changes no statistics) | ☐ |
@@ -791,6 +807,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-30 | `contract/validate-only` | A7 (`validate_only`), A8 (`check_units`), design note | `analyze(validate_only=True)` returns `AnalysisValidation`: the SRM check, plan check, settings, the flags on data, design and plan, and `passed`. The analysis runs and its outcomes are left out, so the call raises exactly when the analysis would (`foe/analysis/validation.py`). Design note for the rest of A7 and A8, decided: one `aa_check()` for live A/A tests and pre-period data, `check_units()`, and a query on the variants each user saw. Measured for it: 2,000 reassignments of one dataset give a mean rate within 0.8 points of Welch's true false-positive rate in 18 designs, and 22.7% where orders are tested as independent users. `check_units()` (`foe/analysis/units.py`): units per combination of variants, repeated units, rows without an id, and a test of missing outcomes that is exact when few are missing (the chi-square test reached 3.9% at a nominal 1%). Next: the check from counts with the GA4 query, then `aa_check()`. |
 | 2026-12-29 | `contract/continuous-primary-sequential` | A12 (package 3) | `analyze(values=...)` for `sequential` and `group_sequential`: `SequentialDataPoint` gets optional `sum`, `sum_sq` and `negative_units`, and the comparisons are the engines' `SequentialMeanTrajectory` and `GroupSequentialMeanTrajectory`, unchanged. The recommendation, gate, ROPE and plan read them. The argument checks moved from `facade.py` to `foe/analysis/inputs.py`. Corrected in the documentation: equal arms alone do not keep the level of the sequential tests of a mean (7.6% and 10.6% at a nominal 5% when one arm has the heavier lognormal tail). Fixed: no relative effect from a group-sequential result whose control mean is not positive. A12 is complete. Next: A7. |
 | 2026-12-29 | `contract/continuous-primary-analyze` | A12 (package 2) | `analyze(values=...)`: a mean per visitor as the primary for `fixed` and `bayesian` (`foe/analysis/means.py`), with `ArmValues`, `ArmSummary.total` / `mean`, `AnalysisResult.metric_kind`, `AnalysisPlan.metric_kind` and `route` in both options. The recommendation, sensitivity verdicts, ROPE, gate and guardrails read a mean's own comparison. Seven results and a plan saved by 3.9.0 load, recompute to the same numbers and keep the hash. Next: package 3, the sequential methods. |
 | 2026-12-29 | `contract/continuous-primary` | A12 (note, package 1) | Design note: a mean per visitor as the primary of `analyze()`, from sums per arm, with `conversions` as the buyers so that no required field changes. Measured for the fixed test (41 cells, 2,000 replicates): on lognormal spend Welch's test rejects up to 12.4% with equal means and the lognormal test at most 5.6%; used unconditionally the lognormal test reaches 100% on gamma spend of different shapes; C1.11's checked rule avoids both. Work package 1: `ContinuousMetricEngine.mean_test_from_sums` (`foe/continuous/mean_test.py`; `MeanSums`, `MeanTestResult`, `RouteReason`), the arm statistics moved from the Bayesian model to `foe/continuous/arm_stats.py` with unchanged results. Calibration `test_mean_test_rates` (36 designs, 13 cells recorded as known limits of Welch's test), R notebook 31 (1,645 checks). Next: work package 2. |

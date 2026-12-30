@@ -1,0 +1,25 @@
+{
+  "description": "How many units were seen in exactly these variants.",
+  "properties": {
+    "units": {
+      "minimum": 0,
+      "title": "Units",
+      "type": "integer"
+    },
+    "variants": {
+      "description": "In the order of the check's.",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Variants",
+      "type": "array"
+    }
+  },
+  "required": [
+    "variants",
+    "units"
+  ],
+  "title": "VariantsSeen",
+  "type": "object"
+}
