@@ -102,8 +102,10 @@ are in the [derivation note](dev/derivations/continuous-means.md), §4.6.
 A sequential test looks at every day's sample, so it tests the smallest samples, where the skew
 is largest, and it errs more than the fixed-horizon test of the same data. The sequential rows
 above use Welch's variance (the delta-method variance for a ratio) with an MDE of 10% or 30% of
-the mean; a larger MDE gives the mSPRT more false positives. With equal arms both tests keep
-their level, and their intervals cover: the mSPRT's always-valid interval misses the true
+the mean; a larger MDE gives the mSPRT more false positives. With equal arms and
+equal tails both tests keep their level. Equal arms alone are not enough: with the same mean but a
+heavier lognormal tail in one arm the rates reach 7.6% and 10.6% at 200 control visitors a day, and
+4.4% and 6.3% at 10,000. With equal arms and equal tails their intervals cover: the mSPRT's always-valid interval misses the true
 difference at some look in at most 2.0% of experiments, the group-sequential test's repeated
 intervals in 3.5%–5.3% (difference and relative lift), at a true lift of 10% per visitor. Plan revenue
 tests with equal splits. The rates per design are in the
@@ -161,7 +163,35 @@ result = analyze(
 )
 ```
 
-The methods are `fixed` and `bayesian`. Read the effect from `comparisons` and the sample means from
+The methods are `fixed`, `bayesian`, `sequential` and `group_sequential`. For the last two every
+look also has the `sum` and `sum_sq` of the visitors' totals up to its date, and the latest look must
+equal the variant's `values`:
+
+```python
+result = analyze(
+    variants=["A", "B"], visitors=[20000, 20000], conversions=[1000, 1040],
+    values=[{"sum": 51200.0, "sum_sq": 5.9e6}, {"sum": 55100.0, "sum_sq": 6.4e6}],
+    looks=[
+        {"date": "2026-03-01", "variant_name": "A", "visitors": 10000, "conversions": 495,
+         "sum": 25100.0, "sum_sq": 2.8e6},
+        {"date": "2026-03-01", "variant_name": "B", "visitors": 10000, "conversions": 515,
+         "sum": 27300.0, "sum_sq": 3.1e6},
+        {"date": "2026-03-02", "variant_name": "A", "visitors": 20000, "conversions": 1000,
+         "sum": 51200.0, "sum_sq": 5.9e6},
+        {"date": "2026-03-02", "variant_name": "B", "visitors": 20000, "conversions": 1040,
+         "sum": 55100.0, "sum_sq": 6.4e6},
+    ],
+    method="sequential", options={"tau": 0.25 ** 2},  # an MDE of 0.25 per visitor
+    recommend=True,
+)
+```
+
+`sum_sq` squares each visitor's total to date, so it is not the running sum of the daily squares when
+visitors return. The sequential methods always use Welch's variance and have no lognormal version:
+sums of logs are not needed and not used. They err more than the fixed test on heavy tails (the
+table above), which is one more reason to split equally.
+
+Read the effect from `comparisons` and the sample means from
 `arms[].mean`: `arms[].rate` is the share of buyers, which can move the other way. A plan for
 such a test has `metric_kind="mean"`. It needs the sums of logs, unless its options fix
 `route="normal"`: otherwise leaving them out after seeing the data would choose the test.

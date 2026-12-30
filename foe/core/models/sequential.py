@@ -5,10 +5,15 @@ from typing import Optional
 from pydantic import Field, ConfigDict, model_validator
 
 from foe.core.models.base import FoeModel
+from foe.core.models.means import check_sums
 
 
 class SequentialDataPoint(FoeModel):
-    """A single time-series data point for sequential testing algorithms."""
+    """
+    One arm's cumulative counts at one date, for the sequential methods. For a mean per visitor
+    (``analyze(values=...)``) also ``sum`` and ``sum_sq`` over the visitors' totals to date, with
+    ``conversions`` the visitors with a positive total.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -16,6 +21,17 @@ class SequentialDataPoint(FoeModel):
     variant_name: str
     visitors: int = Field(..., ge=0)
     conversions: int = Field(..., ge=0)
+    sum: Optional[float] = Field(
+        default=None, allow_inf_nan=False,
+        description="Sum of the visitors' totals to date; None for a conversion rate.",
+    )
+    sum_sq: Optional[float] = Field(
+        default=None, ge=0.0, allow_inf_nan=False,
+        description="Sum of each visitor's total to date, squared; None for a conversion rate.",
+    )
+    negative_units: int = Field(
+        default=0, ge=0, description="Visitors with a negative total to date (refunds)."
+    )
 
     @model_validator(mode="after")
     def check_conversions_within_visitors(self) -> "SequentialDataPoint":
@@ -25,6 +41,17 @@ class SequentialDataPoint(FoeModel):
                 f"visitors ({self.visitors}) for variant '{self.variant_name}' "
                 f"on {self.date}."
             )
+        return self
+
+    @model_validator(mode="after")
+    def check_sums_possible(self) -> "SequentialDataPoint":
+        if (self.sum is None) != (self.sum_sq is None):
+            raise ValueError("Give both sum and sum_sq, or neither.")
+        if self.sum is not None:
+            check_sums(f"Variant '{self.variant_name}' on {self.date}", self.visitors,
+                       self.conversions, self.negative_units, self.sum, self.sum_sq)
+        elif self.negative_units:
+            raise ValueError("negative_units needs sum and sum_sq.")
         return self
 
 

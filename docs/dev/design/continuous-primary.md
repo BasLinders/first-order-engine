@@ -1,9 +1,9 @@
 # A continuous primary in `analyze()` (roadmap item A12)
 
-Status: decided 2026-12-29; decisions in §11. **Work packages 1 and 2 (§10) are implemented**:
-the fixed test from sums (`ContinuousMetricEngine.mean_test_from_sums`, with `MeanSums` and
-`MeanTestResult`) and `analyze(values=...)` with `ArmValues` for the fixed and Bayesian methods. The
-sequential methods refuse a mean until package 3. Settled during implementation:
+Status: decided 2026-12-29; decisions in §11. **Implemented**, all three work
+packages (§10): the fixed test from sums (`ContinuousMetricEngine.mean_test_from_sums`, with
+`MeanSums` and `MeanTestResult`), `analyze(values=...)` with `ArmValues` for the fixed and Bayesian
+methods, and the sequential methods on looks with sums. Settled during implementation:
 
 - **The result's fields are named as the other comparisons of `analyze()`** (`variant_label`,
   `control_label`, `ci_diff`, `uplift`, `ci_relative`), not as `MeanComparison`'s, so a caller reads
@@ -23,6 +23,12 @@ sequential methods refuse a mean until package 3. Settled during implementation:
 - **Without a positive control mean** the relative effect has no interval: a relative ROPE is
   `inconclusive`, a relative guardrail is refused, and the difference scale works as usual.
 - **The missing-logs rule (decision 3) covers the sensitivity checks** a plan names as well.
+- **Looks** also take `negative_units`, without which refunds would look like impossible sums. Each
+  look's sums are checked as an arm's are. The latest look's equal the arm's `values` up to rounding
+  (10⁻⁹ relative), because two queries can add the same numbers in another order.
+- **The sequential methods need no sums of logs**, also under a plan: they have no route.
+- **Direction and order for the sequential methods** are those of the sample means, which these
+  methods compare.
 - **A plan for a mean** also refuses `reduction_factor`, `history`, `exposure` and `trigger`.
 
 ## 1. Goal

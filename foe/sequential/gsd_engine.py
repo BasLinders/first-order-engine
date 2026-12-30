@@ -338,8 +338,9 @@ class GSDEngine:
         variance of the covariate mean, note section 5). Looks, information and spending time are those of
         ``process_test_trajectory`` with units in place of visitors: the information is
         n_var * n_ctrl / (n_var + n_ctrl), exact when each arm's spread and the split do not
-        change, and t = min((units + control_units) / max_units, 1). With unequal arms and
-        heavy tails false positives exceed alpha (up to 26% at a nominal 5% with the heavier
+        change, and t = min((units + control_units) / max_units, 1). With heavy tails that
+        differ between the arms false positives exceed alpha, also with equal arms (up to 10.6%),
+        and more with unequal arms (up to 26% at a nominal 5% with the heavier
         tail in the smaller arm at 200 visitors a day, note section 7.1).
 
         Returns:

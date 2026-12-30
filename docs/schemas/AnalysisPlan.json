@@ -626,7 +626,7 @@
               "type": "string"
             }
           ],
-          "description": "Mixing variance, tau = MDE² (MDE as an absolute difference).",
+          "description": "Mixing variance, tau = MDE² (MDE as an absolute difference, for a mean per visitor in its unit).",
           "title": "Tau"
         },
         "type_ii_error": {

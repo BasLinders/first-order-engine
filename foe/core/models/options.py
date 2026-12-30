@@ -106,7 +106,8 @@ class SequentialOptions(FoeModel):
     """Options of ``method="sequential"``: the mixture sequential test (``SequentialEngine``)."""
 
     tau: float = Field(
-        ..., gt=0.0, description="Mixing variance, tau = MDE² (MDE as an absolute difference)."
+        ..., gt=0.0, description="Mixing variance, tau = MDE² (MDE as an absolute difference, "
+        "for a mean per visitor in its unit)."
     )
     type_ii_error: float = Field(
         default=0.2, gt=0.0, lt=1.0, description="Type II error of the futility boundary."

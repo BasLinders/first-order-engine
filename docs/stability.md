@@ -152,7 +152,7 @@ The data become one table of float64 values, written after a JSON header:
 | `SRMEngine.diagnose_segments` | `arm`, then one `segment` per dimension present in the data |
 | `InteractionEngine` (both methods) | one `test` per test column, `conversions`, `visitors` |
 | `assess_risk` | `p_value`; one row |
-| `analyze()` | the method's: `ExperimentInput`'s columns for `fixed`, `exact` and `bayesian`; for `sequential` and `group_sequential`, `process_test_trajectory`'s, on the `looks` in the order given; with `values` (`fixed` and `bayesian`), `mean_test_from_sums`'s |
+| `analyze()` | the method's: `ExperimentInput`'s columns for `fixed`, `exact` and `bayesian`; for `sequential` and `group_sequential`, `process_test_trajectory`'s, on the `looks` in the order given; with `values`, `mean_test_from_sums`'s for `fixed` and `bayesian`, and `process_mean_trajectory`'s on the `looks` for the sequential methods |
 | `process_test_trajectory` (sequential and group-sequential) | `arm` (challenger index, in order of first appearance), `look` (index in date order), `visitors`, `conversions`, `control_visitors`, `control_conversions` (NaN in a one-sample test); one row per challenger and look, as the trajectory sees them (control counts filled forward). Dates are excluded. |
 
 The format (`"format": 1`) changes only in a major release.

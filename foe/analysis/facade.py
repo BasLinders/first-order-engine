@@ -8,11 +8,19 @@ It runs the sample ratio mismatch check and then one method, and returns one
 the engine's input, calls it and collects the results. It keeps no state and writes no files.
 """
 
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 import pandas as pd
 
 from foe.analysis.exposure import attach_exposure
+from foe.analysis.inputs import (
+    check_alpha,
+    check_labels,
+    check_options,
+    check_sensitivity,
+    check_split,
+    looks_frame,
+)
 from foe.analysis.means import as_sums, check_plan_kind, check_routes, run_means
 from foe.analysis.plan import as_plan, check as check_plan, resolve
 from foe.analysis.recommend import recommend as recommend_action
@@ -46,18 +54,16 @@ from foe.core.models import (
     SequentialDataPoint,
     SequentialOptions,
 )
-from foe.core.models.options import OPTIONS_FOR, MethodOptions
+from foe.core.models.options import MethodOptions
 from foe.core.models.plan import check_metric_kind
 from foe.core.models.flags import ordered_flags
-from foe.core.models.methods import DEFAULT_ALPHA, FIXED_HORIZON
+from foe.core.models.methods import DEFAULT_ALPHA
 from foe.frequentist import BoschlooEngine, FrequentistEngine
 from foe.sequential import GSDEngine, SequentialEngine, TestType
 from foe.srm import SRMEngine
 
 # Level of the SRM check: FOE's SRM alpha, as SRMEngine.calculate_chi_squared's default.
 SRM_ALPHA = 0.01
-
-_SEQUENTIAL = (AnalysisMethod.SEQUENTIAL, AnalysisMethod.GROUP_SEQUENTIAL)
 
 
 def analyze(
@@ -105,7 +111,9 @@ def analyze(
             ``fixed`` and ``exact`` it adds ``fixed_horizon_peeking``.
         looks: Cumulative counts per variant and date, required for the two sequential
             methods (and refused by the others). Every variant needs looks, and each variant's
-            latest look must equal its ``visitors`` and ``conversions``.
+            latest look must equal its ``visitors`` and ``conversions``. With ``values`` each look
+            also needs ``sum`` and ``sum_sq``, cumulative to its date, and the latest must equal
+            the variant's ``values``.
         options: The method's options model (or a dict of its fields): ``FixedOptions``,
             ``ExactOptions``, ``BayesianOptions``, ``SequentialOptions`` (``tau`` required)
             or ``GroupSequentialOptions`` (``max_visitors`` required). None: the defaults.
@@ -191,12 +199,15 @@ def analyze(
             (``ContinuousMetricEngine.mean_test_from_sums``: the lognormal test of means when
             every arm passes the lognormality check, Welch's test otherwise or without the sums
             of logs; ``MeanTestResult``) and ``bayesian``
-            (``BayesianEngine.run_mean_analysis_from_sums``). ``route`` in their options names the
-            test instead. The arms then carry ``total`` and ``mean``, ``metric_kind`` is "mean",
+            (``BayesianEngine.run_mean_analysis_from_sums``); ``route`` in their options names the
+            test instead. ``sequential`` and ``group_sequential`` (``process_mean_trajectory`` of
+            their engines) read the sums per look from ``looks``, always with Welch's variance,
+            and do not use the logs. The arms then carry ``total`` and ``mean``, ``metric_kind`` is "mean",
             and ``rate`` remains the share of buyers, not the primary. A plan needs
-            ``metric_kind="mean"``, and the sums of logs unless its ``route`` is "normal". Split
-            revenue tests equally: with unequal arms and a heavy tail that is not lognormal,
-            Welch's test finds the smaller arm worse too often.
+            ``metric_kind="mean"``, and for ``fixed`` and ``bayesian`` the sums of logs unless its
+            ``route`` is "normal". Split revenue tests equally: with unequal arms and a heavy
+            tail Welch's variance finds the smaller arm worse too often. The sequential methods
+            err most, and with tails that differ also with equal arms.
 
     Returns:
         AnalysisResult: ``srm``; one comparison per challenger in arm order; ``risk_flags``,
@@ -231,7 +242,7 @@ def analyze(
             than the arm has) and a method other than ``fixed`` or ``exact``. For dilution:
             assigned counts that do not hold the triggered ones, and a method other than
             ``fixed`` or ``exact``. For ``values``: sums that no data can produce or that do not
-            fit the counts, another method or sensitivity method than ``fixed`` and ``bayesian``,
+            fit the counts, the method or sensitivity method ``exact``, looks without sums,
             ``exposure``, ``dilution``, ``reduction_factor`` or ``history``, a plan for the other
             kind of metric, and missing sums of logs where the plan or ``route`` needs them.
             ``route`` without ``values``.
@@ -261,11 +272,11 @@ def analyze(
             raise ValueError(
                 f"{name} needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
             )
-    variants = _labels(variants, len(visitors))
-    opts = _options(method, options)
-    alpha = _alpha(method, alpha)
-    expected = _expected_split(expected_split, len(variants))
-    checks = _sensitivity(method, sensitivity)
+    variants = check_labels(variants, len(visitors))
+    opts = check_options(method, options)
+    alpha = check_alpha(method, alpha)
+    expected = check_split(expected_split, len(variants))
+    checks = check_sensitivity(method, sensitivity)
     kind = None if values is None else MetricKind.MEAN
     check_metric_kind(kind, [(method, opts)] + checks)
 
@@ -278,11 +289,11 @@ def analyze(
         labels=variants,
         look_id=look_id,
     )
-    frame = _looks_frame(method, looks, data)
     sums = None
     if values is not None:
         sums = as_sums(values, variants, data.visitors, data.conversions)
         check_routes(sums, [opts] + [o for _, o in checks], planned=plan is not None)
+    frame = looks_frame(method, looks, data, sums)
 
     assigned = list(data.visitors)
     if dilution is not None:
@@ -376,149 +387,6 @@ def _arms(data: ExperimentInput, sums: Optional[List[MeanSums]]) -> List[ArmSumm
 
 
 # --------------------------------------------------------------------- #
-#  Input checks
-# --------------------------------------------------------------------- #
-
-def _labels(variants: Sequence[str], n_arms: int) -> List[str]:
-    labels = list(variants)
-    if not all(isinstance(v, str) and v for v in labels):
-        raise ValueError("variants must be non-empty strings.")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"variants must be unique; got {labels}.")
-    if len(labels) != n_arms:
-        raise ValueError(
-            f"variants has {len(labels)} labels for {n_arms} visitor counts."
-        )
-    return labels
-
-
-def _options(
-    method: AnalysisMethod, options: Union[MethodOptions, Dict[str, Any], None]
-) -> MethodOptions:
-    cls = OPTIONS_FOR[method]
-    if options is None:
-        required = [n for n, f in cls.model_fields.items() if f.is_required()]
-        if required:
-            raise ValueError(
-                f"method {method.value!r} needs {cls.__name__} with {', '.join(required)}."
-            )
-        return cls()
-    if isinstance(options, dict):
-        return cls.model_validate(options)
-    if not isinstance(options, cls):
-        raise ValueError(
-            f"method {method.value!r} takes {cls.__name__}, got {type(options).__name__}."
-        )
-    return options
-
-
-def _sensitivity(
-    method: AnalysisMethod,
-    items: Optional[Sequence[Union[AnalysisMethod, str, MethodOptions]]],
-) -> List[Tuple[AnalysisMethod, MethodOptions]]:
-    """The sensitivity methods with their options, in order, after checking them."""
-    if not items:
-        return []
-    if isinstance(items, (str, AnalysisMethod)) or not isinstance(items, Sequence):
-        raise ValueError("sensitivity takes a list of method names or options models.")
-    if method not in FIXED_HORIZON:
-        raise ValueError(f"method {method.value!r} takes no sensitivity checks.")
-    by_options = {cls: m for m, cls in OPTIONS_FOR.items()}
-    out: List[Tuple[AnalysisMethod, MethodOptions]] = []
-    for item in items:
-        if isinstance(item, (str, AnalysisMethod)):
-            check = AnalysisMethod(item)
-            opts = None
-        elif type(item) in by_options:
-            check, opts = by_options[type(item)], item
-        else:
-            raise ValueError(
-                f"sensitivity takes method names or options models, got {type(item).__name__}."
-            )
-        if check not in FIXED_HORIZON:
-            raise ValueError(f"{check.value!r} cannot be a sensitivity check.")
-        if check == method:
-            raise ValueError(f"{check.value!r} is the primary method.")
-        if any(check == m for m, _ in out):
-            raise ValueError(f"{check.value!r} appears twice in sensitivity.")
-        out.append((check, _options(check, opts)))
-    return out
-
-
-def _alpha(method: AnalysisMethod, alpha: Optional[float]) -> Optional[float]:
-    if method == AnalysisMethod.BAYESIAN:
-        if alpha is not None:
-            raise ValueError(
-                "The Bayesian method has no significance level; leave alpha=None."
-            )
-        return None
-    alpha = DEFAULT_ALPHA if alpha is None else float(alpha)
-    if not 0.0 < alpha < 1.0:
-        raise ValueError(f"alpha must be between 0 and 1; got {alpha}.")
-    return alpha
-
-
-def _expected_split(split: Optional[Sequence[float]], n_arms: int) -> List[float]:
-    if split is None:
-        return [1.0] * n_arms
-    weights = [float(w) for w in split]
-    if len(weights) != n_arms:
-        raise ValueError(f"expected_split has {len(weights)} weights for {n_arms} variants.")
-    if not all(w > 0 for w in weights):
-        raise ValueError(f"expected_split weights must be positive; got {weights}.")
-    return weights
-
-
-def _looks_frame(
-    method: AnalysisMethod,
-    looks: Optional[Sequence[SequentialDataPoint]],
-    data: ExperimentInput,
-) -> Optional[pd.DataFrame]:
-    """The looks as the sequential engines' DataFrame, after checking them against the
-    counts; None for the other methods."""
-    if method not in _SEQUENTIAL:
-        if looks is not None:
-            raise ValueError(f"method {method.value!r} takes no looks.")
-        return None
-    if not looks:
-        raise ValueError(f"method {method.value!r} needs looks: cumulative counts per date.")
-    points = [
-        p if isinstance(p, SequentialDataPoint) else SequentialDataPoint.model_validate(p)
-        for p in looks
-    ]
-    labels = list(data.labels)
-    unknown = sorted({p.variant_name for p in points} - set(labels))
-    if unknown:
-        raise ValueError(f"looks name variants not in variants: {unknown}.")
-    seen = set()
-    latest: Dict[str, SequentialDataPoint] = {}
-    for p in points:
-        key = (p.variant_name, p.date)
-        if key in seen:
-            raise ValueError(f"looks has two rows for {p.variant_name!r} on {p.date}.")
-        seen.add(key)
-        if p.variant_name not in latest or p.date > latest[p.variant_name].date:
-            latest[p.variant_name] = p
-    for label, n, x in zip(labels, data.visitors, data.conversions):
-        if label not in latest:
-            raise ValueError(f"looks has no rows for variant {label!r}.")
-        last = latest[label]
-        if (last.visitors, last.conversions) != (n, x):
-            raise ValueError(
-                f"The latest look of {label!r} ({last.date}: {last.visitors} visitors, "
-                f"{last.conversions} conversions) differs from its counts ({n}, {x})."
-            )
-    return pd.DataFrame(
-        {
-            "measurement_date": [p.date for p in points],
-            "variant_name": [p.variant_name for p in points],
-            "visitors": [p.visitors for p in points],
-            "conversions": [p.conversions for p in points],
-        }
-    )
-
-
-# --------------------------------------------------------------------- #
 #  Methods
 # --------------------------------------------------------------------- #
 
@@ -541,7 +409,7 @@ def _run(
 ) -> list:
     if sums is not None:
         return run_means(method, opts, sums, alpha, data.look_id,
-                         _lift_prior(getattr(opts, "lift_prior", None)))
+                         _lift_prior(getattr(opts, "lift_prior", None)), frame)
     if method == AnalysisMethod.FIXED:
         return FrequentistEngine.run_synthesis(data)
     if method == AnalysisMethod.EXACT:
