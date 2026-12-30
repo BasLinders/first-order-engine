@@ -1,7 +1,7 @@
 """The result of ``check_units`` (roadmap item A8; design note docs/dev/design/aa-checks.md)."""
 
 from enum import Enum
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field
 
@@ -21,15 +21,21 @@ class ArmUnits(FoeModel):
     """One variant's rows and units. A unit seen in several variants counts in each."""
 
     variant: str
-    rows: int = Field(..., ge=0, description="Rows of the variant, blank unit ids included.")
-    units: int = Field(..., ge=0, description="Distinct units with a row in the variant.")
+    rows: Optional[int] = Field(
+        default=None, ge=0,
+        description="Rows of the variant, blank unit ids included. None from counts.",
+    )
+    units: int = Field(..., ge=0, description="Distinct units seen in the variant.")
     cross_arm_units: int = Field(
-        ..., ge=0, description="Of those, the units that also have a row in another variant."
+        ..., ge=0, description="Of those, the units also seen in another variant."
     )
-    duplicate_units: int = Field(
-        ..., ge=0, description="Of those, the units with more than one row in the variant."
+    duplicate_units: Optional[int] = Field(
+        default=None, ge=0,
+        description="Of those, the units with more than one row in the variant. None from counts.",
     )
-    blank_unit_rows: int = Field(..., ge=0, description="Rows without a unit id.")
+    blank_unit_rows: Optional[int] = Field(
+        default=None, ge=0, description="Rows without a unit id. None from counts."
+    )
 
 
 class BlankOutcomeTest(str, Enum):
@@ -66,31 +72,35 @@ class BlankOutcomes(FoeModel):
 
 class UnitCheck(FoeModel):
     """
-    What the rows say about the assignment of units (users): units in several variants, repeated
+    What the data say about the assignment of units (users): units in several variants, repeated
     units, rows without an id and outcomes missing more often in one variant. The check removes
-    nothing.
+    nothing. From counts (``check_unit_counts``) only the units in several variants are known, and
+    the fields on rows are None.
     """
 
     variants: List[str] = Field(..., min_length=2)
-    rows: int = Field(..., ge=0, description="Rows given.")
-    other_rows: int = Field(
-        ..., ge=0, description="Rows without a variant or with one not in variants; not checked."
+    rows: Optional[int] = Field(default=None, ge=0, description="Rows given.")
+    other_rows: Optional[int] = Field(
+        default=None, ge=0,
+        description="Rows without a variant or with one not in variants; not checked.",
     )
-    units: int = Field(..., ge=0, description="Distinct units with a row in some variant.")
+    units: int = Field(..., ge=0, description="Distinct units seen in some variant.")
     arms: List[ArmUnits] = Field(..., description="One per variant, in order.")
     seen: List[VariantsSeen] = Field(
         ..., description="Units per combination of variants seen; every unit is in exactly one."
     )
     cross_arm_units: int = Field(..., ge=0, description="Units seen in two or more variants.")
     cross_arm_share: float = Field(..., ge=0.0, le=1.0, description="cross_arm_units / units.")
-    duplicate_units: int = Field(
-        ..., ge=0, description="Units with more than one row in one variant."
+    duplicate_units: Optional[int] = Field(
+        default=None, ge=0, description="Units with more than one row in one variant."
     )
-    largest_unit_rows: int = Field(
-        ..., ge=0,
+    largest_unit_rows: Optional[int] = Field(
+        default=None, ge=0,
         description="Rows of the unit with the most; very many can be a placeholder id.",
     )
-    blank_unit_rows: int = Field(..., ge=0, description="Rows of a variant without a unit id.")
+    blank_unit_rows: Optional[int] = Field(
+        default=None, ge=0, description="Rows of a variant without a unit id."
+    )
     blank_outcomes: List[BlankOutcomes] = Field(
         default_factory=list, description="One per outcome column given."
     )

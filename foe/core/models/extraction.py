@@ -455,6 +455,28 @@ class SequentialExtractionParams(FoeModel):
     )
 
 
+class UnitExtractionParams(FoeModel):
+    """
+    Settings for counting an experiment's users per combination of variants they were exposed to
+    (``DataEngine.extract_variants_seen``). With the settings of an export, the same users.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    connection: BQConnectionConfig
+    date_range: DateRange
+    param_key: str = Field(..., min_length=1)
+    match_strategy: MatchStrategy
+    # Exactly one -- see BinomialExtractionParams.experiments for why.
+    experiments: List[ExperimentDefinition] = Field(..., min_length=1, max_length=1)
+    filter_type: Optional[UserFilterType] = None
+    filter_value: str = ""
+    device_filter: DeviceFilter = Field(
+        default=DeviceFilter.ALL, description=_DEVICE_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE
+    )
+    country_filter: str = Field(default="all", description=_COUNTRY_FILTER_DESCRIPTION + _EXPOSURE_SEGMENT_NOTE)
+
+
 class InteractionExtractionParams(FoeModel):
     """
     Settings for an interaction export -- classifies users by which

@@ -46,6 +46,9 @@ from .interaction import (
     build_interaction,
     build_interaction_from_shared_scan,
 )
+from .units import (
+    build_variants_seen,
+)
 from .autodetect import (
     build_autodetect_variants_query,
     build_autodetect_event_names_query,
@@ -68,6 +71,7 @@ __all__ = [
     "build_sequential",
     "build_interaction",
     "build_interaction_from_shared_scan",
+    "build_variants_seen",
     "build_autodetect_variants_query",
     "build_autodetect_event_names_query",
     "build_autodetect_kpi_query",

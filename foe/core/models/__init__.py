@@ -155,6 +155,7 @@ from foe.core.models.extraction import (
     ContinuousQueryMode,
     ContinuousExtractionParams,
     SequentialExtractionParams,
+    UnitExtractionParams,
     InteractionExtractionParams,
     ExperimentExtractionParams,
 )
@@ -295,6 +296,7 @@ __all__ = [
     "ContinuousQueryMode",
     "ContinuousExtractionParams",
     "SequentialExtractionParams",
+    "UnitExtractionParams",
     "InteractionExtractionParams",
     "ExperimentExtractionParams",
     "EventLogExtractionParams",

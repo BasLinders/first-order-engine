@@ -627,31 +627,55 @@
       "description": "One variant's rows and units. A unit seen in several variants counts in each.",
       "properties": {
         "blank_unit_rows": {
-          "description": "Rows without a unit id.",
-          "minimum": 0,
-          "title": "Blank Unit Rows",
-          "type": "integer"
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rows without a unit id. None from counts.",
+          "title": "Blank Unit Rows"
         },
         "cross_arm_units": {
-          "description": "Of those, the units that also have a row in another variant.",
+          "description": "Of those, the units also seen in another variant.",
           "minimum": 0,
           "title": "Cross Arm Units",
           "type": "integer"
         },
         "duplicate_units": {
-          "description": "Of those, the units with more than one row in the variant.",
-          "minimum": 0,
-          "title": "Duplicate Units",
-          "type": "integer"
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of those, the units with more than one row in the variant. None from counts.",
+          "title": "Duplicate Units"
         },
         "rows": {
-          "description": "Rows of the variant, blank unit ids included.",
-          "minimum": 0,
-          "title": "Rows",
-          "type": "integer"
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rows of the variant, blank unit ids included. None from counts.",
+          "title": "Rows"
         },
         "units": {
-          "description": "Distinct units with a row in the variant.",
+          "description": "Distinct units seen in the variant.",
           "minimum": 0,
           "title": "Units",
           "type": "integer"
@@ -663,11 +687,8 @@
       },
       "required": [
         "variant",
-        "rows",
         "units",
-        "cross_arm_units",
-        "duplicate_units",
-        "blank_unit_rows"
+        "cross_arm_units"
       ],
       "title": "ArmUnits",
       "type": "object"
@@ -1209,7 +1230,7 @@
       "type": "object"
     }
   },
-  "description": "What the rows say about the assignment of units (users): units in several variants, repeated\nunits, rows without an id and outcomes missing more often in one variant. The check removes\nnothing.",
+  "description": "What the data say about the assignment of units (users): units in several variants, repeated\nunits, rows without an id and outcomes missing more often in one variant. The check removes\nnothing. From counts (``check_unit_counts``) only the units in several variants are known, and\nthe fields on rows are None.",
   "properties": {
     "analysis_settings": {
       "$ref": "#/$defs/AnalysisSettings"
@@ -1231,10 +1252,18 @@
       "type": "array"
     },
     "blank_unit_rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Rows of a variant without a unit id.",
-      "minimum": 0,
-      "title": "Blank Unit Rows",
-      "type": "integer"
+      "title": "Blank Unit Rows"
     },
     "conclusion": {
       "title": "Conclusion",
@@ -1266,22 +1295,46 @@
       "type": "integer"
     },
     "duplicate_units": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Units with more than one row in one variant.",
-      "minimum": 0,
-      "title": "Duplicate Units",
-      "type": "integer"
+      "title": "Duplicate Units"
     },
     "largest_unit_rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Rows of the unit with the most; very many can be a placeholder id.",
-      "minimum": 0,
-      "title": "Largest Unit Rows",
-      "type": "integer"
+      "title": "Largest Unit Rows"
     },
     "other_rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Rows without a variant or with one not in variants; not checked.",
-      "minimum": 0,
-      "title": "Other Rows",
-      "type": "integer"
+      "title": "Other Rows"
     },
     "risk_flags": {
       "description": "Machine-readable risk codes (RiskFlag), without duplicates, in declaration order; empty when nothing applies. See docs/risk-flags.md.",
@@ -1292,10 +1345,18 @@
       "type": "array"
     },
     "rows": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "description": "Rows given.",
-      "minimum": 0,
-      "title": "Rows",
-      "type": "integer"
+      "title": "Rows"
     },
     "schema_version": {
       "const": "1",
@@ -1313,7 +1374,7 @@
       "type": "array"
     },
     "units": {
-      "description": "Distinct units with a row in some variant.",
+      "description": "Distinct units seen in some variant.",
       "minimum": 0,
       "title": "Units",
       "type": "integer"
@@ -1329,16 +1390,11 @@
   },
   "required": [
     "variants",
-    "rows",
-    "other_rows",
     "units",
     "arms",
     "seen",
     "cross_arm_units",
     "cross_arm_share",
-    "duplicate_units",
-    "largest_unit_rows",
-    "blank_unit_rows",
     "conclusion",
     "analysis_settings"
   ],

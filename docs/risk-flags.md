@@ -55,7 +55,7 @@ Each code has one fixed severity:
 | `weak_instrument` | diagnostic | `AnalysisResult` (with `analyze(exposure=...)`) | some challenger's `complier_effect` interval is (-inf, inf): its exposure rate is not significantly above the control's at the interval's level (`first_stage_f` at most z²), so the data cannot bound the effect on the exposed users. The test of no effect is still the primary's | Read the primary's effect on all assigned users; to estimate the effect on the exposed, expose more users or log the trigger in every arm. |
 | `trigger_complement_effect` | diagnostic | `AnalysisResult` (with `analyze(dilution=...)`) | the untriggered users of some challenger differ from the control's (two-sided score test, p below the primary's per-comparison level): the change may act beyond the trigger, and the site-wide effect, which assumes it does not, may be off | Check whether the trigger covers every user the change can reach; widen it, or read the comparison of all assigned users for the site-wide effect. |
 | `many_covariates` | diagnostic | Lin's adjustment | the covariates (with missingness indicators) number more than the square root of the smallest arm's rows, minus 1: beyond the range where Lin's estimator is shown to be normal (Lei & Ding 2021). HC3 keeps the interval valid but wide, and the adjustment can cost more than it explains (`variance_ratio` above 1) | Keep the few covariates that predict the outcome best (the same metric in the pre-period first), or collect more rows. |
-| `cross_arm_units` | diagnostic | `UnitCheck` (`check_units`) | some unit has rows in two or more variants (`cross_arm_units`, `cross_arm_share`, and `seen` per combination) | In an A/A test: the assignment is faulty. Otherwise find the cause (a changed split, cleared cookies, a second device); an effect analysed by one variant per unit is diluted by up to the share seen in several. Dropping these units can bias the comparison. |
+| `cross_arm_units` | diagnostic | `UnitCheck` (`check_units`, `check_unit_counts`) | some unit was seen in two or more variants (`cross_arm_units`, `cross_arm_share`, and `seen` per combination) | In an A/A test: the assignment is faulty. Otherwise find the cause (a changed split, cleared cookies, a second device); an effect analysed by one variant per unit is diluted by up to the share seen in several. Dropping these units can bias the comparison. |
 | `duplicate_units` | diagnostic | same, with `one_row_per_unit=True` | some unit has several rows in one variant | Sum or deduplicate to one row per unit before a test that takes rows as independent. A very large `largest_unit_rows` can be a placeholder id. |
 | `blank_unit_ids` | diagnostic | same | some rows of a variant have no unit id | These rows cannot be assigned to anyone. Compare `arms[].blank_unit_rows`: many more in one variant points at its tracking. |
 | `low_effective_sample_size` | diagnostic | `BayesianResult`, the rows of `run_monetary_projection` | the Kish effective sample size of the weighted posterior draws is below 1,000, so few draws carry the weight and the Monte Carlo standard errors can understate the error. With a normal `LiftPrior` it means the data lie far outside what the prior allows. With a `MixtureLiftPrior` the draws follow the posterior even under such conflict, and the flag is rare: in the calibration modules at most 1.3% of the reports of 0.95 or more carried it. It can appear with a hand-built mixture of many scales and three or more challengers | Read the effect from the data (a frequentist interval) and check the lift prior: with a prior from `estimate_lift_prior`, a large effect can be real or the history can be too short to describe it. For a normal prior, a wider prior removes the flag; for a mixture, more `n_samples` or fewer scales. |
@@ -122,6 +122,38 @@ size is first order: in the calibration cells at 1:4 and 1:9 the tail error at t
 reached up to 1.3 times the tolerance. A skewness estimated from a history of a heavy-tailed
 metric is too low until the history has drawn the tail, so the size is then a lower bound
 ([derivation note](dev/derivations/tail-sample-size.md)).
+
+## Users in several variants
+
+An export that keeps each user's first exposure hides the users who saw more than one variant.
+`check_units` finds them in rows. Without exporting rows, `check_unit_counts` takes the number of
+users per combination of variants:
+
+```python
+from foe.analysis import check_unit_counts
+
+check = check_unit_counts([
+    {"variants": ["A"], "units": 49800},
+    {"variants": ["B"], "units": 50100},
+    {"variants": ["A", "B"], "units": 100},
+])
+check.cross_arm_units, check.cross_arm_share  # 100, 0.001
+```
+
+For GA4 in BigQuery, `DataEngine.extract_variants_seen` returns these records. For another warehouse,
+collect each user's distinct variants and count the users per collection, for example:
+
+```sql
+SELECT variants, COUNT(*) AS units
+FROM (
+  SELECT user_id, STRING_AGG(DISTINCT variant, ',' ORDER BY variant) AS variants
+  FROM exposures
+  GROUP BY user_id
+) AS per_user
+GROUP BY variants
+```
+
+Split `variants` on the comma to get each record's list.
 
 ## Revenue per visitor from sums
 
