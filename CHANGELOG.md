@@ -5,6 +5,134 @@
 Not yet released: see the fragments in `changes/` (one per pull request), which become the next
 release section.
 
+## 3.10.0 (2026-12-31)
+
+A minor release: no public field, function or flag code is removed or renamed, and
+`schema_version` stays "1". Results and analysis plans saved by 3.9.0 still load, and the plans
+keep their hash. The same call on a conversion rate gives the same numbers as in 3.9.0.
+
+- **Revenue per visitor can be the primary metric.** `analyze(values=...)` decides on a mean per
+  visitor from sums per variant, with the fixed-horizon, Bayesian, sequential and group-sequential
+  methods.
+- **Check the setup before trusting a result.** `aa_check` reads an A/A test, `check_units` and
+  `check_unit_counts` find users in several variants, and `analyze(validate_only=True)` checks a call
+  without showing its outcome.
+
+Two things to act on:
+
+- **Split revenue tests equally, and know the limit.** With equal arms the sequential tests of a mean
+  can still exceed their nominal level when one arm's spend has a heavier tail. The documentation of
+  3.9.0 said otherwise.
+- **A relative guardrail or secondary metric in a group-sequential test needs a control with a
+  positive mean.** With more refunds than sales the guardrail is now refused; use
+  `scale="difference"`.
+
+New flags: `blank_outcome_imbalance` (gating), `cross_arm_units`, `duplicate_units`,
+`blank_unit_ids` and `resampled_rate_above_alpha`. They appear in the results of the new checks only.
+
+### Added: check an A/A test in one call
+
+`foe.analysis.aa_check(rows, variant_col, metrics, unit_col)` reads the rows of an A/A test, two
+identical variants run by the testing tool, or with `period="pre_period"` those from before an
+experiment. The `AACheck` it returns holds:
+
+- `status`: `problem_found` for a fault in the setup (a sample ratio mismatch, values missing more often
+  in one variant, or, in an A/A test, users in several variants), `difference_found` when only a metric
+  differs, which chance does in 5% of correct setups, or `no_problem_found`;
+- `units`, the result of `check_units`, and `srm`, the sample ratio check;
+- `smallest_detectable_loss`, the smallest share of one variant's users whose loss would be found with
+  80% power;
+- `metrics`, every metric per user against the control, with Holm's correction;
+- with `resamples=2000`, `resampling`: how often the test on each metric finds a difference when the
+  users are assigned at random. `resample_per="row"` shows the same for a test that takes orders as
+  independent.
+
+Name the metrics in which a missing value means that nothing happened, such as revenue without an order,
+in `zero_if_missing`. New diagnostic flag: `resampled_rate_above_alpha`.
+
+### Added: revenue per visitor as the primary of `analyze()`
+
+`analyze(values=[...])` decides on a mean per visitor instead of the conversion rate. Give one
+`ArmValues` (or dict) per variant with the sum and the sum of squares of the visitors' totals and,
+for the lognormal test, four sums of logs; `conversions` is then the number of visitors with a
+positive total. The SRM check, recommendation, sensitivity checks, ROPE, secondaries, guardrails and
+plan work as for a conversion primary.
+
+- Methods: `fixed` (`MeanTestResult`: the lognormal test of means when every variant looks lognormal,
+  Welch's test otherwise) and `bayesian`. `route` in `FixedOptions` and `BayesianOptions` fixes the
+  test in advance. `sequential` and `group_sequential` return `SequentialMeanTrajectory` and
+  `GroupSequentialMeanTrajectory`, always with Welch's variance. `exact`, `exposure` and `dilution`
+  refuse a mean.
+- For the sequential methods each look (`SequentialDataPoint`) has the new optional `sum`, `sum_sq`
+  and `negative_units`, cumulative to its date; the latest look must equal the variant's `values`.
+- New fields, all `null` for a conversion primary: `AnalysisResult.metric_kind`,
+  `ArmSummary.total` and `ArmSummary.mean`. `ArmSummary.rate` stays the share of buyers; read the
+  effect from `comparisons`.
+- `AnalysisPlan.metric_kind="mean"` plans such a test. A call with data of the other kind is refused,
+  and so is a `fixed` or `bayesian` one without the sums of logs when the plan leaves the test to the lognormality check.
+  Existing plans keep their hash.
+
+### Added: check a call to `analyze()` without its outcome
+
+`analyze(..., validate_only=True)` takes the same arguments and returns an `AnalysisValidation`: the
+sample ratio check, the check against the plan, the settings with their `input_hash`, the flags on the
+data, the design and the plan, and `passed`, which is false when a flag gates the result. It has no
+rate, effect, p-value or interval. It raises exactly when the analysis would, so a call that passes
+can be repeated without `validate_only`. The analysis runs inside it, so it takes as long.
+
+### Added: find users in several variants from counts
+
+`foe.analysis.check_unit_counts(seen)` is `check_units` for the units in several variants, from the
+number of units per combination of variants (`VariantsSeen`) instead of the rows. Any warehouse can
+supply those with one grouped query.
+
+`DataEngine.extract_variants_seen(UnitExtractionParams(...))` runs that query for GA4 in BigQuery and
+returns the records. The existing exports keep each user's first exposure and do not show users who
+saw several variants. It is a scan of its own; the existing exports do not change.
+
+### Added: check an experiment's rows for units in several variants
+
+`foe.analysis.check_units(rows, unit_col, variant_col, outcome_cols=...)` returns a `UnitCheck`: rows
+and units per variant, the units seen per combination of variants, units with several rows, rows
+without a unit id, and per outcome column a test of whether it is missing equally often in every
+variant. It takes a DataFrame from any source and removes nothing.
+
+New flags: `blank_outcome_imbalance` (gating), `cross_arm_units`, `duplicate_units` (with
+`one_row_per_unit=True`) and `blank_unit_ids`. Name only outcome columns in which a missing value
+means unknown: where it means that nothing happened, such as revenue without an order, a real effect
+is reported as a fault.
+
+### Added: a test of revenue per visitor from sums
+
+`ContinuousMetricEngine.mean_test_from_sums` tests each challenger's mean per visitor against the
+control's from sums per variant (`MeanSums`), so a revenue test needs no row-level data. It returns
+one `MeanTestResult` per challenger, with the means, the difference and the relative lift with
+intervals at the corrected level (Bonferroni), the p-value and a conclusion.
+
+With the four sums of logs it takes the lognormal test of means when every variant's positive totals
+look lognormal, and Welch's test otherwise; without them it is always Welch's test. `route` and
+`route_reason` say which test ran and why, and `route=` fixes one in advance. `MeanSums.from_values`
+builds the sums from one value per visitor, and sums that no data can produce are refused.
+
+With unequal variants and a heavy tail that is not lognormal the test finds the smaller variant
+worse too often (up to 7.6% false positives at a nominal 5% in our calibration). Split revenue tests
+equally.
+
+### Fixed: documentation: equal arms alone do not keep the level of the sequential tests of a mean
+
+The documentation said that `process_mean_trajectory` keeps its false-positive rate with equal arms.
+That holds when the arms' tails are equal too. With the same mean but a heavier lognormal tail in one
+arm, at 200 visitors per arm and day, the calibration suite measures 7.6% for the mixture sequential
+test and 10.6% for the group-sequential test at a nominal 5%, falling as the volume grows. The
+results do not change.
+
+### Fixed: group-sequential: no relative effect when the control's mean is not positive
+
+A group-sequential result for a mean, read by `analyze()` as a secondary metric or a guardrail on the
+relative scale, no longer uses its relative interval when the control's mean is zero or negative (more
+refunds than sales): a relative lift has no direction there. A relative guardrail is refused; use
+`scale="difference"`. The sequential engines' own results do not change.
+
 ## 3.9.0 (2026-12-29)
 
 A minor release: no public field, function or flag code is removed or renamed, and
