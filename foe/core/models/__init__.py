@@ -57,6 +57,14 @@ from foe.core.models.continuous import (
     ContinuousMetricResult,
 )
 from foe.core.models.means import ArmValues, MeanSums, MeanTestResult, RouteReason
+from foe.core.models.units import (
+    ArmUnits,
+    BlankOutcomes,
+    BlankOutcomeTest,
+    UnitCheck,
+    VariantsSeen,
+)
+from foe.core.models.validation import AnalysisValidation
 from foe.core.models.sequential import (
     SequentialDataPoint,
     SequentialConfig,
@@ -166,6 +174,12 @@ __all__ = [
     "GATING_FLAGS",
     "SCHEMA_VERSION",
     "AnalysisSettings",
+    "AnalysisValidation",
+    "ArmUnits",
+    "BlankOutcomeTest",
+    "BlankOutcomes",
+    "UnitCheck",
+    "VariantsSeen",
     "BetaPriorSettings",
     "Correction",
     "LiftPriorSettings",

@@ -52,7 +52,8 @@ def synth(visitors, conversions, **kw):
 
 def test_gating_set_matches_severity():
     assert GATING_FLAGS == {RiskFlag.SRM_DETECTED, RiskFlag.TRIGGER_IMBALANCE,
-                            RiskFlag.COVARIATE_IMBALANCE, RiskFlag.COVARIATE_LEAKAGE_SUSPECTED}
+                            RiskFlag.COVARIATE_IMBALANCE, RiskFlag.COVARIATE_LEAKAGE_SUSPECTED,
+                            RiskFlag.BLANK_OUTCOME_IMBALANCE}
     assert all(f.is_gating == (f in GATING_FLAGS) for f in RiskFlag)
 
 

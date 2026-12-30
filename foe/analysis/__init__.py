@@ -3,7 +3,8 @@ foe.analysis: ``analyze()``, one entry point for a conversion experiment: the sa
 mismatch check, then one method (fixed, exact, Bayesian, sequential or group-sequential), in
 one ``AnalysisResult``; ``recommend()``, the action such a result supports (roadmap A2); and
 the analysis plan that ``analyze(plan=...)`` checks itself against (``AnalysisPlan``,
-``plan_hash``; roadmap C1.2).
+``plan_hash``; roadmap C1.2). ``check_units()`` checks an experiment's rows for units in
+several variants, repeated units and missing ids or outcomes (roadmap A8).
 
 Import from this package (``from foe.analysis import analyze``) or from ``foe``; the
 submodules are an implementation detail.
@@ -12,6 +13,7 @@ submodules are an implementation detail.
 from foe.analysis.facade import DEFAULT_ALPHA, SRM_ALPHA, analyze
 from foe.analysis.plan import plan_hash
 from foe.analysis.recommend import recommend
+from foe.analysis.units import check_units
 from foe.core.models.analysis import (
     AnalysisMethod,
     AnalysisResult,
@@ -24,6 +26,14 @@ from foe.core.models.analysis import (
     SequentialOptions,
 )
 from foe.core.models.plan import AnalysisPlan, PlanCheck, PlanDeviation, PlannedCheck
+from foe.core.models.units import (
+    ArmUnits,
+    BlankOutcomes,
+    BlankOutcomeTest,
+    UnitCheck,
+    VariantsSeen,
+)
+from foe.core.models.validation import AnalysisValidation
 from foe.core.models.sensitivity import Verdict, VerdictKind
 from foe.core.models.recommendation import (
     Evidence,
@@ -37,7 +47,11 @@ __all__ = [
     "AnalysisMethod",
     "AnalysisPlan",
     "AnalysisResult",
+    "AnalysisValidation",
     "ArmSummary",
+    "ArmUnits",
+    "BlankOutcomeTest",
+    "BlankOutcomes",
     "BayesianOptions",
     "DEFAULT_ALPHA",
     "Evidence",
@@ -53,10 +67,13 @@ __all__ = [
     "SRM_ALPHA",
     "SensitivityCheck",
     "SequentialOptions",
+    "UnitCheck",
     "VariantRecommendation",
+    "VariantsSeen",
     "Verdict",
     "VerdictKind",
     "analyze",
+    "check_units",
     "plan_hash",
     "recommend",
 ]

@@ -131,7 +131,7 @@ def test_unknown_name_raises():
 
 TOP_LEVEL = ["FrequentistResult", "BoschlooResult", "BayesianResult",
              "ContinuousMetricResult", "DecisionRiskResult", "ForecastingResult",
-             "AnalysisResult"]
+             "AnalysisResult", "AnalysisValidation", "UnitCheck"]
 
 
 @pytest.mark.parametrize("name", TOP_LEVEL)
