@@ -23,6 +23,7 @@ PUBLIC_API = {
         "AnalysisPlan",
         "AnalysisResult",
         "AnalysisValidation",
+        "check_unit_counts",
         "check_units",
         "ArmUnits",
         "BlankOutcomeTest",
@@ -108,6 +109,7 @@ PUBLIC_API = {
         "SrmCheck",
         "SrmSegmentRow",
         "SequentialExtractionParams",
+        "UnitExtractionParams",
         "VarianceScaling",
         "MetricKind",
         "GroupSequentialMeanLook",
@@ -126,6 +128,7 @@ PUBLIC_API = {
         "build_continuous_from_shared_scan",
         "build_interaction",
         "build_sequential",
+        "build_variants_seen",
         "build_shared_scan_select",
     ],
     "foe.continuous": [

@@ -13,7 +13,7 @@ submodules are an implementation detail.
 from foe.analysis.facade import DEFAULT_ALPHA, SRM_ALPHA, analyze
 from foe.analysis.plan import plan_hash
 from foe.analysis.recommend import recommend
-from foe.analysis.units import check_units
+from foe.analysis.units import check_unit_counts, check_units
 from foe.core.models.analysis import (
     AnalysisMethod,
     AnalysisResult,
@@ -73,6 +73,7 @@ __all__ = [
     "Verdict",
     "VerdictKind",
     "analyze",
+    "check_unit_counts",
     "check_units",
     "plan_hash",
     "recommend",

@@ -2,31 +2,55 @@
   "description": "One variant's rows and units. A unit seen in several variants counts in each.",
   "properties": {
     "blank_unit_rows": {
-      "description": "Rows without a unit id.",
-      "minimum": 0,
-      "title": "Blank Unit Rows",
-      "type": "integer"
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Rows without a unit id. None from counts.",
+      "title": "Blank Unit Rows"
     },
     "cross_arm_units": {
-      "description": "Of those, the units that also have a row in another variant.",
+      "description": "Of those, the units also seen in another variant.",
       "minimum": 0,
       "title": "Cross Arm Units",
       "type": "integer"
     },
     "duplicate_units": {
-      "description": "Of those, the units with more than one row in the variant.",
-      "minimum": 0,
-      "title": "Duplicate Units",
-      "type": "integer"
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Of those, the units with more than one row in the variant. None from counts.",
+      "title": "Duplicate Units"
     },
     "rows": {
-      "description": "Rows of the variant, blank unit ids included.",
-      "minimum": 0,
-      "title": "Rows",
-      "type": "integer"
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Rows of the variant, blank unit ids included. None from counts.",
+      "title": "Rows"
     },
     "units": {
-      "description": "Distinct units with a row in the variant.",
+      "description": "Distinct units seen in the variant.",
       "minimum": 0,
       "title": "Units",
       "type": "integer"
@@ -38,11 +62,8 @@
   },
   "required": [
     "variant",
-    "rows",
     "units",
-    "cross_arm_units",
-    "duplicate_units",
-    "blank_unit_rows"
+    "cross_arm_units"
   ],
   "title": "ArmUnits",
   "type": "object"

@@ -1,10 +1,10 @@
 """
-``check_units()``: unit-level integrity of row-level data (roadmap item A8; design note
-docs/dev/design/aa-checks.md, section 4). It reads a DataFrame and knows nothing of where the rows
-came from: any analytics tool or warehouse can supply them.
+``check_units()`` and ``check_unit_counts()``: unit-level integrity from rows or from counts
+(roadmap item A8; design note docs/dev/design/aa-checks.md, section 4). They know nothing of where
+the data came from: any analytics tool or warehouse can supply them.
 """
 
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -139,18 +139,85 @@ def check_units(
     )
 
 
+def check_unit_counts(
+    seen: Sequence[Union[VariantsSeen, Dict[str, Any]]],
+    variants: Optional[Sequence[str]] = None,
+) -> UnitCheck:
+    """
+    ``check_units`` for units in several variants, from the number of units per combination of
+    variants instead of the rows. A site with millions of users need not export them.
+
+    Any warehouse can supply the counts: collect each unit's distinct variants, then count the units
+    per collection. ``DataEngine.extract_variants_seen`` does so for GA4 in BigQuery.
+
+    Args:
+        seen: One ``VariantsSeen`` (or dict of its fields) per combination:
+            ``{"variants": ["A", "B"], "units": 120}`` are the units seen in both A and B and no
+            other. The order within a combination does not matter, and equal ones are added up.
+        variants: The experiment's variants, in the order to report them. Other labels are left
+            out of the combinations. None: every label in ``seen``, sorted.
+
+    Returns:
+        UnitCheck: As ``check_units`` gives, with ``arms``, ``seen`` and the ``cross_arm_units``
+        flag. What only rows can tell is None: repeated units and rows without an id.
+
+    Raises:
+        ValueError: On fewer than 2 variants or more than 50, repeated ``variants``, or a variant
+            without units.
+    """
+    given = [s if isinstance(s, VariantsSeen) else VariantsSeen.model_validate(s) for s in seen]
+    labels = _labels({v for s in given for v in s.variants}, variants)
+    position = {label: j for j, label in enumerate(labels)}
+    totals: Dict[Tuple[int, ...], int] = {}
+    for s in given:
+        members = tuple(sorted({position[v] for v in s.variants if v in position}))
+        if members and s.units:
+            totals[members] = totals.get(members, 0) + s.units
+    combinations = sorted(totals, key=lambda m: (len(m), m))
+    arms = [
+        ArmUnits(
+            variant=label,
+            units=sum(totals[m] for m in combinations if j in m),
+            cross_arm_units=sum(totals[m] for m in combinations if j in m and len(m) > 1),
+        )
+        for j, label in enumerate(labels)
+    ]
+    empty = [a.variant for a in arms if a.units == 0]
+    if empty:
+        raise ValueError(f"No units for the variants {empty}.")
+    units = sum(totals.values())
+    crossed = sum(n for m, n in totals.items() if len(m) > 1)
+    hashed = [numeric("combination", [sum(2.0 ** j for j in m) for m in combinations]),
+              numeric("units", [totals[m] for m in combinations])]
+    return UnitCheck(
+        variants=labels,
+        units=units,
+        arms=arms,
+        seen=[VariantsSeen(variants=[labels[j] for j in m], units=totals[m])
+              for m in combinations],
+        cross_arm_units=crossed,
+        cross_arm_share=crossed / units,
+        conclusion=_conclusion(units, crossed, 0, 0, []),
+        risk_flags=[RiskFlag.CROSS_ARM_UNITS] if crossed else [],
+        analysis_settings=echo(input_hash(hashed, sort_rows=True)),
+    )
+
+
+def _labels(found: Set[str], variants: Optional[Sequence[str]]) -> List[str]:
+    """The variants to report: the caller's, or every one found, sorted."""
+    labels = sorted(found) if variants is None else [str(v) for v in variants]
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"variants must be unique; got {labels}.")
+    if not 2 <= len(labels) <= _MAX_VARIANTS:
+        raise ValueError(f"The check needs 2 to {_MAX_VARIANTS} variants; got {len(labels)}.")
+    return labels
+
+
 def _arms(column: pd.Series, variants: Optional[Sequence[str]]) -> Tuple[np.ndarray, List[str]]:
     """Each row's variant as an index into the labels, -1 for none of them; the labels."""
     codes, found = pd.factorize(column)
     found = [str(v) for v in found]
-    if variants is None:
-        labels = sorted(set(found))
-    else:
-        labels = [str(v) for v in variants]
-        if len(set(labels)) != len(labels):
-            raise ValueError(f"variants must be unique; got {labels}.")
-    if not 2 <= len(labels) <= _MAX_VARIANTS:
-        raise ValueError(f"check_units needs 2 to {_MAX_VARIANTS} variants; got {len(labels)}.")
+    labels = _labels(set(found), variants)
     position = {label: j for j, label in enumerate(labels)}
     # The last entry is for codes of -1, the missing values.
     index = np.array([position.get(v, -1) for v in found] + [-1], dtype=np.int64)
@@ -226,4 +293,4 @@ def _conclusion(units: int, crossed: int, repeated: int, blank: int,
     return "; ".join(found) + "."
 
 
-__all__ = ["BLANK_OUTCOME_ALPHA", "check_units"]
+__all__ = ["BLANK_OUTCOME_ALPHA", "check_unit_counts", "check_units"]

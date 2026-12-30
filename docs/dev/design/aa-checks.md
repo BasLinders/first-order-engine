@@ -1,7 +1,7 @@
 # A/A checks and unit-level integrity (roadmap items A7 and A8)
 
-Status: decided 2026-12-30; decisions in §9. **Work packages 1 and 2 (§8) are implemented**:
-`analyze(validate_only=True)` and `check_units`. Settled during implementation of `check_units`:
+Status: decided 2026-12-30; decisions in §9. **Work packages 1 to 3 (§8) are implemented**:
+`analyze(validate_only=True)`, `check_units`, and `check_unit_counts` with the GA4 query. Settled during implementation of `check_units`:
 
 - **An exact test for few missing outcomes.** With 20,000 and 1,000 units and 2 to 10 missing values
   expected, the chi-square test rejects 2.4–3.9% at its nominal 1%, too much for a flag that gates.
@@ -22,6 +22,10 @@ Status: decided 2026-12-30; decisions in §9. **Work packages 1 and 2 (§8) are 
 - **Units in several arms are left out of the missing-outcome test**, as their arm is not clear.
 - **An outcome column must be one where missing means unknown.** Revenue after a left join is missing
   for users without an order, and there the test would report a real effect as a fault.
+- **What counts cannot tell is None**, not 0: rows, repeated units and missing ids.
+- **The GA4 query** returns the variants as a JSON array in text, because not every warehouse groups
+  by an array. A device or country filter takes the user's first exposure, as the exports do. It
+  was run in DuckDB, translated, on a made-up GA4 table with 24 settings, against a plain count.
 - **Placeholder ids** ("undefined" on thousands of rows) are not guessed at: `largest_unit_rows`
   shows them.
 
@@ -211,7 +215,7 @@ separately when its exact binomial test rejects at 0.01 and the rate is above al
 1. `analyze(validate_only=True)`: ☑, before this note. The analysis runs and its outcomes are left out,
    because some input is refused only by an engine, a guardrail or the ROPE.
 2. `check_units` and its flags: ☑.
-3. The check from `VariantsSeen` counts, and the GA4 query that supplies them.
+3. The check from `VariantsSeen` counts, and the GA4 query that supplies them: ☑.
 4. `aa_check`, with resampling.
 
 **Validation**: the integrity counts against a plain pandas version on random data; false alarms of

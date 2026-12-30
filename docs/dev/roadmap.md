@@ -193,10 +193,10 @@ Design note, with A8: [design/aa-checks.md](design/aa-checks.md), decisions in �
 - Optional resampling over N random reassignments to estimate the empirical false-positive rate
   (Wilson CI, exact binomial test).
 
-### A8. Unit-level integrity on row-level input ◐
+### A8. Unit-level integrity on row-level input ☑
 
 Designed with A7: [design/aa-checks.md](design/aa-checks.md). `check_units()` ☑; the check from counts
-per combination of variants, with the GA4 query ☐. Neither check depends on the source of the data,
+per combination of variants, with the GA4 query ☑. Neither check depends on the source of the data,
 so that other analytics tools and warehouses can be added.
 
 - A unit-id column raises `duplicate_units`, `cross_arm_units` and `blank_unit_ids`.
@@ -807,6 +807,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2026-12-30 | `feat/unit-check-from-counts` | A8 (from counts) | `check_unit_counts()` finds units in several variants from the number of units per combination (`VariantsSeen`), which any warehouse can supply. `DataEngine.extract_variants_seen` (`foe/data/sql/experiments/units.py`) supplies it for GA4 in one scan of its own. Next: `aa_check()`. |
 | 2026-12-30 | `contract/validate-only` | A7 (`validate_only`), A8 (`check_units`), design note | `analyze(validate_only=True)` returns `AnalysisValidation`: the SRM check, plan check, settings, the flags on data, design and plan, and `passed`. The analysis runs and its outcomes are left out, so the call raises exactly when the analysis would (`foe/analysis/validation.py`). Design note for the rest of A7 and A8, decided: one `aa_check()` for live A/A tests and pre-period data, `check_units()`, and a query on the variants each user saw. Measured for it: 2,000 reassignments of one dataset give a mean rate within 0.8 points of Welch's true false-positive rate in 18 designs, and 22.7% where orders are tested as independent users. `check_units()` (`foe/analysis/units.py`): units per combination of variants, repeated units, rows without an id, and a test of missing outcomes that is exact when few are missing (the chi-square test reached 3.9% at a nominal 1%). Next: the check from counts with the GA4 query, then `aa_check()`. |
 | 2026-12-29 | `contract/continuous-primary-sequential` | A12 (package 3) | `analyze(values=...)` for `sequential` and `group_sequential`: `SequentialDataPoint` gets optional `sum`, `sum_sq` and `negative_units`, and the comparisons are the engines' `SequentialMeanTrajectory` and `GroupSequentialMeanTrajectory`, unchanged. The recommendation, gate, ROPE and plan read them. The argument checks moved from `facade.py` to `foe/analysis/inputs.py`. Corrected in the documentation: equal arms alone do not keep the level of the sequential tests of a mean (7.6% and 10.6% at a nominal 5% when one arm has the heavier lognormal tail). Fixed: no relative effect from a group-sequential result whose control mean is not positive. A12 is complete. Next: A7. |
 | 2026-12-29 | `contract/continuous-primary-analyze` | A12 (package 2) | `analyze(values=...)`: a mean per visitor as the primary for `fixed` and `bayesian` (`foe/analysis/means.py`), with `ArmValues`, `ArmSummary.total` / `mean`, `AnalysisResult.metric_kind`, `AnalysisPlan.metric_kind` and `route` in both options. The recommendation, sensitivity verdicts, ROPE, gate and guardrails read a mean's own comparison. Seven results and a plan saved by 3.9.0 load, recompute to the same numbers and keep the hash. Next: package 3, the sequential methods. |

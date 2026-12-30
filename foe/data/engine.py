@@ -26,6 +26,7 @@ requests -- DataEngine only knows about Google's OAuth/BigQuery APIs.
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
@@ -38,6 +39,8 @@ from foe.core.models import (
     InteractionExtractionParams,
     QueryCostEstimate,
     SequentialExtractionParams,
+    UnitExtractionParams,
+    VariantsSeen,
     TimeSeriesExtractionParams,
     UsageReport,
 )
@@ -342,6 +345,17 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         preview()-safe variant.
         """
         return self.run(_experiments_sql.build_sequential(params))
+
+    def extract_variants_seen(self, params: UnitExtractionParams) -> List[VariantsSeen]:
+        """
+        An experiment's users per combination of variants they were exposed to, for
+        ``foe.analysis.check_unit_counts``. A user in more than one variant is invisible in the
+        other exports, which keep each user's first exposure. Reads the event parameters of the
+        date range in a scan of its own; users without a user_pseudo_id are not counted.
+        """
+        found = self.run(_experiments_sql.build_variants_seen(params))
+        return [VariantsSeen(variants=json.loads(v), units=int(n))
+                for v, n in zip(found["variants"], found["units"])]
 
     def extract_combined_experiment(
         self,
