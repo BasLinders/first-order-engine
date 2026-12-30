@@ -57,6 +57,15 @@ from foe.core.models.continuous import (
     ContinuousMetricResult,
 )
 from foe.core.models.means import ArmValues, MeanSums, MeanTestResult, RouteReason
+from foe.core.models.aa import (
+    AACheck,
+    AAMetricRow,
+    AAPeriod,
+    AAStatus,
+    AATest,
+    ResampledRate,
+    ResampleUnit,
+)
 from foe.core.models.units import (
     ArmUnits,
     BlankOutcomes,
@@ -168,6 +177,13 @@ from foe.core.models.timeseries import (
 )
 
 __all__ = [
+    "AACheck",
+    "AAMetricRow",
+    "AAPeriod",
+    "AAStatus",
+    "AATest",
+    "ResampledRate",
+    "ResampleUnit",
     "AlternativeHypothesis",
     "BusinessCaseInput",
     "ExperimentInput",

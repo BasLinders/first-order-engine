@@ -86,6 +86,9 @@ class RiskFlag(str, Enum):
     DUPLICATE_UNITS = "duplicate_units"
     BLANK_UNIT_IDS = "blank_unit_ids"
 
+    # Diagnostic: resampling (aa_check).
+    RESAMPLED_RATE_ABOVE_ALPHA = "resampled_rate_above_alpha"
+
     # Diagnostic: Bayesian Monte Carlo.
     LOW_EFFECTIVE_SAMPLE_SIZE = "low_effective_sample_size"
 

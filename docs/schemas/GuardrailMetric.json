@@ -233,6 +233,7 @@
         "cross_arm_units",
         "duplicate_units",
         "blank_unit_ids",
+        "resampled_rate_above_alpha",
         "low_effective_sample_size"
       ],
       "title": "RiskFlag",

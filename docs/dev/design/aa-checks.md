@@ -1,7 +1,8 @@
 # A/A checks and unit-level integrity (roadmap items A7 and A8)
 
-Status: decided 2026-12-30; decisions in §9. **Work packages 1 to 3 (§8) are implemented**:
-`analyze(validate_only=True)`, `check_units`, and `check_unit_counts` with the GA4 query. Settled during implementation of `check_units`:
+Status: decided 2026-12-30; decisions in §9. **All work packages (§8) are implemented**:
+`analyze(validate_only=True)`, `check_units`, `check_unit_counts` with the GA4 query, and `aa_check`.
+Settled during implementation of `check_units`:
 
 - **An exact test for few missing outcomes.** With 20,000 and 1,000 units and 2 to 10 missing values
   expected, the chi-square test rejects 2.4–3.9% at its nominal 1%, too much for a flag that gates.
@@ -28,6 +29,38 @@ Status: decided 2026-12-30; decisions in §9. **Work packages 1 to 3 (§8) are i
   was run in DuckDB, translated, on a made-up GA4 table with 24 settings, against a plain count.
 - **Placeholder ids** ("undefined" on thousands of rows) are not guessed at: `largest_unit_rows`
   shows them.
+
+Settled during implementation of `aa_check`:
+
+- **Totals per unit.** A unit's value is the sum over its rows. A metric whose every total is 0 or 1
+  takes the score test, any other `mean_test_from_sums` with its own choice of route.
+- **The caller says what a missing value means.** In a metric named in `zero_if_missing` nothing
+  happened, and it counts as 0. In the others the value is unknown: the metric is checked for values
+  missing more often in one arm, and the unit is left out of that metric's test.
+- **Units in several arms are left out** of the SRM check and the metrics, as their arm is not clear.
+  If units are assigned anew on a second visit and the split is unequal, leaving them out can itself
+  cause a mismatch.
+- **One family for Holm**: every metric and challenger. The intervals are at alpha divided by their
+  number, so they hold together.
+- **The smallest detectable loss** follows from the noncentrality of the chi-square test. Without a
+  share L of its units, an arm with planned share q gives λ = N q (1 − q) (L / (1 − qL))². The result
+  states the largest L over the arms.
+- **`resample_per="row"`** tests the rows as if independent, while units are still assigned with all
+  their rows. It shows what a wrong unit of analysis costs (§5.1).
+
+Rates of the whole function, 4,000 simulated tests of 4,000 users each with three metrics
+(`tests/calibration/test_aa_check_rates.py`):
+
+| Setup | Problem found | A metric differs |
+|---|---|---|
+| correct, two arms | 2.0% | 4.3% |
+| correct, three arms | 1.6% | 4.4% |
+| correct, split 1:4 | 1.9% | 4.4% |
+| orders of one arm sent twice | 1.9% | 71.9% |
+| four users in both arms | 100% | not gated |
+
+`problem_found` has two tests at 1% each, so up to 2% is expected. A loss equal to the stated smallest
+detectable loss was found in 79.3% of the tests, against the 80% it is defined by.
 
 ## 1. Goal
 
@@ -71,6 +104,7 @@ aa = aa_check(
     unit_col="user_id",
     expected_split=[1, 1],
     period="experiment",           # or "pre_period"
+    zero_if_missing=["revenue"],   # no order: 0, not unknown
     resamples=2000, seed=1,        # resamples=0 (default): no resampling
 )
 ```
@@ -216,7 +250,7 @@ separately when its exact binomial test rejects at 0.01 and the rate is above al
    because some input is refused only by an engine, a guardrail or the ROPE.
 2. `check_units` and its flags: ☑.
 3. The check from `VariantsSeen` counts, and the GA4 query that supplies them: ☑.
-4. `aa_check`, with resampling.
+4. `aa_check`, with resampling: ☑.
 
 **Validation**: the integrity counts against a plain pandas version on random data; false alarms of
 the whole `aa_check` on correct setups, and its power on simulated faults (lost users, users in two

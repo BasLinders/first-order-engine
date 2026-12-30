@@ -58,6 +58,7 @@ Each code has one fixed severity:
 | `cross_arm_units` | diagnostic | `UnitCheck` (`check_units`, `check_unit_counts`) | some unit was seen in two or more variants (`cross_arm_units`, `cross_arm_share`, and `seen` per combination) | In an A/A test: the assignment is faulty. Otherwise find the cause (a changed split, cleared cookies, a second device); an effect analysed by one variant per unit is diluted by up to the share seen in several. Dropping these units can bias the comparison. |
 | `duplicate_units` | diagnostic | same, with `one_row_per_unit=True` | some unit has several rows in one variant | Sum or deduplicate to one row per unit before a test that takes rows as independent. A very large `largest_unit_rows` can be a placeholder id. |
 | `blank_unit_ids` | diagnostic | same | some rows of a variant have no unit id | These rows cannot be assigned to anyone. Compare `arms[].blank_unit_rows`: many more in one variant points at its tracking. |
+| `resampled_rate_above_alpha` | diagnostic | `AACheck` (`aa_check(resamples=...)`) | with the units assigned at random, the test on some metric rejects more often than alpha (exact binomial test at 0.01; `resampling[].is_above_alpha`) | The test's p-values are too small on these data; the setup is not at fault. With `resample_per="row"`: test one value per unit instead of rows. Otherwise the metric is skewed and the split unequal, or the sample small: split equally or collect more. |
 | `low_effective_sample_size` | diagnostic | `BayesianResult`, the rows of `run_monetary_projection` | the Kish effective sample size of the weighted posterior draws is below 1,000, so few draws carry the weight and the Monte Carlo standard errors can understate the error. With a normal `LiftPrior` it means the data lie far outside what the prior allows. With a `MixtureLiftPrior` the draws follow the posterior even under such conflict, and the flag is rare: in the calibration modules at most 1.3% of the reports of 0.95 or more carried it. It can appear with a hand-built mixture of many scales and three or more challengers | Read the effect from the data (a frequentist interval) and check the lift prior: with a prior from `estimate_lift_prior`, a large effect can be real or the history can be too short to describe it. For a normal prior, a wider prior removes the flag; for a mixture, more `n_samples` or fewer scales. |
 
 ## What no flag can catch: heavy tails in tests of means
@@ -122,6 +123,36 @@ size is first order: in the calibration cells at 1:4 and 1:9 the tail error at t
 reached up to 1.3 times the tolerance. A skewness estimated from a history of a heavy-tailed
 metric is too low until the history has drawn the tail, so the size is then a lower bound
 ([derivation note](dev/derivations/tail-sample-size.md)).
+
+## Checking the setup with an A/A test
+
+In an A/A test the testing tool runs two identical variants, so every difference is chance or a fault.
+`aa_check` reads its rows, from any analytics tool or warehouse:
+
+```python
+from foe.analysis import aa_check
+
+aa = aa_check(
+    rows, variant_col="variant", unit_col="user_id",
+    metrics=["revenue", "converted"],
+    zero_if_missing=["revenue"],  # no order means 0, not unknown
+    resamples=2000, seed=1,       # optional
+)
+aa.status, aa.conclusion
+```
+
+| `status` | Meaning | What to do |
+|---|---|---|
+| `problem_found` | the variants' sizes do not fit the split, values are missing more often in one variant, or users were seen in several | find the cause and repeat |
+| `difference_found` | only a metric differs, which chance does in 5% of correct setups | repeat before changing anything |
+| `no_problem_found` | neither | read `smallest_detectable_loss`: a smaller loss of users could go unnoticed |
+
+Include the users on whom nothing happened: without them a mean per user is a mean per buyer. The same
+call with `period="pre_period"` reads what an experiment's users did before it started, where users in
+several variants are reported but do not decide the status.
+
+With `resamples`, the users are assigned at random again and again and the test is repeated.
+`resampling[].rate` is the share of these that find a difference and should be near `alpha`.
 
 ## Users in several variants
 

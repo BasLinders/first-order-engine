@@ -19,6 +19,14 @@ import pytest
 PUBLIC_API = {
     "foe": ["analyze"],
     "foe.analysis": [
+        "aa_check",
+        "AACheck",
+        "AAMetricRow",
+        "AAPeriod",
+        "AAStatus",
+        "AATest",
+        "ResampledRate",
+        "ResampleUnit",
         "AnalysisMethod",
         "AnalysisPlan",
         "AnalysisResult",
@@ -52,6 +60,13 @@ PUBLIC_API = {
         "recommend",
     ],
     "foe.core.models": [
+        "AACheck",
+        "AAMetricRow",
+        "AAPeriod",
+        "AAStatus",
+        "AATest",
+        "ResampledRate",
+        "ResampleUnit",
         "AlternativeHypothesis",
         "AnalysisMethod",
         "AnalysisResult",

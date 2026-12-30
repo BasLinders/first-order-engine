@@ -7,12 +7,17 @@ ks_one_sample     One-sample Kolmogorov-Smirnov test against a continuous CDF,
 dagostino_k2      D'Agostino and Pearson's omnibus test of normality from the
                   sample size, skewness and kurtosis alone, so that summed
                   power sums can be tested as rows are.
+detectable_loss   The smallest share of one arm's units whose loss the chi-square
+                  test of the arms' sizes finds with a given power.
 """
 
 import math
+from typing import Optional, Sequence
 
 import numpy as np
-from scipy.special import kolmogorov
+from scipy.special import chndtrinc, kolmogorov
+
+from foe.stats.distributions import chi2
 
 
 def ks_one_sample(x, cdf) -> tuple[float, float]:
@@ -81,3 +86,28 @@ def dagostino_k2(n, skewness, kurtosis):
     if k2.ndim == 0:
         return float(k2), float(p)
     return k2, p
+
+
+def detectable_loss(units: float, shares: Sequence[float], alpha: float, power: float
+                    ) -> Optional[float]:
+    r"""
+    The smallest share L of one arm's units whose loss the chi-square test on ``units`` counted
+    units finds with probability ``power`` at level ``alpha``, whichever arm loses them. None when
+    not even the loss of a whole arm would be found that often.
+
+    Without a share L of its units, the arm with planned share q is a part q(1 - L) / (1 - qL) of
+    what is left, and Pearson's statistic has noncentrality
+
+    \[
+    \lambda = N \sum_j \frac{(p_j - q_j)^2}{q_j} = N q (1 - q) \left(\frac{L}{1 - qL}\right)^2 .
+    \]
+
+    With \(\lambda\) the noncentrality that gives the power and
+    \(s = \sqrt{\lambda / (N q (1 - q))}\), L = s / (1 + qs), the largest over the arms.
+    """
+    q = np.asarray(shares, dtype=float) / np.sum(shares)
+    df = q.size - 1
+    noncentrality = chndtrinc(chi2.ppf(1.0 - alpha, df), df, 1.0 - power)
+    s = np.sqrt(noncentrality / (units * q * (1.0 - q)))
+    loss = float(np.max(s / (1.0 + q * s)))
+    return loss if loss < 1.0 else None
