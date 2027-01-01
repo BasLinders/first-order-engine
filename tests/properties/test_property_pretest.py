@@ -44,7 +44,8 @@ def test_sample_size_rises_with_power_and_as_alpha_falls(b, m, p1, p2, a1, a2, k
        alt=alternatives)
 def test_power_does_not_fall_as_n_rises(b, m, n1, n2, k, alt):
     lo, hi = sorted((n1, n2))
-    power = [P.calculate_power_binomial(b, m, n, k, alternative=alt)["power"] for n in (lo, hi)]
+    power = [P.calculate_power_binomial(b, m, n, k, alternative=alt)[
+                                        "power"] for n in (lo, hi)]
     assert power[1] >= power[0] - 1e-12
 
 
@@ -68,7 +69,8 @@ def test_the_mde_table_and_the_sample_size_invert_each_other(visitors, rate, k, 
         assume(baseline * (1 + mde) <= 1)
         n = _n(baseline, mde, k, alpha=1 - risk / 100, power=trust / 100)
         # The table's n is exact; the sample size rounds its real-valued n up.
-        assert row["Visitors_Per_Variant"] <= n <= row["Visitors_Per_Variant"] + 1, (row, n)
+        assert row["Visitors_Per_Variant"] <= n <= row["Visitors_Per_Variant"] + \
+            1, (row, n)
 
 
 @given(mean=st.floats(1.0, 500.0), cv=st.floats(0.2, 3.0), m=mdes,
@@ -77,8 +79,10 @@ def test_continuous_planner_is_free_of_the_unit(mean, cv, m, c, k):
     """Mean and standard deviation times c, the same relative MDE: the same n."""
     sd = cv * mean
     a = S.calculate_fixed_sample_size_continuous(mean, sd**2, m, k)["n_per_variant"]
-    b = S.calculate_fixed_sample_size_continuous(mean * c, (sd * c) ** 2, m, k)["n_per_variant"]
-    assert abs(a - b) <= max(1, 1e-9 * a), (a, b)   # n is rounded up: an exact n may tip
+    b = S.calculate_fixed_sample_size_continuous(
+        mean * c, (sd * c) ** 2, m, k)["n_per_variant"]
+    # n is rounded up: an exact n may tip
+    assert abs(a - b) <= max(1, 1e-9 * a), (a, b)
 
 
 # --------------------------------------------------------------------- #
@@ -87,7 +91,8 @@ def test_continuous_planner_is_free_of_the_unit(mean, cv, m, c, k):
 
 def _defined(result, key):
     value = result[key]
-    assert isinstance(value, (int, float)) and not math.isnan(value) and value >= 0, result
+    assert isinstance(value, (int, float)) and not math.isnan(
+        value) and value >= 0, result
     return value
 
 
@@ -110,6 +115,7 @@ def test_extreme_planning_inputs_give_a_defined_n(baseline, mde, alpha, power):
     n = _defined(result, "n_per_variant")
     if baseline * (1 + mde) > 1 or not (0 < alpha < 1 and 0 < power < 1):
         assert n == 0 and "Invalid" in result["conclusion"]
-    continuous = S.calculate_fixed_sample_size_continuous(50.0, 400.0, mde, 2, alpha, power)
+    continuous = S.calculate_fixed_sample_size_continuous(
+        50.0, 400.0, mde, 2, alpha, power)
     _defined(continuous, "n_per_variant")
     _defined(P.calculate_power_binomial(baseline, mde, 1000, 2, alpha), "power")

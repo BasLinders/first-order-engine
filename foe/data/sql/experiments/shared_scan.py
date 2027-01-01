@@ -207,7 +207,8 @@ def build_binomial_from_shared_scan(p: BinomialExtractionParams) -> str:
     else:
         exp_filter = f"AND exp_variant_string IN ({variant_in_list})"
 
-    case_block = _variant_case_block(exp, p.match_strategy, source_col="exp_variant_string")
+    case_block = _variant_case_block(
+        exp, p.match_strategy, source_col="exp_variant_string")
 
     ts_col = "event_timestamp AS first_exposure_timestamp," if p.post_exposure_filter else ""
     seg_cols, seg_filter = _exposure_segment(

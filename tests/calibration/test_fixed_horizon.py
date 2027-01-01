@@ -56,8 +56,10 @@ ALTERNATIVES = ("two-sided", "greater", "less")
 CHALLENGERS = (1, 3)
 LIFTS = (0.1, 0.3)  # true relative lift for the interval cells
 
-NULL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, ALTERNATIVES, CHALLENGERS))
-INTERVAL_GRID = list(itertools.product(BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
+NULL_GRID = list(itertools.product(BASE_RATES, CONTROL_N,
+                 RATIOS, ALTERNATIVES, CHALLENGERS))
+INTERVAL_GRID = list(itertools.product(
+    BASE_RATES, CONTROL_N, RATIOS, LIFTS, ALTERNATIVES))
 
 # Exact rates over the band (deterministic, so strict): designs with about two expected
 # conversions in the smaller arm, where nearly every outcome carries sparse_conversions.
@@ -119,7 +121,8 @@ def _corrected(s, v, mu3):
     c = -(np.where(ok, s, 0.0) + a)
     disc = b * b - 4 * a * c
     with np.errstate(divide="ignore", invalid="ignore"):
-        z = np.where(disc >= 0, -2 * c / (b + np.sqrt(np.maximum(disc, 0.0))), -b / (2 * a))
+        z = np.where(disc >= 0, -2 * c / \
+                     (b + np.sqrt(np.maximum(disc, 0.0))), -b / (2 * a))
     return np.where(ok & np.isfinite(z), z, 0.0)
 
 
@@ -139,7 +142,8 @@ def _z_difference(x0, n0, x1, n1, theta):
     with np.errstate(divide="ignore", invalid="ignore"):
         cosarg = np.clip(np.where(u != 0, v / u ** 3, 0.0), -1.0, 1.0)
     w = (np.pi + np.arccos(cosarg)) / 3
-    q0 = np.clip(np.where(u == 0, -B / (3 * N), 2 * u * np.cos(w) - B / (3 * N)), 0.0, 1.0)
+    q0 = np.clip(np.where(u == 0, -B / (3 * N), 2 * \
+                 u * np.cos(w) - B / (3 * N)), 0.0, 1.0)
     q1 = np.clip(q0 + theta, 0.0, 1.0)
     var = (q1 * (1 - q1) / n1 + q0 * (1 - q0) / n0) * N / (N - 1)
     return _corrected(x1 / n1 - x0 / n0 - theta, var, _third(q1, n1) - _third(q0, n0))
@@ -149,7 +153,8 @@ def _z_ratio(x0, n0, x1, n1, theta):
     """Score for p1 / p0 = theta (challenger first): Laud (2017), Appendix A.2."""
     N, X = n0 + n1, x0 + x1
     B = -(n1 * theta + x1 + n0 + x0 * theta)
-    q0 = np.clip(2 * X / (-B + np.sqrt(np.maximum(B * B - 4 * N * theta * X, 0.0))), 0.0, 1.0)
+    q0 = np.clip(
+        2 * X / (-B + np.sqrt(np.maximum(B * B - 4 * N * theta * X, 0.0))), 0.0, 1.0)
     q1 = np.clip(q0 * theta, 0.0, 1.0)
     var = (q1 * (1 - q1) / n1 + theta ** 2 * q0 * (1 - q0) / n0) * N / (N - 1)
     mu3 = _third(q1, n1) - theta ** 3 * _third(q0, n0)
@@ -206,12 +211,14 @@ def _engine_arrays(p0, lift, n0, n1, alternative, k):
     # corners (zero counts).
     check_id = f"{ENGINE}/check/{p0},{lift},{n0},{n1},{alternative},{k}"
     rng = np.random.default_rng(seed_for(check_id))
-    picks = list(zip(rng.integers(0, X0.shape[0], 12), rng.integers(0, X0.shape[1], 12)))
+    picks = list(
+        zip(rng.integers(0, X0.shape[0], 12), rng.integers(0, X0.shape[1], 12)))
     picks += [(X0.shape[0] // 2, X0.shape[1] // 2), (0, 0), (0, X0.shape[1] - 1),
               (X0.shape[0] - 1, 0)]
     for i, j in picks:
         r = _engine_result(X0[i, j], n0, X1[i, j], n1, k, ALPHA, alternative)
-        assert math.isclose(out["pval"][i, j], r.p_value, rel_tol=1e-9, abs_tol=1e-15), (i, j)
+        assert math.isclose(out["pval"][i, j], r.p_value,
+                            rel_tol=1e-9, abs_tol=1e-15), (i, j)
         low, high = r.ci_diff
         assert out["diff_below"][i, j] == (high < truth_diff), (i, j)
         assert out["diff_above"][i, j] == (low > truth_diff), (i, j)
@@ -294,7 +301,8 @@ def test_relative_undefined(calibration_report, p0, n0, ratio, lift):
     _, w0, _, w1 = _lattice(p0, lift, n0, n1)
     undefined = _engine_arrays(p0, lift, n0, n1, "two-sided", 1)["undefined"]
     rate = float(np.outer(w0, w1)[undefined].sum())
-    cid = cell_id(ENGINE, "ci_relative_undefined", p0=p0, n_control=n0, ratio=ratio, lift=lift)
+    cid = cell_id(ENGINE, "ci_relative_undefined", p0=p0,
+                  n_control=n0, ratio=ratio, lift=lift)
     calibration_report.append(evaluate_exact(ENGINE, "ci_relative_undefined", REFERENCE, 0.0,
                                              rate, cid))
 
@@ -304,7 +312,8 @@ def test_relative_undefined(calibration_report, p0, n0, ratio, lift):
 # 95%, and each tail within the band plus 0.002, as C1.5 set them. The last point has about 10
 # conversions per arm; there C1.5 asked only that coverage not fall short and stay below 97.5%.
 
-C15_POINTS = [(0.03, 0.0, 5_000), (0.03, 0.3, 5_000), (0.10, 1.0, 1_000), (0.01, 0.3, 50_000)]
+C15_POINTS = [(0.03, 0.0, 5_000), (0.03, 0.3, 5_000),
+               (0.10, 1.0, 1_000), (0.01, 0.3, 50_000)]
 C15_LOW_COUNTS = (0.02, 0.2, 500)
 
 
@@ -312,7 +321,8 @@ def _c15_rates(p0, lift, n):
     x0, w0, x1, w1 = _lattice(p0, lift, n, n)
     X0, X1 = np.meshgrid(x0, x1, indexing="ij")
     w = np.outer(w0, w1)
-    rlo, rhi, undefined = _fieller(X0.astype(float), n, X1.astype(float), n, norm.ppf(0.975))
+    rlo, rhi, undefined = _fieller(
+        X0.astype(float), n, X1.astype(float), n, norm.ppf(0.975))
     out = dict(rlo=rlo, rhi=rhi, undefined=undefined)
     # The replica's Fieller interval is compute_relative_interval's; check a few outcomes.
     last0, last1 = X0.shape[0] - 1, X0.shape[1] - 1

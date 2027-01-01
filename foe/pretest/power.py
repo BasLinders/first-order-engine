@@ -86,7 +86,8 @@ def calculate_power_continuous(
         var_treat = variance
 
     # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
-    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
+    z_alpha = get_z_alpha(num_variants, alpha, alternative,
+                          correction=Correction.BONFERRONI)
     power = _power_two_sample(
         delta=delta,
         var_null_sum=variance + var_treat,
@@ -137,7 +138,8 @@ def calculate_power_rpv(
     ):
         return {"power": 0.0, "conclusion": "Invalid inputs."}
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_power_continuous(
         mean=mean,
         variance=variance,

@@ -49,10 +49,13 @@ def as_sums(
 ) -> List[MeanSums]:
     """One MeanSums per arm, in arm order; refuses sums that do not fit the counts."""
     if isinstance(values, (ArmValues, dict, str)) or not isinstance(values, Sequence):
-        raise ValueError("values takes a list with one ArmValues (or dict of its fields) per arm.")
+        raise ValueError(
+            "values takes a list with one ArmValues (or dict of its fields) per arm.")
     if len(values) != len(variants):
-        raise ValueError(f"values has {len(values)} entries for {len(variants)} variants.")
-    arms = [v if isinstance(v, ArmValues) else ArmValues.model_validate(v) for v in values]
+        raise ValueError(
+            f"values has {len(values)} entries for {len(variants)} variants.")
+    arms = [v if isinstance(v, ArmValues) else ArmValues.model_validate(v)
+                            for v in values]
     sums = [
         MeanSums(label=label, units=n, positive_units=x, **arm.model_dump())
         for label, n, x, arm in zip(variants, visitors, conversions, arms)
@@ -117,7 +120,8 @@ def run_means(
     })
     return BayesianEngine().run_mean_analysis_from_sums(
         frame, sums[0].label, unit=AnalysisUnit.PER_VISITOR, route=opts.route,
-        beta_prior=BetaPrior(**opts.beta_prior.model_dump()) if opts.beta_prior else None,
+        beta_prior=BetaPrior(**opts.beta_prior.model_dump()
+                             ) if opts.beta_prior else None,
         lift_prior=lift_prior, n_samples=opts.n_samples, seed=opts.seed, look_id=look_id,
     )
 

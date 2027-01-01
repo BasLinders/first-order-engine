@@ -90,7 +90,8 @@ class AAMetricRow(FoeModel):
     adjusted_p_value: float = Field(
         ..., ge=0.0, le=1.0, description="Holm's, over every metric and variant."
     )
-    is_different: bool = Field(..., description="adjusted_p_value below analysis_settings.alpha.")
+    is_different: bool = Field(...,
+                               description="adjusted_p_value below analysis_settings.alpha.")
 
 
 class ResampledRate(FoeModel):
@@ -107,7 +108,8 @@ class ResampledRate(FoeModel):
     resamples: int = Field(..., ge=1)
     rejections: int = Field(..., ge=0)
     rate: float = Field(..., ge=0.0, le=1.0, description="rejections / resamples")
-    ci_rate: Tuple[float, float] = Field(..., description="Wilson's 95% interval for the rate.")
+    ci_rate: Tuple[float,
+        float] = Field(..., description="Wilson's 95% interval for the rate.")
     p_value: float = Field(
         ..., ge=0.0, le=1.0, description="Exact binomial test against a rate of at most alpha."
     )
@@ -122,7 +124,8 @@ class AACheck(FoeModel):
 
     period: AAPeriod
     status: AAStatus
-    variants: List[str] = Field(..., min_length=2, description="The first is the control.")
+    variants: List[str] = Field(..., min_length=2,
+                                description="The first is the control.")
     units: UnitCheck
     srm: SrmCheck = Field(..., description="On the units seen in one variant only.")
     smallest_detectable_loss: Optional[float] = Field(
@@ -132,7 +135,8 @@ class AACheck(FoeModel):
             "80% power. None when it would not find the loss of a whole variant that often."
         ),
     )
-    metrics: List[AAMetricRow] = Field(..., description="One per metric and challenger.")
+    metrics: List[AAMetricRow] = Field(...,
+                                       description="One per metric and challenger.")
     resampling: List[ResampledRate] = Field(
         default_factory=list, description="One per metric and challenger, when asked for."
     )

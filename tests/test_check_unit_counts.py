@@ -29,10 +29,12 @@ from foe.schemas import from_json, to_json
 @pytest.mark.parametrize("variants", [None, ["C", "A", "B"], ["B", "A"]])
 def test_equals_the_check_on_rows(variants):
     rng = np.random.default_rng(3)
-    df = pd.DataFrame({"id": rng.integers(0, 900, 2000), "v": rng.choice(list("ABC"), 2000)})
+    df = pd.DataFrame({"id": rng.integers(0, 900, 2000),
+                      "v": rng.choice(list("ABC"), 2000)})
     counts = df.groupby("id").v.agg(lambda g: tuple(sorted(set(g)))).value_counts()
     seen = [{"variants": list(k), "units": int(n)} for k, n in counts.items()]
-    rows, r = check_units(df, "id", "v", variants=variants), check_unit_counts(seen, variants)
+    rows, r = check_units(
+        df, "id", "v", variants=variants), check_unit_counts(seen, variants)
     for name in ("variants", "units", "seen", "cross_arm_units", "cross_arm_share", "risk_flags",
                  "conclusion"):
         assert getattr(r, name) == getattr(rows, name), name
@@ -49,8 +51,10 @@ def test_equals_the_check_on_rows(variants):
 def test_equal_combinations_are_added():
     r = check_unit_counts([
         VariantsSeen(variants=["A"], units=50), VariantsSeen(variants=["B"], units=40),
-        VariantsSeen(variants=["A", "B"], units=3), VariantsSeen(variants=["B", "A"], units=2),
-        VariantsSeen(variants=["A", "other"], units=5), VariantsSeen(variants=["other"], units=9),
+        VariantsSeen(variants=["A", "B"], units=3), VariantsSeen(
+            variants=["B", "A"], units=2),
+        VariantsSeen(variants=["A", "other"], units=5), VariantsSeen(
+            variants=["other"], units=9),
     ], variants=["A", "B"])
     assert (r.units, r.cross_arm_units, r.arms[0].units) == (100, 5, 60)
     assert r.risk_flags == ["cross_arm_units"]
@@ -92,7 +96,8 @@ def test_query():
     assert "ARRAY_AGG(DISTINCT variant_label IGNORE NULLS ORDER BY variant_label)" in sql
     assert sql.count("events_*") == 1  # one scan
     assert "filtered_users" not in sql and "exposure_device" not in sql
-    assert "LIKE '%EXP1%'" in ex.build_variants_seen(params(match_strategy=MatchStrategy.LIKE))
+    assert "LIKE '%EXP1%'" in ex.build_variants_seen(
+        params(match_strategy=MatchStrategy.LIKE))
 
 
 def test_query_filters():
@@ -105,7 +110,8 @@ def test_query_filters():
 
 
 def test_extraction_feeds_the_check(monkeypatch):
-    found = pd.DataFrame({"variants": ['["A"]', '["B"]', '["A","B"]'], "units": [60, 50, 4]})
+    found = pd.DataFrame(
+        {"variants": ['["A"]', '["B"]', '["A","B"]'], "units": [60, 50, 4]})
     engine = DataEngine.__new__(DataEngine)
     monkeypatch.setattr(engine, "run", lambda sql: found, raising=False)
     seen = engine.extract_variants_seen(params())

@@ -189,7 +189,8 @@ def _mixture_logpdf(z: np.ndarray, mix: LaplaceMixture) -> np.ndarray:
 
 def _beta_logpdf_theta(theta: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Normalised log Beta density of p = e^theta plus the Jacobian theta, summed over arms."""
-    const = np.array([math.lgamma(x + y) - math.lgamma(x) - math.lgamma(y) for x, y in zip(a, b)])
+    const = np.array([math.lgamma(x + y) - math.lgamma(x) - math.lgamma(y)
+                     for x, y in zip(a, b)])
     f, _, _ = _beta_parts(theta, a, b)
     return np.where(theta < 0, f + const, -np.inf).sum(axis=1)
 

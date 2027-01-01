@@ -22,7 +22,8 @@ def simulated(seed, n=3000, labels=("A", "B", "C")):
     unit = pd.Series([f"u{i}" for i in rng.integers(0, n // 2, n)], dtype=object)
     unit[rng.random(n) < 0.02] = None
     unit[rng.random(n) < 0.01] = "  "
-    variant = pd.Series(rng.choice([*labels, "Other"], n, p=[0.4, 0.3, 0.25, 0.05]), dtype=object)
+    variant = pd.Series(rng.choice([*labels, "Other"], n,
+                        p=[0.4, 0.3, 0.25, 0.05]), dtype=object)
     variant[rng.random(n) < 0.01] = np.nan
     y = np.where(rng.random(n) < 0.1, np.nan, 1.0)
     return rows(user=unit, group=variant, score=y)
@@ -34,9 +35,11 @@ def test_counts_equal_a_plain_count(seed):
     r = check_units(df, "user", "group", ["score"], variants=labels)
     listed = df[df.group.isin(labels)]
     good = listed[listed.user.notna() & (listed.user.str.strip() != "")]
-    seen = good.groupby("user").group.agg(lambda g: tuple(v for v in labels if v in set(g)))
+    seen = good.groupby("user").group.agg(
+        lambda g: tuple(v for v in labels if v in set(g)))
     per_pair = good.groupby(["user", "group"]).size()
-    assert (r.rows, r.other_rows, r.units) == (len(df), len(df) - len(listed), seen.size)
+    assert (r.rows, r.other_rows, r.units) == (
+        len(df), len(df) - len(listed), seen.size)
     assert {tuple(s.variants): s.units for s in r.seen} == seen.value_counts().to_dict()
     assert r.cross_arm_units == (seen.str.len() > 1).sum()
     assert r.cross_arm_share == r.cross_arm_units / r.units
@@ -66,9 +69,11 @@ def test_clean_data():
 
 
 def test_flags():
-    df = rows(id=["a", "a", "b", "c", "c", None, "d"], v=["A", "B", "A", "B", "B", "A", "A"])
+    df = rows(id=["a", "a", "b", "c", "c", None, "d"],
+              v=["A", "B", "A", "B", "B", "A", "A"])
     r = check_units(df, "id", "v")
-    assert r.risk_flags == ["cross_arm_units", "blank_unit_ids"] and r.duplicate_units == 1
+    assert r.risk_flags == ["cross_arm_units",
+        "blank_unit_ids"] and r.duplicate_units == 1
     assert not any(f.is_gating for f in r.risk_flags)
     assert "1 of 4 units (25.00%) were seen in more than one variant" in r.conclusion
     r = check_units(df, "id", "v", one_row_per_unit=True)
@@ -81,7 +86,8 @@ def test_missing_outcomes():
     df = rows(id=range(4000), v=["A"] * 2000 + ["B"] * 2000, y=y, z=1.0)
     r = check_units(df, "id", "v", ["y", "z"])
     bad, good = r.blank_outcomes
-    assert bad.is_imbalanced and bad.blank_units == [100, 0] and bad.test == "chi_square"
+    assert bad.is_imbalanced and bad.blank_units == [
+        100, 0] and bad.test == "chi_square"
     assert not good.is_imbalanced and good.p_value == 1.0
     assert r.risk_flags == ["blank_outcome_imbalance"] and r.risk_flags[0].is_gating
 
@@ -91,7 +97,8 @@ def test_missingness_p_values():
     test, stat, p = _missingness_test(x, n)
     expected = chi2_contingency([x, [b - a for a, b in zip(x, n)]], correction=False)
     assert test == "chi_square"
-    assert (stat, p) == (pytest.approx(expected.statistic), pytest.approx(expected.pvalue))
+    assert (stat, p) == (pytest.approx(expected.statistic),
+            pytest.approx(expected.pvalue))
     test, _, p = _missingness_test([2, 3], [20000, 1000])
     assert test == "exact" and p == boschloo_rare_p(2, 20000, 3, 1000)
     assert _missingness_test([1, 1, 1], [100, 100, 100])[2] == 1.0
@@ -101,7 +108,8 @@ def test_missingness_p_values():
 @pytest.mark.parametrize("missing", [3, 10, 60])
 def test_missingness_test_keeps_its_level(n, missing, monkeypatch):
     # Three arms repeat the same arm-against-the-rest tables many times.
-    monkeypatch.setattr(units, "boschloo_rare_p", functools.lru_cache(None)(boschloo_rare_p))
+    monkeypatch.setattr(units, "boschloo_rare_p",
+                        functools.lru_cache(None)(boschloo_rare_p))
     rng = np.random.default_rng(missing)
     draws = rng.binomial(n, missing / sum(n), size=(4000, len(n)))
     table, count = np.unique(draws, axis=0, return_counts=True)

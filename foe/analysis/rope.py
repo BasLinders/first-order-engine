@@ -63,7 +63,8 @@ def resolve_rope(
     """
     rope = None
     if given is not None:
-        rope = given if isinstance(given, RopeSettings) else RopeSettings.model_validate(given)
+        rope = given if isinstance(
+            given, RopeSettings) else RopeSettings.model_validate(given)
     planned = plan.rope if plan is not None else None
     if rope is None:
         return planned, None

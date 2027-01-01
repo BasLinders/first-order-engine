@@ -41,7 +41,8 @@ def both(**kw):
 @pytest.mark.parametrize("kw", [
     {},
     {"method": "exact", "visitors": [60, 60], "conversions": [5, 12]},
-    {"method": "bayesian", "options": BayesianOptions(seed=1), "sensitivity": ["fixed"]},
+    {"method": "bayesian", "options": BayesianOptions(
+        seed=1), "sensitivity": ["fixed"]},
     {"method": "sequential", "options": {"tau": 1e-4}, "looks": LOOKS},
     {"method": "group_sequential", "options": {"max_visitors": 40000}, "looks": LOOKS},
     {"values": SUMS},
@@ -54,7 +55,8 @@ def test_matches_the_analysis(kw):
     assert isinstance(result, AnalysisResult) and isinstance(check, AnalysisValidation)
     assert (check.method, check.metric_kind, check.srm) == (
         result.method, result.metric_kind, result.srm)
-    assert check.variants == ["A", "B"] and check.visitors == [a.visitors for a in result.arms]
+    assert check.variants == ["A", "B"] and check.visitors == [
+        a.visitors for a in result.arms]
     assert check.analysis_settings == result.analysis_settings
     assert check.risk_flags == [f for f in result.risk_flags if f in VALIDATION_FLAGS]
     assert check.passed

@@ -56,8 +56,10 @@ def test_equals_the_engines(labels):
         [MeanSums.from_values(v, totals.loc[v].revenue) for v in labels], alpha=0.05 / 2)
     revenue, active = r.metrics[:k - 1], r.metrics[k - 1:]
     for row, m in zip(revenue, means):
-        assert (row.metric, row.variant_label, row.control_label) == ("revenue", m.variant_label, "A")
-        assert row.test == {"normal": AATest.WELCH, "lognormal": AATest.LOGNORMAL}[m.route.value]
+        assert (row.metric, row.variant_label, row.control_label) == (
+            "revenue", m.variant_label, "A")
+        assert row.test == {"normal": AATest.WELCH,
+            "lognormal": AATest.LOGNORMAL}[m.route.value]
         assert row.p_value == pytest.approx(m.p_value, rel=1e-9)
         assert row.ci_diff == pytest.approx(m.ci_diff, rel=1e-9)
         assert row.absolute_diff == pytest.approx(row.estimate - row.control_estimate)
@@ -95,7 +97,8 @@ def test_the_split_follows_the_variants():
     df = orders(4, p=[0.8, 0.2])
     assert run(df).status == AAStatus.PROBLEM_FOUND
     assert run(df, expected_split=[4, 1]).status == AAStatus.NO_PROBLEM_FOUND
-    assert run(df, expected_split=[1, 4], variants=["B", "A"]).status == AAStatus.NO_PROBLEM_FOUND
+    assert run(df, expected_split=[1, 4], variants=[
+               "B", "A"]).status == AAStatus.NO_PROBLEM_FOUND
 
 
 def test_a_unit_in_both_variants_is_a_problem_in_a_live_test_only():
@@ -118,7 +121,8 @@ def test_values_missing_in_one_variant_are_a_problem():
     assert r.status == AAStatus.PROBLEM_FOUND
     assert RiskFlag.BLANK_OUTCOME_IMBALANCE in r.risk_flags
     row = r.metrics[1]
-    assert row.units == r.units.blank_outcomes[0].units[1] - r.units.blank_outcomes[0].blank_units[1]
+    assert row.units == r.units.blank_outcomes[0].units[1] - \
+        r.units.blank_outcomes[0].blank_units[1]
     assert r.metrics[0].units == r.units.arms[1].units
 
 
@@ -154,8 +158,10 @@ def test_order_and_names_do_not_matter():
     assert shuffled.analysis_settings == base.analysis_settings
     assert shuffled.metrics == base.metrics and shuffled.resampling == base.resampling
     assert base.metrics[0].test == AATest.LOGNORMAL
-    renamed = df.replace({"group": {"A": "x", "B": "y"}}).rename(columns={"revenue": "z"})
-    r = run(renamed, metrics=["z", "active"], zero_if_missing="z", resamples=200, seed=1)
+    renamed = df.replace({"group": {"A": "x", "B": "y"}}
+                         ).rename(columns={"revenue": "z"})
+    r = run(renamed, metrics=["z", "active"],
+            zero_if_missing="z", resamples=200, seed=1)
     assert r.analysis_settings == base.analysis_settings
     assert [m.p_value for m in r.metrics] == [m.p_value for m in base.metrics]
 
@@ -188,7 +194,8 @@ def test_a_test_per_row_is_found_out():
     n = rng.geometric(0.4, 2000)
     user = np.repeat(np.arange(2000), n)
     size = np.exp(rng.normal(0, 0.6, 2000)[user] + rng.normal(4, 0.5, user.size))
-    df = pd.DataFrame({"user": user, "group": np.array(["A", "B"])[user % 2], "size": size})
+    df = pd.DataFrame({"user": user, "group": np.array(
+        ["A", "B"])[user % 2], "size": size})
     per = {u: aa_check(df, "group", "size", "user", resamples=1000, resample_per=u, seed=1)
            for u in ("unit", "row")}
     assert per["unit"].resampling[0].rate < 0.08 and not per["unit"].risk_flags
@@ -206,7 +213,8 @@ def test_reassigned_sums_equal_a_plain_loop():
     blocks = list(reassigned_sums(columns, shares, 4000, np.random.default_rng(1)))
     fast = np.concatenate(blocks)
     assert fast.shape == (4000, 3, 3) and len(blocks) == 8
-    np.testing.assert_allclose(fast.sum(axis=1), np.tile(columns.sum(axis=0), (4000, 1)))
+    np.testing.assert_allclose(
+        fast.sum(axis=1), np.tile(columns.sum(axis=0), (4000, 1)))
     arm = rng.choice(3, size=(4000, y.size), p=shares)
     plain = np.stack([(arm == j).astype(float) @ columns for j in range(3)], axis=1)
     for j in range(3):
@@ -217,7 +225,8 @@ def test_reassigned_sums_equal_a_plain_loop():
 def test_welch_p_values_equal_the_reference():
     rng = np.random.default_rng(14)
     pairs = [(rng.lognormal(0, 1, 30), rng.lognormal(0, 1, 12)) for _ in range(20)]
-    sums = [np.array([(x.size, x.sum(), (x * x).sum()) for x in side]).T for side in zip(*pairs)]
+    sums = [np.array([(x.size, x.sum(), (x * x).sum())
+                     for x in side]).T for side in zip(*pairs)]
     expected = [stats.ttest_ind(a, b, equal_var=False).pvalue for a, b in pairs]
     np.testing.assert_allclose(welch_p_values(*sums[0], *sums[1]), expected, rtol=1e-9)
     one = [np.array([v]) for v in (1.0, 2.0, 4.0)]
@@ -226,7 +235,8 @@ def test_welch_p_values_equal_the_reference():
 
 def test_binomial_upper_p():
     for x in (0, 1, 7, 20):
-        assert binomial_upper_p(x, 20, 0.05) == pytest.approx(stats.binom.sf(x - 1, 20, 0.05))
+        assert binomial_upper_p(x, 20, 0.05) == pytest.approx(
+            stats.binom.sf(x - 1, 20, 0.05))
 
 
 @pytest.mark.parametrize("n, shares", [(18_000, [1, 1]), (30_000, [4, 1]), (50_000, [2, 1, 1])])
@@ -247,7 +257,8 @@ def test_detectable_loss_has_the_power_it_states(n, shares):
 
 def test_detectable_loss_of_a_tiny_sample():
     assert detectable_loss(9, [1, 1], 0.01, 0.8) is None
-    tiny = pd.DataFrame({"user": range(6), "group": list("AAABBB"), "y": [1.0, 2, 3, 2, 3, 5]})
+    tiny = pd.DataFrame({"user": range(6), "group": list(
+        "AAABBB"), "y": [1.0, 2, 3, 2, 3, 5]})
     r = aa_check(tiny, "group", "y", "user")
     assert r.smallest_detectable_loss is None and "too small" in r.conclusion
 

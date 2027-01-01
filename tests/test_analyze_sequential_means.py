@@ -28,7 +28,8 @@ DAYS = [datetime.date(2026, 1, d) for d in range(1, 9)]
 TAU = 0.25  # an MDE of 0.50 per visitor
 SEQ = {"method": "sequential", "options": {"tau": TAU}}
 GSD = {"method": "group_sequential", "options": {"max_visitors": 32000}}
-BOTH = pytest.mark.parametrize("method", [SEQ, GSD], ids=["sequential", "group_sequential"])
+BOTH = pytest.mark.parametrize("method", [SEQ, GSD], ids=[
+                               "sequential", "group_sequential"])
 
 
 def looks(lifts=(1.0, 1.0), seed=5, daily=2000, days=8, refunds=False, buy=0.05):
@@ -36,7 +37,8 @@ def looks(lifts=(1.0, 1.0), seed=5, daily=2000, days=8, refunds=False, buy=0.05)
     rng = np.random.default_rng(seed)
     out = []
     for label, lift in zip("ABCD", lifts):
-        y = np.where(rng.random(daily * days) < buy, lift * rng.lognormal(3.5, 0.8, daily * days), 0)
+        y = np.where(rng.random(daily * days) < buy, lift * \
+                     rng.lognormal(3.5, 0.8, daily * days), 0)
         if refunds:
             y[::500] = -10.0
         for day in range(days):
@@ -105,7 +107,8 @@ def test_json_round_trip_and_arrays(method):
         "low": -0.05, "high": 0.05, "scale": "difference"}, **method)
     again = from_json("AnalysisResult", to_json(r))
     assert again == r and type(again.comparisons[0]) is type(r.comparisons[0])
-    assert isinstance(r.comparisons[0], (SequentialMeanTrajectory, GroupSequentialMeanTrajectory))
+    assert isinstance(
+        r.comparisons[0], (SequentialMeanTrajectory, GroupSequentialMeanTrajectory))
     assert recommend(again) == r.recommendation
     assert r.to_arrays()["observed_diff"][0] == r.comparisons[0].final.observed_diff
 
@@ -178,7 +181,8 @@ def test_evidence_paths_resolve(method):
 
 @BOTH
 def test_rope(method):
-    r = call(looks((1, 1.6)), rope={"low": -0.05, "high": 0.05, "scale": "difference"}, **method)
+    r = call(looks((1, 1.6)), rope={"low": -0.05,
+             "high": 0.05, "scale": "difference"}, **method)
     final, (effect,) = r.comparisons[0].final, r.rope.effects
     assert effect.ci == (final.ci_diff_low, final.ci_diff_high)
     assert effect.estimate == final.observed_diff and r.rope.statuses == ["above_rope"]
@@ -238,7 +242,8 @@ def test_a_change_of_currency(method):
     options = dict(method["options"])
     if "tau" in options:
         options["tau"] *= k * k
-    other = [p.model_copy(update={"sum": k * p.sum, "sum_sq": k * k * p.sum_sq}) for p in points]
+    other = [p.model_copy(
+        update={"sum": k * p.sum, "sum_sq": k * k * p.sum_sq}) for p in points]
     a = call(points, **method).to_arrays()
     b = call(other, method=method["method"], options=options).to_arrays()
     for name in ("llr", "always_valid_p_value", "z_score", "ci_relative_low"):
@@ -296,7 +301,8 @@ def test_looks_and_values_go_together(method):
 def test_the_latest_look_equals_the_values():
     points = looks(refunds=True)
     last = [p for p in points if p.date == DAYS[-1]]
-    good = [{"sum": p.sum, "sum_sq": p.sum_sq, "negative_units": p.negative_units} for p in last]
+    good = [{"sum": p.sum, "sum_sq": p.sum_sq, "negative_units": p.negative_units}
+        for p in last]
     near = {**good[1], "sum": good[1]["sum"] * (1 + 1e-13)}
     assert call(points, values=[good[0], near], **SEQ).metric_kind == "mean"
     for name, value in (("sum", 1.001), ("sum_sq", 1.001), ("negative_units", 2)):
@@ -324,4 +330,5 @@ def test_a_sum_of_zero_after_refunds_leaves_room_for_rounding():
 ])
 def test_impossible_looks_refused(sums, match):
     with pytest.raises(ValueError, match=match):
-        SequentialDataPoint(date=DAYS[0], variant_name="A", visitors=1000, conversions=10, **sums)
+        SequentialDataPoint(date=DAYS[0], variant_name="A",
+                            visitors=1000, conversions=10, **sums)

@@ -112,7 +112,8 @@ def _frame(rng, kind, n, p, share, rate):
 
 def _simulate(design, start, reps):
     kind, n, p, share, rate = design
-    rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=design)), start])
+    rng = np.random.default_rng(
+        [seed_for(cell_id(ENGINE, "design", design=design)), start])
     names = [f"x{j}" for j in range(p)]
     truth = EFFECT if kind in ("continuous", "missing") else 0.0
     out = {"miss": 0, "reject": 0, "imbalance": 0, "ratio": 0.0, "unadjusted": 0}
@@ -214,6 +215,7 @@ def test_adjusting_a_low_rate_gains_power(calibration_report, design):
     out = _get(design)
     adjusted, unadjusted = out["reject"] / REPS, out["unadjusted"] / REPS
     _cell(calibration_report, "power", REFERENCE, adjusted, **_grid(design))
-    _cell(calibration_report, "power_unadjusted", REFERENCE, unadjusted, **_grid(design))
+    _cell(calibration_report, "power_unadjusted",
+          REFERENCE, unadjusted, **_grid(design))
     _common(calibration_report, design, out)
     assert adjusted > unadjusted

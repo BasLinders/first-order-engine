@@ -52,7 +52,8 @@ def dunnett_loadings(n_control: float, n_challengers: Sequence[float]) -> np.nda
     n0 = float(n_control)
     ns = np.asarray(n_challengers, dtype=float)
     if not (math.isfinite(n0) and n0 > 0) or ns.size == 0 or not np.all(np.isfinite(ns) & (ns > 0)):
-        raise ValueError("Dunnett's correlation needs positive, finite sample sizes in every arm.")
+        raise ValueError(
+            "Dunnett's correlation needs positive, finite sample sizes in every arm.")
     return np.sqrt(ns / (ns + n0))
 
 

@@ -300,7 +300,8 @@ def analyze(
     """
     if plan is None:
         if plan_hash is not None or metric is not None:
-            raise ValueError("plan_hash and metric are checked against a plan; give plan.")
+            raise ValueError(
+                "plan_hash and metric are checked against a plan; give plan.")
         method = AnalysisMethod(method) if method is not None else AnalysisMethod.FIXED
     else:
         plan = as_plan(plan)
@@ -318,7 +319,8 @@ def analyze(
         )
     for name, given in (("exposure", exposure), ("dilution", dilution)):
         if given is not None and values is not None:
-            raise ValueError(f"{name} is for a conversion primary; it does not take values.")
+            raise ValueError(
+                f"{name} is for a conversion primary; it does not take values.")
         if given is not None and method not in (AnalysisMethod.FIXED, AnalysisMethod.EXACT):
             raise ValueError(
                 f"{name} needs a fixed-horizon primary (fixed or exact); got {method.value!r}."
@@ -476,7 +478,8 @@ def _run(
         assert isinstance(opts, BayesianOptions)
         return BayesianEngine().run_probability_analysis(
             data,
-            beta_prior=BetaPrior(**opts.beta_prior.model_dump()) if opts.beta_prior else None,
+            beta_prior=BetaPrior(**opts.beta_prior.model_dump()
+                                 ) if opts.beta_prior else None,
             lift_prior=_lift_prior(opts.lift_prior),
             n_samples=opts.n_samples,
             seed=opts.seed,

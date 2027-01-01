@@ -28,7 +28,8 @@ class Verdict(FoeModel):
 
     variant: str
     verdict: VerdictKind = Field(..., description="The sensitivity method's verdict.")
-    primary_verdict: VerdictKind = Field(..., description="The primary's verdict, same level.")
+    primary_verdict: VerdictKind = Field(...,
+                                         description="The primary's verdict, same level.")
     agrees: bool = Field(
         ...,
         description=(

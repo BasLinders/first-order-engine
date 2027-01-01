@@ -103,7 +103,8 @@ class DataEngine:
         # Built on first use, so an engine without a project can still list_projects().
         if self._client_obj is None:
             try:
-                self._client_obj = _bigquery.Client(credentials=self._credentials, project=self._project)
+                self._client_obj = _bigquery.Client(
+                    credentials=self._credentials, project=self._project)
             except OSError as e:  # no project passed and none in the environment
                 raise RuntimeError(f"{e} Pass project= to from_credentials().") from e
         return self._client_obj
@@ -190,7 +191,8 @@ class DataEngine:
             )
         except Exception as e:
             err_str = str(e)
-            is_dml = any(kw in err_str.upper() for kw in ("DDL", "DML", "SCRIPT", "CREATE", "INSERT"))
+            is_dml = any(kw in err_str.upper()
+                         for kw in ("DDL", "DML", "SCRIPT", "CREATE", "INSERT"))
             return QueryCostEstimate(
                 bytes_processed=0,
                 gb_processed=0.0,
@@ -226,7 +228,8 @@ class DataEngine:
         """Runs `sql` against an existing BigQuery session (e.g. to read a TEMP
         TABLE created by create_scan_session)."""
         job_config = _bigquery.QueryJobConfig(
-            connection_properties=[_bigquery.ConnectionProperty(key="session_id", value=session_id)]
+            connection_properties=[_bigquery.ConnectionProperty(
+                key="session_id", value=session_id)]
         )
         job = self._client.query(sql, job_config=job_config)
         return job.result().to_dataframe()
@@ -293,7 +296,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         """INFORMATION_SCHEMA region prefix for a dataset's location, e.g. 'EU' -> 'region-eu'.
         Falls back to 'region-eu' on error."""
         try:
-            ds = self._client.get_dataset(f"{project or self._client.project}.{dataset_id}")
+            ds = self._client.get_dataset(
+                f"{project or self._client.project}.{dataset_id}")
             return f"region-{ds.location.lower()}"
         except Exception:
             return "region-eu"
@@ -328,8 +332,10 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
             params.date_range.start_date.isoformat(),
             params.date_range.end_date.isoformat(),
             params.param_key,
-            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(params, None),
-            event_param_keys=tuple(_experiments_sql.experiment_shared_scan_param_keys(params, None)),
+            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(
+                params, None),
+            event_param_keys=tuple(
+                _experiments_sql.experiment_shared_scan_param_keys(params, None)),
             revenue_source=params.revenue_source,
             revenue_param=params.revenue_param,
         )
@@ -396,14 +402,17 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
             anchor.date_range.start_date.isoformat(),
             anchor.date_range.end_date.isoformat(),
             anchor.param_key,
-            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(binomial, continuous),
-            event_param_keys=tuple(_experiments_sql.experiment_shared_scan_param_keys(binomial, continuous)),
+            need_geo_country=_experiments_sql.experiment_shared_scan_needs_geo_country(
+                binomial, continuous),
+            event_param_keys=tuple(
+                _experiments_sql.experiment_shared_scan_param_keys(binomial, continuous)),
             revenue_source=anchor.revenue_source,
             revenue_param=anchor.revenue_param,
         )
 
         if binomial is not None and continuous is not None:
-            temp_table_sql = _experiments_sql.build_experiment_shared_scan_temp_table_sql(shared_select)
+            temp_table_sql = _experiments_sql.build_experiment_shared_scan_temp_table_sql(
+                shared_select)
             select_sqls = {
                 "binomial": _experiments_sql.build_experiment_session_output_sql(
                     _experiments_sql.build_binomial_from_shared_scan(binomial), limit=limit
@@ -419,7 +428,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
             if binomial is not None
             else _experiments_sql.build_continuous_from_shared_scan(continuous)
         )
-        sql = _experiments_sql.build_experiment_single_output_sql(shared_select, cte_chain, limit=limit)
+        sql = _experiments_sql.build_experiment_single_output_sql(
+            shared_select, cte_chain, limit=limit)
         label = "binomial" if binomial is not None else "continuous"
         return {label: self.run(sql)}
 
@@ -438,7 +448,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         build_event_log_preview for why: LIMIT alone doesn't shrink what a wildcard-table scan
         bills, and BigQuery doesn't support TABLESAMPLE on wildcard tables).
         """
-        sql = _event_log_sql.build_event_log_preview(params, sample_rows=sample_rows, sample_days=sample_days)
+        sql = _event_log_sql.build_event_log_preview(
+            params, sample_rows=sample_rows, sample_days=sample_days)
         return self.run(sql)
 
     def extract_timeseries(self, params: TimeSeriesExtractionParams, limit: int = 0) -> pd.DataFrame:
@@ -463,9 +474,11 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         prefix: str,
         sample_days: int = 1,
     ) -> List[str]:
-        sample_start, sample_end = _sample_recent_window(start_date, end_date, sample_days)
+        sample_start, sample_end = _sample_recent_window(
+            start_date, end_date, sample_days)
         sql = _experiments_sql.build_autodetect_variants_query(
-            connection.project, connection.dataset, sample_start.isoformat(), sample_end.isoformat(), param_key, prefix
+            connection.project, connection.dataset, sample_start.isoformat(
+            ), sample_end.isoformat(), param_key, prefix
         )
         df = self.run(sql)
         return df["variant_string"].tolist() if not df.empty else []
@@ -478,7 +491,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
         limit: int = 100,
         sample_days: int = 2,
     ) -> List[str]:
-        sample_start, sample_end = _sample_recent_window(start_date, end_date, sample_days)
+        sample_start, sample_end = _sample_recent_window(
+            start_date, end_date, sample_days)
         sql = _experiments_sql.build_autodetect_event_names_query(
             connection.project, connection.dataset, sample_start.isoformat(), sample_end.isoformat(), limit
         )
@@ -488,7 +502,8 @@ WHERE DATE(creation_time) >= DATE_TRUNC(CURRENT_DATE(), MONTH)
     def autodetect_kpis(
         self, connection: BQConnectionConfig, start_date: date, end_date: date, sample_days: int = 2
     ) -> List[str]:
-        sample_start, sample_end = _sample_recent_window(start_date, end_date, sample_days)
+        sample_start, sample_end = _sample_recent_window(
+            start_date, end_date, sample_days)
         sql = _experiments_sql.build_autodetect_kpi_query(
             connection.project, connection.dataset, sample_start.isoformat(), sample_end.isoformat()
         )

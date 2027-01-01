@@ -64,7 +64,8 @@ class History:
         if self.visitors < 0:
             raise ValueError(f"History visitors must be >= 0, got {self.visitors}.")
         if self.conversions < 0:
-            raise ValueError(f"History conversions must be >= 0, got {self.conversions}.")
+            raise ValueError(
+                f"History conversions must be >= 0, got {self.conversions}.")
         if self.conversions > self.visitors:
             raise ValueError(
                 f"History conversions ({self.conversions}) cannot exceed visitors "
@@ -109,7 +110,8 @@ class NormalInverseGammaPrior:
 
 # Scales of the mixture lift prior on the log-lift scale: 0.001 * sqrt(2)**k, k = 0..21
 # (0.001 to 1.45). Derivation note docs/dev/derivations/lift-prior-history.md, section 3.
-MIXTURE_SCALES: Tuple[float, ...] = tuple(float(0.001 * np.sqrt(2.0) ** k) for k in range(22))
+MIXTURE_SCALES: Tuple[float, ...] = tuple(
+    float(0.001 * np.sqrt(2.0) ** k) for k in range(22))
 MIN_PAST_EXPERIMENTS = 10
 
 
@@ -139,7 +141,8 @@ class MixtureLiftPrior:
         scales = tuple(float(s) for s in self.scales)
         weights = tuple(float(w) for w in self.weights)
         if not scales or len(scales) != len(weights):
-            raise ValueError("scales and weights must be non-empty and of the same length.")
+            raise ValueError(
+                "scales and weights must be non-empty and of the same length.")
         if any(not s > 0 for s in scales):
             raise ValueError("Every scale must be positive.")
         if any(w < 0 for w in weights) or abs(sum(weights) - 1.0) > 1e-6:

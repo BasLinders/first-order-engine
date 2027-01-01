@@ -99,7 +99,8 @@ def input_hash(columns: Sequence[Column], sort_rows: bool) -> str:
     if len(lengths) > 1:
         raise ValueError(f"Columns differ in length: {sorted(lengths)}.")
     n = lengths.pop() if lengths else 0
-    table = np.column_stack([c.values for c in columns]) if columns else np.empty((0, 0))
+    table = np.column_stack([c.values for c in columns]
+                            ) if columns else np.empty((0, 0))
     table = table + 0.0  # -0.0 -> 0.0
     table[np.isnan(table)] = np.nan  # one NaN bit pattern
     if sort_rows and n > 1:
@@ -112,7 +113,8 @@ def input_hash(columns: Sequence[Column], sort_rows: bool) -> str:
     }
     digest = hashlib.sha256()
     digest.update(
-        json.dumps(header, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        json.dumps(header, sort_keys=True, separators=(
+            ",", ":"), ensure_ascii=True).encode("utf-8")
     )
     digest.update(b"\x00")
     digest.update(np.ascontiguousarray(table, dtype="<f8").tobytes(order="C"))

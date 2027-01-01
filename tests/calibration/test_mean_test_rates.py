@@ -158,7 +158,8 @@ def test_false_positives(calibration_report, design, claim):
                      else (f"tail_{claim}", ALPHA / 2))
     grid = dict(kind=kind, shapes=shapes, n=n, ratio=ratio, challengers=challengers)
     cid = cell_id(ENGINE, name, **grid)
-    row = evaluate(ENGINE, name, AT_MOST, nominal, _design(design)[claim], REPS, seed_for(cid), cid)
+    row = evaluate(ENGINE, name, AT_MOST, nominal, _design(
+        design)[claim], REPS, seed_for(cid), cid)
     calibration_report.append(row)
     assert row.passed, row.message()
 

@@ -44,7 +44,8 @@ LIFT = 0.20
 DESIGNS = (  # (always share, complier share, users an arm, lift, always rate, never rate)
     [(0.0, pc, n, lift, None, NEVER_RATE)
      for pc in (0.005, 0.02, 0.10, 0.50) for n in (5_000, 50_000) for lift in (0.0, LIFT)]
-    + [(0.05, pc, n, LIFT, None, NEVER_RATE) for pc in (0.005, 0.02) for n in (5_000, 50_000)]
+    + [(0.05, pc, n, LIFT, None, NEVER_RATE)
+        for pc in (0.005, 0.02) for n in (5_000, 50_000)]
     + [(pa, pc, 50_000, LIFT, 0.30, 0.01) for pa in (0.05, 0.20) for pc in (0.01, 0.02)]
 )
 Z = float(norm.ppf(1 - ALPHA / 2))
@@ -64,10 +65,12 @@ def _cells(design):
 
 def _simulate(design, start, reps):
     n, lift = design[2], design[3]
-    rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=design)), start])
+    rng = np.random.default_rng(
+        [seed_for(cell_id(ENGINE, "design", design=design)), start])
     p0, p1 = _cells(design)
     c0 = rng.multinomial(n, p0, size=reps)
-    c1 = rng.multinomial(n, p1, size=reps)  # cells: unexposed no, unexposed yes, exposed no, yes
+    # cells: unexposed no, unexposed yes, exposed no, yes
+    c1 = rng.multinomial(n, p1, size=reps)
     truth_abs, truth_rel = COMPLIER_RATE * lift, lift
     out = {"miss": 0, "miss_rel": 0, "unbounded": 0, "unbounded_rel": 0, "wald_miss": 0}
     for a, b in zip(c0, c1):
@@ -142,6 +145,7 @@ def test_complier_effect_coverage(calibration_report, design):
     _cell(calibration_report, "unbounded", REFERENCE, out["unbounded"] / REPS, **grid)
     _cell(calibration_report, "unbounded_relative", REFERENCE, out["unbounded_rel"] / REPS,
           **grid)
-    _cell(calibration_report, "noncoverage_wald", REFERENCE, out["wald_miss"] / REPS, **grid)
+    _cell(calibration_report, "noncoverage_wald",
+          REFERENCE, out["wald_miss"] / REPS, **grid)
     failed = [r.message() for r in rows if r.passed is False]
     assert not failed, "\n".join(failed)

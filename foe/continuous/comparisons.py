@@ -73,9 +73,11 @@ def welch_mean_comparisons(
     for i, lbl in enumerate(labels):
         if i == c:
             continue
-        res = oneway.welch_from_summaries([centred[c], centred[i]], [v[c], v[i]], [d[c], d[i]])
+        res = oneway.welch_from_summaries([centred[c], centred[i]], [
+                                          v[c], v[i]], [d[c], d[i]])
         rows.append(_row(
-            lbl, labels[c], "welch", alpha, means[i], means[c], float(centred[i] - centred[c]),
+            lbl, labels[c], "welch", alpha, means[i], means[c], float(
+                centred[i] - centred[c]),
             v[i], v[c], _welch_df(v[i], d[i], v[c], d[c]), float(min(res.p_value, 1.0)),
         ))
     return rows
@@ -102,7 +104,8 @@ def pooled_mean_comparisons(
         v1, v0 = mse / arrs[i].size, mse / arrs[c].size
         diff = float(centred[i] - centred[c])
         p = float(min(2.0 * t_dist.sf(abs(diff) / math.sqrt(v1 + v0), df), 1.0))
-        rows.append(_row(lbl, labels[c], "pooled", alpha, means[i], means[c], diff, v1, v0, df, p))
+        rows.append(_row(lbl, labels[c], "pooled", alpha,
+                    means[i], means[c], diff, v1, v0, df, p))
     return rows
 
 

@@ -65,7 +65,8 @@ def test_variance_is_eq6_written_out():
     k = len(s)
     r = s.sum() / n.sum()
     expected = ((s - r * n) ** 2).sum() / ((k - 1) * k * n.mean() ** 2)
-    est = ratio_estimate(k, s.sum(), n.sum(), (s * s).sum(), (n * n).sum(), (s * n).sum())
+    est = ratio_estimate(k, s.sum(), n.sum(), (s * s).sum(),
+                         (n * n).sum(), (s * n).sum())
     assert est.ratio == pytest.approx(r, rel=1e-12)
     assert est.variance == pytest.approx(expected, rel=1e-10)
 
@@ -80,7 +81,8 @@ def test_variance_equals_cluster_robust_se_of_the_mean_regression():
     d = s - r * n
     k = len(s)
     cr = (d ** 2).sum() / n.sum() ** 2 * k / (k - 1)
-    est = ratio_estimate(k, s.sum(), n.sum(), (s * s).sum(), (n * n).sum(), (s * n).sum())
+    est = ratio_estimate(k, s.sum(), n.sum(), (s * s).sum(),
+                         (n * n).sum(), (s * n).sum())
     assert est.variance == pytest.approx(cr, rel=1e-10)
 
 
@@ -105,12 +107,14 @@ def test_compare_ratios_z_interval_and_fieller():
     assert c.z == pytest.approx((a.ratio - b.ratio) / se)
     assert c.p_value == pytest.approx(2 * norm.sf(abs(c.z)))
     zc = norm.ppf(0.975)
-    assert c.ci_difference == pytest.approx((c.difference - zc * se, c.difference + zc * se))
+    assert c.ci_difference == pytest.approx(
+        (c.difference - zc * se, c.difference + zc * se))
     lo, hi = c.ci_ratio.low, c.ci_ratio.high
     # Fieller's limits solve (a - rho b)^2 = z^2 (va + rho^2 vb).
     for rho in (lo, hi):
         lhs = (a.ratio - rho * b.ratio) ** 2
-        assert lhs == pytest.approx(zc ** 2 * (a.variance + rho ** 2 * b.variance), rel=1e-9)
+        assert lhs == pytest.approx(
+            zc ** 2 * (a.variance + rho ** 2 * b.variance), rel=1e-9)
     assert lo < c.ratio < hi
 
 

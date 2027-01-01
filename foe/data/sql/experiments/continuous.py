@@ -17,7 +17,8 @@ from ._helpers import _esc, _exposure_segment, _user_filter_cte
 
 def build_continuous(p: ContinuousExtractionParams, limit: int = 0) -> str:
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     exp = p.experiments[0]
 
     all_variant_strings = [v.string for v in exp.variants]

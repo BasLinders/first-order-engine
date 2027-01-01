@@ -24,7 +24,8 @@ ALL = cells(METHODS)
 
 @pytest.fixture(scope="module", autouse=True)
 def _precomputed(request):
-    precompute(METHODS, sum(1 for item in request.session.items if item.module is request.module))
+    precompute(METHODS, sum(
+        1 for item in request.session.items if item.module is request.module))
     yield
 
 

@@ -200,7 +200,8 @@ def score_z_ratio(x1, n1, x2, n2, theta: float, phi: float = 1.0) -> float:
     x1, n1, x2, n2 = float(x1), float(n1), float(x2), float(n2)
     p1, p2 = _ratio_restricted(x1, n1, x2, n2, theta)
     big_n = n1 + n2
-    v = (p1 * (1.0 - p1) / n1 + theta * theta * p2 * (1.0 - p2) / n2) * big_n / (big_n - 1.0)
+    v = (p1 * (1.0 - p1) / n1 + theta * theta * \
+         p2 * (1.0 - p2) / n2) * big_n / (big_n - 1.0)
     mu3 = _third(p1, n1) - theta**3 * _third(p2, n2)
     return _scalar_score(x1 / n1 - theta * x2 / n2, v * phi, mu3 * phi**1.5)
 

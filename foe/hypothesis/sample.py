@@ -219,7 +219,8 @@ def test_rate(
         events or 5 non-events: the score test's tails then miss by up to 0.03 (exact holds).
     """
     alt, alpha = _alternative(alternative), _alpha(alpha)
-    m = _method(method, (SampleTestMethod.SCORE, SampleTestMethod.EXACT, SampleTestMethod.MID_P))
+    m = _method(method, (SampleTestMethod.SCORE,
+                SampleTestMethod.EXACT, SampleTestMethod.MID_P))
     if values is not None:
         if events is not None or n is not None:
             raise ValueError("Pass either events and n, or values, not both.")
@@ -230,14 +231,16 @@ def test_rate(
         if events is None or n is None:
             raise ValueError("Pass events and n, or values.")
         x, n_ = _count("events", events), _count("n", n)
-        hashed = input_hash([numeric("events", [x]), numeric("n", [n_])], sort_rows=False)
+        hashed = input_hash(
+            [numeric("events", [x]), numeric("n", [n_])], sort_rows=False)
     if n_ < 1:
         raise ValueError("n must be at least 1.")
     if x > n_:
         raise ValueError(f"events ({x}) cannot exceed n ({n_}).")
     p0 = float(null_value)
     if not 0.0 < p0 < 1.0:
-        raise ValueError(f"null_value must be strictly between 0 and 1, not {null_value}.")
+        raise ValueError(
+            f"null_value must be strictly between 0 and 1, not {null_value}.")
 
     statistic = None
     if m == SampleTestMethod.SCORE:
@@ -321,7 +324,8 @@ def _t_result(estimand, n_, mean_, sd_, mu0, alpha, alt, hashed, look_id, diagno
     return _result(
         estimand=estimand, method=SampleTestMethod.T, alt=alt, alpha=alpha, null_value=mu0,
         n=n_, estimate=mean_, ci=ci, p_value=p_value, statistic=statistic, flags=flags,
-        diagnostics=diagnostics, settings=echo(hashed, look_id, alpha=alpha, alternative=alt),
+        diagnostics=diagnostics, settings=echo(
+            hashed, look_id, alpha=alpha, alternative=alt),
     )
 
 
@@ -470,9 +474,11 @@ def test_paired_means(
                 raise ValueError("Pass both first and second.")
             a, b = _array("first", first), _array("second", second)
             if a.size != b.size:
-                raise ValueError(f"first and second differ in length ({a.size}, {b.size}).")
+                raise ValueError(
+                    f"first and second differ in length ({a.size}, {b.size}).")
             d = a - b
-            hashed = input_hash([numeric("first", a), numeric("second", b)], sort_rows=True)
+            hashed = input_hash(
+                [numeric("first", a), numeric("second", b)], sort_rows=True)
         n_, mean_ = int(d.size), float(d.mean())
         sd_ = float(d.std(ddof=1)) if d.size > 1 else 0.0
     return _t_result(SampleEstimand.PAIRED_MEAN_DIFFERENCE, n_, mean_, sd_, d0, alpha, alt,
@@ -524,7 +530,8 @@ def test_paired_rates(
         than 5 discordant pairs (b + c).
     """
     alt, alpha = _alternative(alternative), _alpha(alpha)
-    m = _method(method, (SampleTestMethod.TANGO, SampleTestMethod.EXACT, SampleTestMethod.MID_P))
+    m = _method(method, (SampleTestMethod.TANGO,
+                SampleTestMethod.EXACT, SampleTestMethod.MID_P))
     given = [b is not None or c is not None or n is not None, table is not None,
              first is not None or second is not None]
     if sum(given) != 1:
@@ -532,7 +539,8 @@ def test_paired_rates(
     if table is not None:
         cells = np.asarray(table, dtype=float)
         if cells.shape != (2, 2):
-            raise ValueError("table must be 2 x 2: [[both, first only], [second only, neither]].")
+            raise ValueError(
+                "table must be 2 x 2: [[both, first only], [second only, neither]].")
         counts = [_count("table cell", v) for v in cells.reshape(-1)]
         b_, c_, n_ = counts[1], counts[2], sum(counts)
         hashed = input_hash([numeric("b", [b_]), numeric("c", [c_]), numeric("n", [n_])],
@@ -543,7 +551,8 @@ def test_paired_rates(
         f, s = _binary("first", first), _binary("second", second)
         if f.size != s.size:
             raise ValueError(f"first and second differ in length ({f.size}, {s.size}).")
-        b_, c_, n_ = int(np.sum((f == 1) & (s == 0))), int(np.sum((f == 0) & (s == 1))), int(f.size)
+        b_, c_, n_ = int(np.sum((f == 1) & (s == 0))), int(
+            np.sum((f == 0) & (s == 1))), int(f.size)
         hashed = input_hash([numeric("first", f), numeric("second", s)], sort_rows=True)
     else:
         if b is None or c is None or n is None:
@@ -557,9 +566,11 @@ def test_paired_rates(
         raise ValueError(f"b + c ({b_ + c_}) cannot exceed n ({n_}).")
     lam0 = float(null_value)
     if not -1.0 < lam0 < 1.0:
-        raise ValueError(f"null_value must be strictly between -1 and 1, not {null_value}.")
+        raise ValueError(
+            f"null_value must be strictly between -1 and 1, not {null_value}.")
     if m != SampleTestMethod.TANGO and lam0 != 0.0:
-        raise ValueError(f"method={m.value!r} tests null_value = 0 only; use method='tango'.")
+        raise ValueError(
+            f"method={m.value!r} tests null_value = 0 only; use method='tango'.")
 
     statistic = None
     if m == SampleTestMethod.TANGO:

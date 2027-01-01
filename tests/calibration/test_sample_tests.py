@@ -69,7 +69,8 @@ WORKERS = int(os.environ.get("FOE_CALIBRATION_WORKERS", min(8, os.cpu_count() or
 
 RATE_N = (10, 30, 100, 300, 1000, 3000, 10000)
 RATE_P = np.geomspace(0.0005, 0.5, 160)
-BANDS = (("lt5", 0.0, 5.0), ("5-20", 5.0, 20.0), ("20-100", 20.0, 100.0), ("ge100", 100.0, math.inf))
+BANDS = (("lt5", 0.0, 5.0), ("5-20", 5.0, 20.0),
+         ("20-100", 20.0, 100.0), ("ge100", 100.0, math.inf))
 # Largest tail (upper, lower) measured in the note, section 4.1, per band.
 SCORE_MAX = {"5-20": (0.037, 0.043), "20-100": (0.030, 0.032), "ge100": (0.028, 0.028)}
 

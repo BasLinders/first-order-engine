@@ -62,7 +62,8 @@ def test_forest_plot_shows_the_result_fields(data):
             assert row["error_minus"] is None and row["error_plus"] is None
             continue
         low, high = c.ci_relative
-        assert math.isclose(row["mean"] - row["error_minus"], low, rel_tol=1e-12, abs_tol=1e-15)
+        assert math.isclose(row["mean"] - row["error_minus"],
+                            low, rel_tol=1e-12, abs_tol=1e-15)
         if math.isinf(high):
             assert row["error_plus"] == math.inf
         else:
@@ -86,7 +87,8 @@ def test_sequential_chart_shows_the_looks(data):
     _no_nan(chart)
     for drawn, trajectory in zip(chart["trajectories"], result.comparisons):
         assert drawn["variant"] == trajectory.variant_name
-        assert [p["llr"] for p in drawn["data"]] == [look.llr for look in trajectory.looks]
+        assert [p["llr"] for p in drawn["data"]] == [
+            look.llr for look in trajectory.looks]
         assert [p["visitors"] for p in drawn["data"]] == \
             [look.visitors for look in trajectory.looks]
 
@@ -95,7 +97,8 @@ def test_interaction_forest_plot_shows_the_coefficients():
     rows = [{"t1": a, "t2": b, "visitors": 2000, "conversions": c}
             for (a, b), c in zip([("A", "A"), ("A", "B"), ("B", "A"), ("B", "B")],
                                  [200, 230, 215, 260])]
-    terms, _ = InteractionEngine().run_interaction_analysis(pd.DataFrame(rows), ["t1", "t2"])
+    terms, _ = InteractionEngine().run_interaction_analysis(
+        pd.DataFrame(rows), ["t1", "t2"])
     chart = VizEngine.get_interaction_forest_plot(terms)
     by_label = {row["raw_label"]: row for row in chart["chart_data"]}
     for term in terms:

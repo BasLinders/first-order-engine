@@ -77,7 +77,8 @@ def _run_gamma_path(
             top = int(np.argmax(means.fit.means))
             outcome.highest_mean_label = means.fit.labels[top]
         if control_label:
-            outcome.mean_comparisons = gamma_mean_comparisons(means.fit, control_label, alpha)
+            outcome.mean_comparisons = gamma_mean_comparisons(
+                means.fit, control_label, alpha)
 
     # 2. Distribution test (secondary): LRT, each group its own model.
     outcome.distribution_test_name = _gamma_distribution_test_name(unit)
@@ -454,7 +455,8 @@ def _run_negbin_path(
         variance_mean_ratio=var_mean_ratio,
     )
     if control_label:
-        outcome.mean_comparisons = welch_mean_comparisons(labels, groups, control_label, alpha)
+        outcome.mean_comparisons = welch_mean_comparisons(
+            labels, groups, control_label, alpha)
         outcome.flags.extend(unbounded_flags(outcome.mean_comparisons))
     if p_value < alpha:
         means = [float(g.mean()) for g in groups]

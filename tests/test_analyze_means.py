@@ -33,8 +33,10 @@ def arms(seed=4, n=(20000, 20000), lifts=(1.0, 1.3), spend="lognormal"):
     rng = np.random.default_rng(seed)
     out = []
     for label, size, lift in zip("ABCD", n, lifts):
-        draw = rng.lognormal(3.5, 1, size) if spend == "lognormal" else rng.gamma(2, 25, size)
-        out.append(MeanSums.from_values(label, np.where(rng.random(size) < 0.05, draw * lift, 0)))
+        draw = rng.lognormal(
+            3.5, 1, size) if spend == "lognormal" else rng.gamma(2, 25, size)
+        out.append(MeanSums.from_values(label, np.where(
+            rng.random(size) < 0.05, draw * lift, 0)))
     return out
 
 
@@ -65,14 +67,16 @@ def test_fixed_is_the_engine(options):
     assert r.metric_kind == "mean" and RiskFlag.SRM_DETECTED not in r.risk_flags
     assert r.analysis_settings.input_hash == r.comparisons[0].analysis_settings.input_hash
     for arm, s in zip(r.arms, sums):
-        assert (arm.visitors, arm.conversions, arm.total) == (s.units, s.positive_units, s.sum)
+        assert (arm.visitors, arm.conversions, arm.total) == (
+            s.units, s.positive_units, s.sum)
         assert arm.mean == s.sum / s.units and arm.rate == s.positive_units / s.units
 
 
 @pytest.mark.parametrize("logs", [True, False])
 def test_bayesian_is_the_engine(logs):
     sums = arms(n=(20000,) * 3, lifts=(1, 1.3, 0.8))
-    r = call(sums, logs, method="bayesian", options=BayesianOptions(seed=3, n_samples=20000))
+    r = call(sums, logs, method="bayesian",
+             options=BayesianOptions(seed=3, n_samples=20000))
     frame = pd.DataFrame([{"variant_name": s.label, **{
         c: getattr(s, c) if logs or not c.startswith("sum_log") else np.nan for c in SUM_COLUMNS
     }} for s in sums])
@@ -105,7 +109,8 @@ def test_result_type_follows_the_kind():
     with pytest.raises(ValueError, match="returns FrequentistResult"):
         AnalysisResult(**{**dict(r), "metric_kind": None})
     rates = analyze(["A", "B"], [1000, 1000], [50, 60])
-    assert (rates.metric_kind, rates.arms[0].mean, rates.arms[0].total) == (None, None, None)
+    assert (rates.metric_kind, rates.arms[0].mean,
+            rates.arms[0].total) == (None, None, None)
     with pytest.raises(ValueError, match="returns MeanTestResult"):
         AnalysisResult(**{**dict(rates), "metric_kind": "mean"})
 
@@ -183,7 +188,8 @@ def test_a_mean_as_secondary_and_guardrail():
         assert r.guardrails[0].outcomes == ["non_inferior"]
         assert r.guardrails[0].effects[0].ci == revenue.comparisons[0].ci_relative
         assert r.recommendation.action == "ship"
-        s = analyze(["A", "B"], [20000, 20000], [1000, 1300], secondary={"revenue": source})
+        s = analyze(["A", "B"], [20000, 20000], [1000, 1300],
+                    secondary={"revenue": source})
         assert s.secondary[0].adjusted_p_values == [revenue.comparisons[0].p_value]
 
 
@@ -203,7 +209,8 @@ def test_plan_followed():
     p = plan(sensitivity=["bayesian"], mde=0.1)
     r = call(arms(), plan=p, plan_hash=p.plan_hash())
     assert r.plan_check.follows_plan and r.sensitivity[0].method == "bayesian"
-    assert p.plan_hash() != plan(metric_kind=None, sensitivity=["bayesian"], mde=0.1).plan_hash()
+    assert p.plan_hash() != plan(metric_kind=None, sensitivity=[
+                       "bayesian"], mde=0.1).plan_hash()
 
 
 def test_plan_and_route():
@@ -211,7 +218,8 @@ def test_plan_and_route():
     (d,) = r.plan_check.deviations
     assert (d.field, d.planned, d.used, d.flag) == (
         "options.route", None, "normal", "options_changed")
-    assert call(arms(), plan=plan(options={"route": "normal"}), logs=False).plan_check.follows_plan
+    assert call(arms(), plan=plan(
+        options={"route": "normal"}), logs=False).plan_check.follows_plan
 
 
 def test_plan_needs_the_log_sums_when_it_leaves_the_route_open():
@@ -259,8 +267,10 @@ def test_old_plans_keep_their_hash():
     ({"method": "group_sequential", "options": {"max_visitors": 50000}}, "needs looks"),
     ({"sensitivity": ["exact"]}, "'exact' does not take a mean"),
     ({"options": {"reduction_factor": 0.8}}, "reduction_factor"),
-    ({"exposure": {"exposed": [0, 5], "exposed_conversions": [0, 1]}}, "conversion primary"),
-    ({"dilution": {"visitors": [30000] * 2, "conversions": [1500] * 2}}, "conversion primary"),
+    ({"exposure": {"exposed": [0, 5],
+     "exposed_conversions": [0, 1]}}, "conversion primary"),
+    ({"dilution": {"visitors": [30000] * 2,
+     "conversions": [1500] * 2}}, "conversion primary"),
 ])
 def test_calls_refused(kw, match):
     with pytest.raises(ValueError, match=match):
@@ -294,4 +304,5 @@ def test_values_refused():
 def test_settings_echo_the_route():
     s = call(arms()).analysis_settings
     assert isinstance(s, AnalysisSettings)
-    assert (s.route, s.metric_kind, s.correction, s.srm_alpha) == ("lognormal", "mean", "none", 0.01)
+    assert (s.route, s.metric_kind, s.correction, s.srm_alpha) == (
+        "lognormal", "mean", "none", 0.01)

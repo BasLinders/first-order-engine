@@ -63,7 +63,8 @@ def looks(conversions, n=1_000_000, k=4):
     (0.01, 0.04, RopeStatus.INSIDE),         # significant but negligible
     (-0.04, 0.06, RopeStatus.INCONCLUSIVE),
     (-0.06, 0.06, RopeStatus.INCONCLUSIVE),
-    (0.05, 0.08, RopeStatus.INCONCLUSIVE),   # the limits themselves are not past the ROPE
+    # the limits themselves are not past the ROPE
+    (0.05, 0.08, RopeStatus.INCONCLUSIVE),
     (-0.05, 0.04, RopeStatus.INCONCLUSIVE),
     (0.02, float("inf"), RopeStatus.INCONCLUSIVE),
 ])
@@ -103,12 +104,14 @@ def test_weighted_quantiles_match_unweighted_and_respect_weights():
         np.quantile(x, [0.025, 0.5, 0.975]), abs=2e-3)
     # Weight 3 on the positive half: P(X <= 0) = 1/4, so the 0.25 quantile is about 0.
     w2 = np.where(x > 0, 3.0, 1.0)
-    assert weighted_quantiles(x, w2 / w2.sum(), [0.25])[0] == pytest.approx(0.0, abs=5e-3)
+    assert weighted_quantiles(
+        x, w2 / w2.sum(), [0.25])[0] == pytest.approx(0.0, abs=5e-3)
 
 
 def test_equal_tailed_relative_needs_positive_control():
     w = np.full(4, 0.25)
-    diff, rel = equal_tailed(np.array([1.0, 2, 3, 4]), np.array([1.0, 1, 1, -1]), w, 0.1)
+    diff, rel = equal_tailed(np.array([1.0, 2, 3, 4]),
+                             np.array([1.0, 1, 1, -1]), w, 0.1)
     assert rel is None and diff[0] < diff[1]
 
 
@@ -129,7 +132,8 @@ def test_bayesian_means_report_intervals():
     df = pd.DataFrame({"arm": ["A"] * 400 + ["B"] * 400,
                        "value": np.r_[rng.lognormal(3, 1, 400), rng.lognormal(3.2, 1, 400)]})
     res = BayesianEngine(seed=1).run_mean_analysis(df, "value", "A", group_col="arm")
-    assert res[0].ci_tail == pytest.approx(0.05) and res[0].ci_relative[0] < res[0].ci_relative[1]
+    assert res[0].ci_tail == pytest.approx(
+        0.05) and res[0].ci_relative[0] < res[0].ci_relative[1]
 
 
 # --------------------------------------------------------------------- #
@@ -138,25 +142,31 @@ def test_bayesian_means_report_intervals():
 
 def test_fixed_rope_on_both_scales():
     r = analyze(ARMS, BIG, INSIDE_SIG, rope=ROPE)
-    assert r.rope.statuses == [RopeStatus.INSIDE] and r.rope.alpha == pytest.approx(0.025)
+    assert r.rope.statuses == [
+        RopeStatus.INSIDE] and r.rope.alpha == pytest.approx(0.025)
     assert r.rope.effects[0].ci == pytest.approx(r.comparisons[0].ci_relative)
     assert r.analysis_settings.rope == ROPE
-    d = analyze(ARMS, BIG, ABOVE, rope={"low": -0.001, "high": 0.001, "scale": "difference"})
+    d = analyze(ARMS, BIG, ABOVE, rope={"low": -0.001,
+                "high": 0.001, "scale": "difference"})
     assert d.rope.statuses == [RopeStatus.ABOVE_ROPE]
     assert d.rope.effects[0].ci == pytest.approx(d.comparisons[0].ci_diff)
-    assert analyze(ARMS, BIG, [33000, 30000], rope=ROPE).rope.statuses == [RopeStatus.BELOW_ROPE]
+    assert analyze(ARMS, BIG, [33000, 30000], rope=ROPE).rope.statuses == [
+                   RopeStatus.BELOW_ROPE]
     assert analyze(ARMS, [2000, 2000], [60, 61], rope=ROPE).rope.statuses == [
         RopeStatus.INCONCLUSIVE]
 
 
 def test_rope_for_every_method():
-    bayes = analyze(ARMS, BIG, INSIDE_NULL, method="bayesian", options={"seed": 1}, rope=ROPE)
-    assert bayes.rope.statuses == [RopeStatus.INSIDE] and bayes.rope.alpha == pytest.approx(0.05)
+    bayes = analyze(ARMS, BIG, INSIDE_NULL, method="bayesian",
+                    options={"seed": 1}, rope=ROPE)
+    assert bayes.rope.statuses == [
+        RopeStatus.INSIDE] and bayes.rope.alpha == pytest.approx(0.05)
     seq = analyze(ARMS, BIG, INSIDE_NULL, method="sequential", looks=looks(INSIDE_NULL),
                   options=SequentialOptions(tau=1e-4),
                   rope={"low": -0.002, "high": 0.002, "scale": "difference"})
     assert seq.rope.statuses == [RopeStatus.INSIDE]
-    assert seq.rope.alpha == pytest.approx(0.05)  # Ville's bound: the full level at each end
+    # Ville's bound: the full level at each end
+    assert seq.rope.alpha == pytest.approx(0.05)
     with pytest.raises(ValueError, match="no interval for the relative lift"):
         analyze(ARMS, BIG, INSIDE_NULL, method="sequential", looks=looks(INSIDE_NULL),
                 options=SequentialOptions(tau=1e-4), rope=ROPE)
@@ -225,7 +235,8 @@ def test_above_rope_ships_with_evidence_and_inconclusive_still_ships():
     rec = analyze(ARMS, BIG, ABOVE, rope=ROPE, recommend=True).recommendation
     assert rec.action == RecommendedAction.SHIP and "Above the ROPE" in rec.rationale
     assert EvidenceKind.ROPE_CI_LOW in {e.kind for e in rec.by_variant[0].evidence}
-    wide = analyze(ARMS, BIG, INSIDE_SIG, rope={"low": -0.03, "high": 0.03}, recommend=True)
+    wide = analyze(ARMS, BIG, INSIDE_SIG, rope={
+                   "low": -0.03, "high": 0.03}, recommend=True)
     assert wide.rope.statuses == [RopeStatus.INCONCLUSIVE]
     assert wide.recommendation.action == RecommendedAction.SHIP
     assert "Not shown above the ROPE" in wide.recommendation.rationale
@@ -246,7 +257,8 @@ def test_bayesian_continue_inside_becomes_do_not_ship():
 
 
 def test_one_sided_rope_is_explained():
-    r = analyze(ARMS, BIG, ABOVE, options={"alternative": "greater"}, rope=ROPE, recommend=True)
+    r = analyze(ARMS, BIG, ABOVE, options={
+                "alternative": "greater"}, rope=ROPE, recommend=True)
     assert r.rope.effects[0].ci[1] == float("inf")
     assert "one-sided" in r.recommendation.rationale
 

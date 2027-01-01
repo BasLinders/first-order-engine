@@ -44,7 +44,8 @@ class SampleTestResult(FoeModel):
     method: SampleTestMethod
     alternative: AlternativeHypothesis
     alpha: float = Field(..., gt=0.0, lt=1.0)
-    null_value: float = Field(..., description="The value under the null hypothesis, as given.")
+    null_value: float = Field(...,
+                              description="The value under the null hypothesis, as given.")
     n: int = Field(..., description="Units (one-sample tests) or pairs (paired tests).")
     estimate: float
     ci: Optional[Tuple[float, float]] = Field(
@@ -65,7 +66,8 @@ class SampleTestResult(FoeModel):
             "log(null_value) (lognormal); None for the exact and mid-p tests and without a test."
         ),
     )
-    is_significant: bool = Field(..., description="p_value < alpha; False without a test.")
+    is_significant: bool = Field(...,
+                                 description="p_value < alpha; False without a test.")
     risk_flags: RiskFlags
     diagnostics: Dict[str, Any] = Field(
         default_factory=dict,

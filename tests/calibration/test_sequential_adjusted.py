@@ -71,7 +71,8 @@ RATIOS = (1.0, 0.25)
 
 DESIGN_GRID = list(itertools.product(KS, LAMS, SIGMAS, DAILY, RATIOS))
 FP_GRID = [(t, *c) for t, c in itertools.product(TESTS, DESIGN_GRID)]
-SLOPE_GRID = [(t, k, d, r) for t, k, d, r in itertools.product(TESTS, (0.05, 0.2), DAILY, RATIOS)]
+SLOPE_GRID = [(t, k, d, r)
+               for t, k, d, r in itertools.product(TESTS, (0.05, 0.2), DAILY, RATIOS)]
 COVERAGE_GRID = list(itertools.product(KS, LAMS, DAILY))
 
 # Expected failures from the committed run, keyed by (claim, *cell); the estimate follows each
@@ -157,7 +158,8 @@ def _null(k, lam, sigma, daily, ratio, slope_change=False):
     ratios = []
     c = None
     for reps in _chunks():
-        looks = adjusted_looks(rng, reps, DAYS, daily, ratio, k, lam, sigma, slope_change)
+        looks = adjusted_looks(rng, reps, DAYS, daily, ratio,
+                               k, lam, sigma, slope_change)
         if c is None:
             c = _bounds(looks.adjusted.units, looks.adjusted.control_units)
         hits[0] += _crossings(looks.diff, looks.variance, c)
@@ -172,7 +174,8 @@ def _null(k, lam, sigma, daily, ratio, slope_change=False):
 def _coverage(k, lam, daily):
     """Shares of trajectories whose interval misses the truth at some look, at a true lift of
     10% with equal arms and sigma 1: always-valid, repeated difference, repeated relative."""
-    cid = cell_id(ENGINE, "draws", k=k, lam=lam, sigma=1.0, daily=daily, ratio=1.0, lift=LIFT)
+    cid = cell_id(ENGINE, "draws", k=k, lam=lam, sigma=1.0,
+                  daily=daily, ratio=1.0, lift=LIFT)
     seed = seed_for(cid)
     rng = np.random.default_rng(seed)
     theta, rho = LIFT * BUY, 1.0 + LIFT
@@ -294,11 +297,13 @@ def test_simulation_matches_the_engine():
                        for n, s in zip(names, sums)}
                 rows.append(dict(measurement_date=i, variant_name=label, **row))
         df = pd.DataFrame(rows)
-        (m,) = SequentialEngine().process_mean_trajectory(df, mde=MDE, alpha=ALPHA, beta=BETA)
+        (m,) = SequentialEngine().process_mean_trajectory(
+            df, mde=MDE, alpha=ALPHA, beta=BETA)
         x = m.to_arrays()
         np.testing.assert_allclose(x["observed_diff"], d[r], rtol=1e-9)
         np.testing.assert_allclose(x["variance"], v[r], rtol=1e-9)
-        np.testing.assert_allclose(x["llr"], mixture_llr(d[r], v[r], TAU), rtol=1e-8, atol=1e-10)
+        np.testing.assert_allclose(x["llr"], mixture_llr(
+            d[r], v[r], TAU), rtol=1e-8, atol=1e-10)
         max_units = int(var[0][-1] + ctrl[0][-1])
         (g,) = GSDEngine().process_mean_trajectory(
             df, alpha=ALPHA, max_units=max_units, alternative=AlternativeHypothesis.TWO_SIDED

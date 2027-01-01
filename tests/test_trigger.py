@@ -23,7 +23,8 @@ def test_hand_computed_case():
     assert e.triggered_effect == pytest.approx(0.02)
     assert e.estimate == pytest.approx(0.004) == pytest.approx(0.064 - 0.060)
     assert e.estimate_relative == pytest.approx(0.004 / 0.06)
-    assert e.complement_effect == pytest.approx(0.0) and e.complement_p_value == pytest.approx(1)
+    assert e.complement_effect == pytest.approx(
+        0.0) and e.complement_p_value == pytest.approx(1)
     v_tr = 0.1 * 0.9 / 2000 + 0.12 * 0.88 / 2000
     var = 0.2 ** 2 * v_tr + 0.02 ** 2 * 0.2 * 0.8 / 20000
     assert e.se == pytest.approx(math.sqrt(var))
@@ -125,11 +126,14 @@ def test_exact_primary():
 
 
 @pytest.mark.parametrize("dilution, message", [
-    ({"visitors": [1000, 10000], "conversions": [600, 640]}, "exceed its 1000 assigned"),
-    ({"visitors": [10000, 10000], "conversions": [100, 640]}, "exceed its 100 conversions"),
+    ({"visitors": [1000, 10000], "conversions": [
+     600, 640]}, "exceed its 1000 assigned"),
+    ({"visitors": [10000, 10000], "conversions": [
+     100, 640]}, "exceed its 100 conversions"),
     ({"visitors": [2100, 10000], "conversions": [400, 640]}, "untriggered users"),
     ({"visitors": [10000, 10000, 10000], "conversions": [600, 640, 600]}, "3 arms"),
-    ({"visitors": [10000, 10000], "conversions": [600, 20000]}, "exceed the 10000 assigned"),
+    ({"visitors": [10000, 10000], "conversions": [
+     600, 20000]}, "exceed the 10000 assigned"),
 ])
 def test_refusals(dilution, message):
     with pytest.raises(ValueError, match=message):
@@ -143,7 +147,8 @@ def test_other_methods_refused():
 
 
 def test_plan():
-    base = dict(primary_metric="conv", variants=V2, method="fixed", planned_visitors=4000)
+    base = dict(primary_metric="conv", variants=V2,
+                method="fixed", planned_visitors=4000)
     plan, declared = AnalysisPlan(**base), AnalysisPlan(**base, trigger=True)
     kw = dict(dilution={"visitors": [10000, 10000], "conversions": [600, 640]})
     r = analyze(V2, [2000, 2000], [200, 240], plan=plan, **kw)

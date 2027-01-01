@@ -146,8 +146,10 @@ def aa_check(
 
     srm = SRMEngine.calculate_chi_squared(
         np.bincount(unit_arm, minlength=len(labels)).tolist(), split, alpha=SRM_ALPHA)
-    loss = detectable_loss(unit_arm.size, split, SRM_ALPHA, LOSS_POWER) if unit_arm.size else None
-    per_unit = [_per_unit(name, values[name][used], index, unit_arm, labels) for name in metrics]
+    loss = detectable_loss(unit_arm.size, split, SRM_ALPHA,
+                           LOSS_POWER) if unit_arm.size else None
+    per_unit = [_per_unit(name, values[name][used], index, unit_arm, labels)
+                          for name in metrics]
     level = alpha / (len(metrics) * (len(labels) - 1))
     tested, constant = _compare(per_unit, labels, alpha, level)
 
@@ -177,7 +179,8 @@ def aa_check(
         smallest_detectable_loss=loss,
         metrics=tested,
         resampling=resampling,
-        conclusion=_conclusion(status, period, units, srm, tested, resampling, loss, alpha),
+        conclusion=_conclusion(status, period, units, srm,
+                               tested, resampling, loss, alpha),
         risk_flags=ordered_flags(flags),
         analysis_settings=echo(
             input_hash(hashed, sort_rows=True), alpha=alpha, alpha_per_comparison=level,
@@ -194,7 +197,8 @@ def _names(given: Union[str, Sequence[str]]) -> List[str]:
 
 def _validate(metrics: List[str], zero: List[str], alpha: float, resamples: int) -> None:
     if not metrics or len(set(metrics)) != len(metrics):
-        raise ValueError(f"metrics must name at least one column, each once; got {metrics}.")
+        raise ValueError(
+            f"metrics must name at least one column, each once; got {metrics}.")
     unknown = [name for name in zero if name not in metrics]
     if unknown:
         raise ValueError(f"zero_if_missing names {unknown}, which are not in metrics.")
@@ -298,7 +302,8 @@ def _rates(metric: _Metric, labels: List[str], level: float) -> List[Dict]:
         z = float(two_sample_score_z(x[j], n[j], x[0], n[0]))
         ci, _ = compute_score_intervals(x[0], n[0], x[j], n[j], level)
         out.append(dict(
-            metric=metric.name, variant_label=labels[j], test=AATest.SCORE, units=int(n[j]),
+            metric=metric.name, variant_label=labels[j], test=AATest.SCORE, units=int(
+                n[j]),
             control_units=int(n[0]), estimate=x[j] / n[j], control_estimate=x[0] / n[0],
             absolute_diff=x[j] / n[j] - x[0] / n[0], ci_diff=ci,
             p_value=p_value_from_z(z, _TWO_SIDED),
@@ -310,7 +315,8 @@ def _means(metric: _Metric, labels: List[str], level: float) -> List[Dict]:
     sums = [MeanSums.from_values(label, metric.total[metric.arm == j])
             for j, label in enumerate(labels)]
     # It divides its alpha over the challengers.
-    results = mean_test_from_sums(sums, kpi=metric.name, alpha=level * (len(labels) - 1))
+    results = mean_test_from_sums(
+        sums, kpi=metric.name, alpha=level * (len(labels) - 1))
     return [
         dict(metric=metric.name, variant_label=r.variant_label, test=_MEAN_TESTS[r.route],
              units=s.units, control_units=sums[0].units, estimate=r.mean,
@@ -396,7 +402,8 @@ def _conclusion(status: AAStatus, period: AAPeriod, units: UnitCheck, srm: SrmCh
                 "Repeat the A/A test before changing the setup." if live else
                 "An analysis adjusted for the pre-period values allows for it."))
     if status == AAStatus.NO_PROBLEM_FOUND:
-        parts.append("No problem found in the assignment, the variants' sizes or the metrics.")
+        parts.append(
+            "No problem found in the assignment, the variants' sizes or the metrics.")
         parts.append(
             "The sample is too small to find even the loss of a whole variant reliably."
             if loss is None else

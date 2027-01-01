@@ -51,8 +51,10 @@ def specs_of(metrics: Optional[Sequence[Union[MetricSpec, Dict[str, Any]]]],
     if metrics is None:
         return {}
     if isinstance(metrics, (MetricSpec, dict)) or not isinstance(metrics, Sequence):
-        raise ValueError("metrics takes a list of MetricSpec (or dicts of their fields).")
-    specs = [m if isinstance(m, MetricSpec) else MetricSpec.model_validate(m) for m in metrics]
+        raise ValueError(
+            "metrics takes a list of MetricSpec (or dicts of their fields).")
+    specs = [m if isinstance(m, MetricSpec)
+                             else MetricSpec.model_validate(m) for m in metrics]
     _check_metrics(primary, specs, None)
     return {s.name: s for s in specs}
 
@@ -82,7 +84,8 @@ def _gate(given: Union[MetricGate, str, None], plan: Optional[AnalysisPlan],
     planned = plan.metric_gate if plan is not None else None
     used = MetricGate(given) if given is not None else planned
     if planned is not None and used != planned:
-        raise ValueError(f"metric_gate {used.value!r} differs from the plan's {planned.value!r}.")
+        raise ValueError(
+            f"metric_gate {used.value!r} differs from the plan's {planned.value!r}.")
     bayesian = any(isinstance(c, BayesianResult) for c in result.comparisons)
     if used is None:
         return MetricGate.NONE if bayesian else MetricGate.SERIAL
@@ -169,7 +172,8 @@ def _deviations(plan: AnalysisPlan, names: Mapping[str, MetricRole]) -> List[Pla
                                      flag=RiskFlag.METRIC_ADDED_POST_HOC))
     for name, role in planned.items():
         if name not in names:
-            out.append(PlanDeviation(field=f"metrics.{name}", planned=role.value, used=None))
+            out.append(PlanDeviation(
+                field=f"metrics.{name}", planned=role.value, used=None))
     return out
 
 
@@ -188,7 +192,8 @@ def attach(
     guardrails = dict(guardrails or {})
     for label, value in (("secondary", secondary), ("guardrails", guardrails)):
         if not all(isinstance(k, str) and k for k in value):
-            raise ValueError(f"{label} maps metric names (non-empty strings) to results.")
+            raise ValueError(
+                f"{label} maps metric names (non-empty strings) to results.")
     both = sorted(set(secondary) & set(guardrails))
     if both:
         raise ValueError(f"metrics {both} are both secondary and guardrail.")
@@ -198,7 +203,8 @@ def attach(
              **{n: MetricRole.GUARDRAIL for n in guardrails}}
     specs = _resolve(names, specs_of(metrics, primary), plan)
     if metric_correction is not None and not secondary:
-        raise ValueError("metric_correction applies to secondary metrics; none were given.")
+        raise ValueError(
+            "metric_correction applies to secondary metrics; none were given.")
     correction = _correction(metric_correction, plan) if secondary else None
     if metric_gate is not None and not secondary:
         raise ValueError("metric_gate applies to secondary metrics; none were given.")
@@ -209,7 +215,8 @@ def attach(
     control = result.arms[0].label
     challengers = [arm.label for arm in result.arms[1:]]
     seconds = gated(
-        secondary_metrics(secondary, specs, correction, alpha, control, challengers), gate, result
+        secondary_metrics(secondary, specs, correction, alpha,
+                          control, challengers), gate, result
     ) if secondary else []
     guards = guardrail_metrics(guardrails, specs, alpha, control, challengers)
 

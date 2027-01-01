@@ -66,7 +66,8 @@ ROUTES = ("auto", "normal", "lognormal")
 SIDES = ("winner", "loser")
 NULL_GRID = list(itertools.product(TAILS, CONTROL_N, RATIOS))
 NULL_CELLS = [(*t, n, r) for t, n, r in NULL_GRID]
-FP_GRID = [(route, side, *c) for route, side, c in itertools.product(ROUTES, SIDES, NULL_CELLS)]
+FP_GRID = [(route, side, *c)
+            for route, side, c in itertools.product(ROUTES, SIDES, NULL_CELLS)]
 
 REL_REPS = 4_000
 MIN_BIN = 30
@@ -91,7 +92,8 @@ NEAR_TOLERANCE = {
     ("false_positive_rate", "auto", "loser", "lomax", 0.3, 0.3, 20000, 0.25),  # 0.0700
     ("false_positive_rate", "normal", "loser", "lomax", 0.3, 0.3, 20000, 0.25),  # 0.0703
     ("false_positive_rate", "auto", "loser", "lognormal", 0.75, 1.5, 20000, 0.25),  # 0.0575
-    ("false_positive_rate", "lognormal", "winner", "lognormal", 0.75, 1.5, 20000, 1.0),  # 0.0537
+    ("false_positive_rate", "lognormal", "winner",
+     "lognormal", 0.75, 1.5, 20000, 1.0),  # 0.0537
 }
 
 DESIGNS = Designs()
@@ -191,7 +193,8 @@ def _marks(key):
 @pytest.fixture(scope="module", autouse=True)
 def _precomputed(request):
     selected = sum(1 for item in request.session.items if item.module is request.module)
-    jobs = [("_null", c) for c in NULL_CELLS] + [("_reliability", c) for c in GATE + WORLDS]
+    jobs = [("_null", c) for c in NULL_CELLS] + [("_reliability", c)
+             for c in GATE + WORLDS]
     DESIGNS.precompute(jobs, selected, __name__)
     yield
 
@@ -218,7 +221,8 @@ def test_false_positives(calibration_report, route, side, family, shape0, shape1
     rate = (winner if side == "winner" else loser)[j]
     kind = AT_MOST if _gated(route, family) else REFERENCE
     cid = cell_id(ENGINE, "false_positive_rate", route=route, side=side, **grid)
-    row = evaluate(ENGINE, "false_positive_rate", kind, NOMINAL, rate, int(reps[j]), seed, cid)
+    row = evaluate(ENGINE, "false_positive_rate", kind,
+                   NOMINAL, rate, int(reps[j]), seed, cid)
     calibration_report.append(row)
     assert row.passed is not False, row.message()
 
@@ -232,7 +236,8 @@ def _bins(q, truth):
         if m:
             qk = q[k]
             se = float(np.sqrt(np.sum(qk * (1.0 - qk))) / m)
-            rows.append((f"{lo:.2f}-{hi:.2f}", m, float(qk.mean()), float(truth[k].mean()), se))
+            rows.append((f"{lo:.2f}-{hi:.2f}", m, float(qk.mean()),
+                        float(truth[k].mean()), se))
     return rows
 
 
@@ -241,7 +246,8 @@ def _record_bins(report, kind, s, n, prior):
     failures = []
     for label, m, mean_q, share, se in _bins(q, truth):
         gated = kind == EXACTLY and m >= MIN_BIN
-        cid = cell_id(ENGINE, "prob_beat_control_reliability", bin=label, s=s, n=n, prior=prior)
+        cid = cell_id(ENGINE, "prob_beat_control_reliability",
+                      bin=label, s=s, n=n, prior=prior)
         row = evaluate(ENGINE, "prob_beat_control_reliability", EXACTLY if gated else REFERENCE,
                        mean_q, share, m, seed, cid, se=max(se, 1e-12))
         report.append(row)

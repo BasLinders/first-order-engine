@@ -20,14 +20,16 @@ run = FrequentistEngine.run_lin_adjustment
 def frame(n=3000, p=3, labels=("control", "B", "C"), binary=False, seed=1):
     rng = np.random.default_rng(seed)
     variant = rng.choice(list(labels), n)
-    x = np.column_stack([rng.lognormal(0, 0.7, n)] + [rng.normal(size=n) for _ in range(p - 1)])
+    x = np.column_stack([rng.lognormal(0, 0.7, n)] + \
+                        [rng.normal(size=n) for _ in range(p - 1)])
     slope = np.where(variant == labels[1], 1.3, 1.0)
     lin = 0.5 * slope * x[:, 0] + 0.3 * x[:, 1:].sum(axis=1)
     if binary:
         prob = np.clip(0.08 + 0.02 * lin, 0.005, 0.995)
         y = (rng.random(n) < prob).astype(float)
     else:
-        y = lin + 0.2 * (variant == labels[1]) + rng.normal(0, 1 + 0.3 * np.abs(x[:, -1]), n)
+        y = lin + 0.2 * (variant == labels[1]) + \
+                         rng.normal(0, 1 + 0.3 * np.abs(x[:, -1]), n)
     df = pd.DataFrame({"variant": variant, "y": y})
     for j in range(p):
         df[f"x{j}"] = x[:, j]
@@ -89,7 +91,8 @@ def test_missing_indicator_matches_an_explicit_fill_and_indicator():
     got = run(df, "y", ["x0", "x1"], control_label="control")
     # The same regression built by hand, with another fill value (Zhao & Ding, Lemma 3).
     manual = df.assign(x0=df["x0"].fillna(7.0), x0_missing=gap.astype(float))
-    ref = run(manual, "y", ["x0", "x1", "x0_missing"], control_label="control", missing="drop")
+    ref = run(manual, "y", ["x0", "x1", "x0_missing"],
+              control_label="control", missing="drop")
     for g, r in zip(got, ref):
         assert g.absolute_lift == pytest.approx(r.absolute_lift, rel=1e-9)
         assert g.std_err == pytest.approx(r.std_err, rel=1e-9)
@@ -123,7 +126,8 @@ def test_imbalance_statistic_is_the_pooled_mahalanobis_distance():
     n1, n0 = arm.sum(), (~arm).sum()
     d = x[arm].mean(axis=0) - x[~arm].mean(axis=0)
     m = d @ np.linalg.solve(np.cov(x, rowvar=False), d) * n1 * n0 / (n1 + n0)
-    assert row.covariate_imbalance_p_value == pytest.approx(stats.chi2.sf(m, 2), rel=1e-9)
+    assert row.covariate_imbalance_p_value == pytest.approx(
+        stats.chi2.sf(m, 2), rel=1e-9)
     assert RiskFlag.COVARIATE_IMBALANCE not in row.risk_flags
 
 
@@ -175,8 +179,10 @@ def test_binary_outcome_uses_the_score_with_several_covariates():
     assert row.p_value == pytest.approx(2 * stats.norm.sf(abs(z0)), rel=1e-10)
     assert row.ci_relative_method == "scas"
     zc = stats.norm.ppf(0.975)
-    assert lin_score_z(arm1, arm0, row.ci[0], 1.0, spread) == pytest.approx(zc, abs=1e-9)
-    assert lin_score_z(arm1, arm0, row.ci[1], 1.0, spread) == pytest.approx(-zc, abs=1e-9)
+    assert lin_score_z(arm1, arm0, row.ci[0], 1.0,
+                       spread) == pytest.approx(zc, abs=1e-9)
+    assert lin_score_z(arm1, arm0, row.ci[1], 1.0,
+                       spread) == pytest.approx(-zc, abs=1e-9)
     rate = y[b | c].mean()
     big_n = (b | c).sum()
     unadjusted = rate * (1 - rate) * (1 / b.sum() + 1 / c.sum()) * big_n / (big_n - 1)
@@ -198,7 +204,8 @@ def test_restricted_fit_with_several_covariates_is_constrained_least_squares():
     design[n1:, 3], design[n1:, 4:6] = 1, x[~b]
     target = np.r_[y[b], y[~b]]
     con = np.array([1.0, 0, 0, -ratio, 0, 0])
-    kkt = np.block([[2 * design.T @ design, con[:, None]], [con[None, :], np.zeros((1, 1))]])
+    kkt = np.block([[2 * design.T @ design, con[:, None]],
+                   [con[None, :], np.zeros((1, 1))]])
     sol = np.linalg.solve(kkt, np.r_[2 * design.T @ target, theta])[:6]
     d = a1.m - ratio * a0.m - theta
     lam = d / (a1.a00 + ratio**2 * a0.a00)

@@ -13,8 +13,10 @@ def _floors():
 
 
 def _minimum_versions():
-    lines = (ROOT / ".github" / "minimum-versions.txt").read_text(encoding="utf-8").splitlines()
-    pins = [line.split("==") for line in lines if line.strip() and not line.startswith("#")]
+    lines = (ROOT / ".github" / \
+             "minimum-versions.txt").read_text(encoding="utf-8").splitlines()
+    pins = [line.split("==")
+                       for line in lines if line.strip() and not line.startswith("#")]
     return {name.strip(): version.strip() for name, version in pins}
 
 

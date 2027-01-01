@@ -26,8 +26,10 @@ ONE_SIDED_TABLE = [1.645, 1.916, 2.062, 2.160, 2.234, 2.292, 2.340, 2.381, 2.417
 @pytest.mark.parametrize("k", range(1, 10))
 def test_critical_values_match_the_published_tables(k):
     lam = dunnett_loadings(100, [100] * k)
-    assert dunnett_critical(lam, 0.05) == pytest.approx(TWO_SIDED_TABLE[k - 1], abs=5e-4)
-    assert dunnett_critical(lam, 0.05, False) == pytest.approx(ONE_SIDED_TABLE[k - 1], abs=5e-4)
+    assert dunnett_critical(lam, 0.05) == pytest.approx(
+        TWO_SIDED_TABLE[k - 1], abs=5e-4)
+    assert dunnett_critical(lam, 0.05, False) == pytest.approx(
+        ONE_SIDED_TABLE[k - 1], abs=5e-4)
 
 
 def test_equal_arms_have_correlation_one_half():
@@ -37,7 +39,8 @@ def test_equal_arms_have_correlation_one_half():
 
 def test_one_challenger_is_the_normal_quantile():
     assert dunnett_critical([0.7], 0.05) == pytest.approx(norm.ppf(0.975), abs=1e-12)
-    assert dunnett_critical([0.7], 0.05, False) == pytest.approx(norm.ppf(0.95), abs=1e-12)
+    assert dunnett_critical([0.7], 0.05, False) == pytest.approx(
+        norm.ppf(0.95), abs=1e-12)
     assert dunnett_alpha(100, [80], 0.05) == 0.05
 
 
@@ -65,7 +68,8 @@ def test_critical_value_is_invariant_to_the_order_of_challengers():
 
 @pytest.mark.parametrize("two_sided", [True, False])
 def test_critical_value_grows_with_k_and_with_the_control(two_sided):
-    by_k = [dunnett_critical(dunnett_loadings(1, [1] * k), 0.05, two_sided) for k in range(1, 8)]
+    by_k = [dunnett_critical(dunnett_loadings(1, [1] * k), 0.05, two_sided)
+                             for k in range(1, 8)]
     assert all(np.diff(by_k) > 0)
     by_control = [dunnett_critical(dunnett_loadings(n0, [1000] * 4), 0.05, two_sided)
                   for n0 in (250, 1000, 2000, 8000)]
@@ -97,7 +101,8 @@ def test_level_from_the_critical_value():
 def test_two_variants_and_empty_arms():
     assert apply_dunnett(0.05, [1000, 900]) == 0.05
     # An empty challenger cannot be rejected and leaves the family.
-    assert apply_dunnett(0.05, [1000, 1000, 0, 1000]) == apply_dunnett(0.05, [1000, 1000, 1000])
+    assert apply_dunnett(0.05, [1000, 1000, 0, 1000]
+                         ) == apply_dunnett(0.05, [1000, 1000, 1000])
     assert apply_dunnett(0.05, [1000, 1000, 0]) == 0.05
     assert apply_dunnett(0.05, [0, 1000, 1000]) == apply_sidak(0.05, 3)
 
@@ -157,7 +162,8 @@ def test_score_test_decides_at_dunnetts_level(alternative):
 
 
 def test_score_test_with_two_variants_is_uncorrected():
-    r = FrequentistEngine().run_synthesis(_input(visitors=[1000, 1000], conversions=[30, 45]))[0]
+    r = FrequentistEngine().run_synthesis(
+        _input(visitors=[1000, 1000], conversions=[30, 45]))[0]
     assert r.analysis_settings.correction == Correction.NONE
     assert r.analysis_settings.alpha_per_comparison == pytest.approx(0.05)
 
@@ -178,7 +184,8 @@ def test_lin_adjustment_uses_the_fitted_arm_sizes():
     y = pre + rng.normal(0, 1, arms.size)
     df = pd.DataFrame({"variant": arms, "pre": pre, "y": y})
     df.loc[:199, "y"] = np.nan  # 200 control rows drop out of the fit
-    rows = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="a_control")
+    rows = FrequentistEngine.run_lin_adjustment(
+        df, "y", "pre", control_label="a_control")
     level = apply_dunnett(0.05, [2800, 1500, 1500])
     for r in rows:
         assert r.alpha == pytest.approx(level)

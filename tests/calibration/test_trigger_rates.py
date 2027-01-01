@@ -61,7 +61,8 @@ def _cells(rate, lift, shift):
 
 def _simulate(design, start, reps):
     rate, n, lift, shift = design
-    rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=design)), start])
+    rng = np.random.default_rng(
+        [seed_for(cell_id(ENGINE, "design", design=design)), start])
     p0, p1 = _cells(rate, lift, shift)
     c0, c1 = rng.multinomial(n, p0, size=reps), rng.multinomial(n, p1, size=reps)
     truth = rate * TRIGGERED_RATE * lift
@@ -138,9 +139,11 @@ def test_site_wide_effect_and_checks(calibration_report, design):
               **grid),
         _cell(calibration_report, "imbalance_size", AT_MOST, out["imbalance"] / REPS,
               nominal=IMBALANCE_ALPHA, **grid),
-        _cell(calibration_report, "complement_size", AT_MOST, out["complement"] / REPS, **grid),
+        _cell(calibration_report, "complement_size",
+              AT_MOST, out["complement"] / REPS, **grid),
     ]
-    _cell(calibration_report, "se_over_all_up", REFERENCE, out["se_ratio"] / REPS, **grid)
+    _cell(calibration_report, "se_over_all_up",
+          REFERENCE, out["se_ratio"] / REPS, **grid)
     failed = [r.message() for r in rows if r.passed is False]
     assert not failed, "\n".join(failed)
 

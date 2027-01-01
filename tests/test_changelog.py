@@ -85,4 +85,5 @@ def test_build_without_fragments_refuses(tmp_path):
     (tmp_path / "CHANGELOG.md").write_text("## Unreleased\n", encoding="utf-8")
     (tmp_path / "changes").mkdir()
     with pytest.raises(ValueError, match="nothing to release"):
-        changelog.build("1.1.0", "2026-12-14", tmp_path / "CHANGELOG.md", tmp_path / "changes")
+        changelog.build("1.1.0", "2026-12-14", tmp_path / \
+                        "CHANGELOG.md", tmp_path / "changes")

@@ -60,7 +60,8 @@ class ComplierEstimate(FoeModel):
             "difference of exposure rates; None when the exposure rates are equal."
         ),
     )
-    ci: Tuple[float, float] = Field(..., description="Interval for the absolute effect.")
+    ci: Tuple[float, float] = Field(...,
+                                    description="Interval for the absolute effect.")
     ci_bounded: bool = Field(..., description="False when ci is (-inf, inf).")
     wald_se: Optional[float] = Field(
         default=None, ge=0.0,
@@ -73,8 +74,10 @@ class ComplierEstimate(FoeModel):
             "without, minus 1; None when the compliers' rate without it is not positive."
         ),
     )
-    ci_relative: Tuple[float, float] = Field(..., description="Interval for the relative effect.")
-    ci_relative_bounded: bool = Field(..., description="False when ci_relative is (-inf, inf).")
+    ci_relative: Tuple[float,
+        float] = Field(..., description="Interval for the relative effect.")
+    ci_relative_bounded: bool = Field(...,
+                                      description="False when ci_relative is (-inf, inf).")
     complier_share: float = Field(
         ..., description="Exposure rate of the challenger minus the control's."
     )
@@ -114,7 +117,8 @@ class ComplierEffect(FoeModel):
     """
 
     one_sided: bool = Field(..., description="True when no control user was exposed.")
-    effects: List[ComplierEstimate] = Field(..., min_length=1, description="One per challenger.")
+    effects: List[ComplierEstimate] = Field(...,
+                                            min_length=1, description="One per challenger.")
 
 
 __all__ = ["ComplierEffect", "ComplierEstimate", "Exposure"]

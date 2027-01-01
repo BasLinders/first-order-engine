@@ -69,8 +69,10 @@ def check_units(
         ValueError: On a missing column, fewer than 2 variants or more than 50, repeated
             ``variants``, or a variant without a row that has a unit id.
     """
-    outcome_cols = [outcome_cols] if isinstance(outcome_cols, str) else list(outcome_cols)
-    missing = [c for c in [unit_col, variant_col, *outcome_cols] if c not in rows.columns]
+    outcome_cols = [outcome_cols] if isinstance(
+        outcome_cols, str) else list(outcome_cols)
+    missing = [c for c in [unit_col, variant_col,
+        *outcome_cols] if c not in rows.columns]
     if missing:
         raise ValueError(f"rows lacks the columns {missing}.")
     arm, labels = _arms(rows[variant_col], variants)
@@ -135,7 +137,8 @@ def check_units(
         conclusion=_conclusion(ids.size, n_crossed, n_repeated if one_row_per_unit else 0,
                                n_blank, outcomes),
         risk_flags=ordered_flags(flags),
-        analysis_settings=echo(input_hash(hashed, sort_rows=True), alpha=BLANK_OUTCOME_ALPHA),
+        analysis_settings=echo(input_hash(hashed, sort_rows=True),
+                               alpha=BLANK_OUTCOME_ALPHA),
     )
 
 
@@ -165,7 +168,8 @@ def check_unit_counts(
         ValueError: On fewer than 2 variants or more than 50, repeated ``variants``, or a variant
             without units.
     """
-    given = [s if isinstance(s, VariantsSeen) else VariantsSeen.model_validate(s) for s in seen]
+    given = [s if isinstance(s, VariantsSeen)
+                             else VariantsSeen.model_validate(s) for s in seen]
     labels = _labels({v for s in given for v in s.variants}, variants)
     position = {label: j for j, label in enumerate(labels)}
     totals: Dict[Tuple[int, ...], int] = {}
@@ -178,7 +182,8 @@ def check_unit_counts(
         ArmUnits(
             variant=label,
             units=sum(totals[m] for m in combinations if j in m),
-            cross_arm_units=sum(totals[m] for m in combinations if j in m and len(m) > 1),
+            cross_arm_units=sum(totals[m]
+                                for m in combinations if j in m and len(m) > 1),
         )
         for j, label in enumerate(labels)
     ]
@@ -209,7 +214,8 @@ def _labels(found: Set[str], variants: Optional[Sequence[str]]) -> List[str]:
     if len(set(labels)) != len(labels):
         raise ValueError(f"variants must be unique; got {labels}.")
     if not 2 <= len(labels) <= _MAX_VARIANTS:
-        raise ValueError(f"The check needs 2 to {_MAX_VARIANTS} variants; got {len(labels)}.")
+        raise ValueError(
+            f"The check needs 2 to {_MAX_VARIANTS} variants; got {len(labels)}.")
     return labels
 
 
@@ -258,7 +264,8 @@ def _missingness_test(x: List[int], n: List[int]) -> Tuple[BlankOutcomeTest, flo
         return BlankOutcomeTest.CHI_SQUARE, stat, p
     # With two arms, one arm against the other is the only comparison.
     tests = len(n) if len(n) > 2 else 1
-    per_arm = [boschloo_rare_p(a, m, missing - a, total - m) for a, m in zip(x[:tests], n)]
+    per_arm = [boschloo_rare_p(a, m, missing - a, total - m)
+                               for a, m in zip(x[:tests], n)]
     return BlankOutcomeTest.EXACT, stat, min(1.0, min(per_arm) * tests)
 
 

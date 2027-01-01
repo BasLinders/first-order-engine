@@ -98,7 +98,8 @@ def test_gamma_difference_per_order_is_welchs():
 
 def test_no_rows_without_a_control_or_for_a_rank_test():
     rng = np.random.default_rng(4)
-    groups = {"A": visitors(rng, 4000, gamma_spend), "B": visitors(rng, 4000, gamma_spend)}
+    groups = {"A": visitors(rng, 4000, gamma_spend),
+                            "B": visitors(rng, 4000, gamma_spend)}
     assert run(groups, unit="per_visitor", control_label=None).mean_comparisons is None
     small = run({"A": [1.5, 2.25, 9.125], "B": [2.5, 3.75, 4.375]}, count_max_unique=1,
                 count_max_unique_ratio=0.01)
@@ -137,7 +138,8 @@ def test_revenue_as_secondary_and_guardrail_with_three_arms(spend):
 
 def test_relative_effect_needs_a_positive_control_mean():
     rng = np.random.default_rng(7)
-    result = run({"A": rng.normal(-20, 5, 300), "B": rng.normal(-25, 5, 300)}, unit="per_visitor")
+    result = run({"A": rng.normal(-20, 5, 300),
+                 "B": rng.normal(-25, 5, 300)}, unit="per_visitor")
     with pytest.raises(ValueError, match="use scale='difference'"):
         read(result, EffectScale.RELATIVE, "profit")
     assert read(result, EffectScale.DIFFERENCE, "profit").effects[0].estimate < 0

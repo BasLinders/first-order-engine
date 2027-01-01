@@ -91,7 +91,8 @@ def test_full_compliance_gives_the_unpooled_itt_interval():
                 exposure={"exposed": [0, 10000], "exposed_conversions": [0, 580]})
     e = r.complier_effect.effects[0]
     y0, y1 = 0.05, 0.058
-    half = norm.ppf(1 - e.alpha_side) * math.sqrt(y0 * (1 - y0) / 1e4 + y1 * (1 - y1) / 1e4)
+    half = norm.ppf(1 - e.alpha_side) * math.sqrt(y0 * \
+                    (1 - y0) / 1e4 + y1 * (1 - y1) / 1e4)
     assert e.estimate == pytest.approx(y1 - y0)
     assert e.ci[0] == pytest.approx(y1 - y0 - half, rel=1e-9)
     assert e.ci[1] == pytest.approx(y1 - y0 + half, rel=1e-9)
@@ -134,7 +135,8 @@ def test_one_sided_alternatives():
     down = analyze(V2, [20000, 20000], [1000, 1100], options={"alternative": "less"},
                    **kw).complier_effect.effects[0]
     assert up.ci[1] == math.inf and down.ci[0] == -math.inf
-    assert up.alpha_side == pytest.approx(0.05) and two.alpha_side == pytest.approx(0.025)
+    assert up.alpha_side == pytest.approx(
+        0.05) and two.alpha_side == pytest.approx(0.025)
     assert up.ci[0] > two.ci[0]
     assert up.ci_relative[1] == math.inf
 
@@ -166,8 +168,10 @@ def test_decision_and_recommendation_unchanged():
 
 
 @pytest.mark.parametrize("exposure, message", [
-    ({"exposed": [0, 30000], "exposed_conversions": [0, 10]}, "exceed its 20000 visitors"),
-    ({"exposed": [0, 4000], "exposed_conversions": [0, 2000]}, "exceed its 1100 conversions"),
+    ({"exposed": [0, 30000], "exposed_conversions": [0, 10]},
+     "exceed its 20000 visitors"),
+    ({"exposed": [0, 4000], "exposed_conversions": [
+     0, 2000]}, "exceed its 1100 conversions"),
     ({"exposed": [0, 19990], "exposed_conversions": [0, 0]}, "unexposed users"),
     ({"exposed": [0, 4000, 1], "exposed_conversions": [0, 1, 0]}, "3 arms"),
     ({"exposed": [0, 40], "exposed_conversions": [0, 41]}, "exceed the 40 exposed"),
@@ -188,7 +192,8 @@ def test_other_methods_refused(method, extra):
 
 
 def test_plan():
-    base = dict(primary_metric="conv", variants=V2, method="fixed", planned_visitors=40000)
+    base = dict(primary_metric="conv", variants=V2,
+                method="fixed", planned_visitors=40000)
     plan = AnalysisPlan(**base)
     declared = AnalysisPlan(**base, exposure=True)
     kw = dict(exposure={"exposed": [0, 4000], "exposed_conversions": [0, 300]})
@@ -215,5 +220,6 @@ def test_challenger_less_exposed_by_chance_is_reported():
     r = analyze(V2, [5000, 5000], [250, 255],
                 exposure={"exposed": [260, 250], "exposed_conversions": [20, 19]})
     e = r.complier_effect.effects[0]
-    assert e.complier_share < 0 and e.estimate == pytest.approx((5 / 5000) / (-10 / 5000))
+    assert e.complier_share < 0 and e.estimate == pytest.approx(
+        (5 / 5000) / (-10 / 5000))
     assert not e.ci_bounded and RiskFlag.WEAK_INSTRUMENT in r.risk_flags

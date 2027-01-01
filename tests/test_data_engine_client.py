@@ -21,7 +21,8 @@ class _FakeBigQueryClient:
         project = project or self.default_project
         if project is None:
             # What google.cloud.client raises when no project can be found.
-            raise OSError("Project was not passed and could not be determined from the environment.")
+            raise OSError(
+                "Project was not passed and could not be determined from the environment.")
         self.credentials = credentials
         self.project = project
         _FakeBigQueryClient.instances.append(self)
@@ -46,7 +47,8 @@ def fake_google(monkeypatch):
     _FakeBigQueryClient.instances = []
     _FakeBigQueryClient.default_project = None
     monkeypatch.setattr(engine_mod, "_BIGQUERY_AVAILABLE", True)
-    monkeypatch.setattr(engine_mod, "_bigquery", SimpleNamespace(Client=_FakeBigQueryClient), raising=False)
+    monkeypatch.setattr(engine_mod, "_bigquery", SimpleNamespace(
+        Client=_FakeBigQueryClient), raising=False)
     monkeypatch.setattr(
         engine_mod, "_resourcemanager_v3", SimpleNamespace(ProjectsClient=_FakeProjectsClient), raising=False
     )

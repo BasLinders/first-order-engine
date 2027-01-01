@@ -52,7 +52,8 @@ LABELS = ("control", "v1", "v2", "v3", "v4")
 
 def _simulate(design, start, reps):
     k, rho, scenario = design
-    rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=design)), start])
+    rng = np.random.default_rng(
+        [seed_for(cell_id(ENGINE, "design", design=design)), start])
     arms = list(LABELS[: k + 1])
     base = np.array((PRIMARY_RATE,) + SECONDARY_RATES)
     rates = np.tile(base, (k + 1, 1))
@@ -76,7 +77,8 @@ def _simulate(design, start, reps):
         primary_false = scenario in ("null", "secondary") and any(
             c.is_significant for c in r.comparisons)
         gate = np.array([bool(s) for m_ in r.secondary for s in m_.significant])
-        none = np.array([p <= ALPHA for m_ in r.secondary for p in m_.adjusted_p_values])
+        none = np.array(
+            [p <= ALPHA for m_ in r.secondary for p in m_.adjusted_p_values])
         if true_secondary:
             out["fwer_gate"] += primary_false
             out["fwer_none"] += primary_false
@@ -142,7 +144,8 @@ def test_gate(calibration_report, design):
         _cell(calibration_report, "familywise_error_ungated", REFERENCE,
               out["fwer_none"] / REPS, **grid)
     else:
-        _cell(calibration_report, "secondary_power", REFERENCE, out["power_gate"] / REPS, **grid)
+        _cell(calibration_report, "secondary_power",
+              REFERENCE, out["power_gate"] / REPS, **grid)
         _cell(calibration_report, "secondary_power_ungated", REFERENCE,
               out["power_none"] / REPS, **grid)
     failed = [r.message() for r in rows if r.passed is False]

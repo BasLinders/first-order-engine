@@ -83,7 +83,8 @@ def calculate_mde_table_continuous(
     power = trust_pct / 100
     z_power = norm.ppf(power)
     # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
-    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
+    z_alpha = get_z_alpha(num_variants, alpha, alternative,
+                          correction=Correction.BONFERRONI)
 
     weekly_per_variant = int(np.ceil(weekly_units / num_variants))
 
@@ -144,7 +145,8 @@ def calculate_mde_table_rpv(
             ),
         }
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_mde_table_continuous(
         num_variants=num_variants,
         weekly_units=weekly_visitors,

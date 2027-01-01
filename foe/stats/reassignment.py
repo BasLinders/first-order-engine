@@ -30,7 +30,8 @@ def reassigned_sums(columns: np.ndarray, shares: Sequence[float], resamples: int
     ``resamples`` reassignments in all.
     """
     shares = np.asarray(shares, dtype=float)
-    distinct, counts = np.unique(np.asarray(columns, dtype=float), axis=0, return_counts=True)
+    distinct, counts = np.unique(np.asarray(
+        columns, dtype=float), axis=0, return_counts=True)
     many = counts >= _SHARED
     single = np.repeat(distinct[~many], counts[~many], axis=0)
     total = single.sum(axis=0)

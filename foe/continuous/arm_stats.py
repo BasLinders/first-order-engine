@@ -109,7 +109,8 @@ def stats_from_sums(sums, unit: AnalysisUnit) -> ArmStats:
     for name in ("units", "positive_units", "negative_units"):
         value = float(sums[name])
         if not (value >= 0 and value == int(value)):
-            raise ValueError(f"{name} must be a whole number at least 0, got {sums[name]!r}.")
+            raise ValueError(
+                f"{name} must be a whole number at least 0, got {sums[name]!r}.")
         counts.append(int(value))
     n, k, neg = counts
     if k + neg > n:

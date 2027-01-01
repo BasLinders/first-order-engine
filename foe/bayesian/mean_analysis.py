@@ -119,7 +119,8 @@ def mean_results(
         look_id=look_id,
         unit=unit,
         route=route,
-        mean_prior=MeanPriorSettings(**vars(mean_prior)) if mean_prior is not None else None,
+        mean_prior=MeanPriorSettings(
+            **vars(mean_prior)) if mean_prior is not None else None,
         beta_prior=priors["beta_prior"] if uses_beta else None,
         lift_prior=priors["lift_prior"],
         n_samples=n_samples,
@@ -149,13 +150,15 @@ def mean_results(
             prob_beat_control=pbc,
             expected_uplift=float(np.average(np.maximum(diff, 0.0), weights=weights)),
             expected_loss=float(np.average(np.maximum(-diff, 0.0), weights=weights)),
-            conclusion=mean_conclusion(labels[i], pbc, float(prob_best[i]), what, arms - 1),
+            conclusion=mean_conclusion(
+                labels[i], pbc, float(prob_best[i]), what, arms - 1),
             effective_sample_size=ess,
             ci_diff=ci_diff,
             ci_relative=ci_relative,
             ci_tail=tail,
             prob_beat_control_mc_se=mc_standard_error(weights, beats),
-            prob_being_best_mc_se=mc_standard_error(weights, (winners == i).astype(float)),
+            prob_being_best_mc_se=mc_standard_error(
+                weights, (winners == i).astype(float)),
             n_samples=int(samples.shape[1]),
             prior_alphas=[beta_prior.alpha] * arms if uses_beta else None,
             prior_betas=[beta_prior.beta] * arms if uses_beta else None,

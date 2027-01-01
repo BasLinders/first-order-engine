@@ -3,7 +3,8 @@ import pytest
 from foe.core.priors import get_informed_beta_prior
 
 # Deprecated since C1.15 (history= on the engine); its behaviour is still pinned.
-pytestmark = pytest.mark.filterwarnings("ignore:get_informed_beta_prior:DeprecationWarning")
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:get_informed_beta_prior:DeprecationWarning")
 
 
 def test_informed_prior_is_deprecated():

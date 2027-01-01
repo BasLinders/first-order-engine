@@ -82,7 +82,8 @@ def _orders(rng, split, fault=None):
         "active": np.where(first, active[user], 0.0),
     })
     if fault == "doubled":
-        df = pd.concat([df, df[(df.arm == 1) & buys[user]].assign(buys=0.0, active=0.0)])
+        df = pd.concat(
+            [df, df[(df.arm == 1) & buys[user]].assign(buys=0.0, active=0.0)])
     if fault == "both":
         moved = df[df.user < 4]
         df = pd.concat([df, moved.assign(arm=1 - moved.arm)])
@@ -90,14 +91,16 @@ def _orders(rng, split, fault=None):
 
 
 def _check(df, split, **kw):
-    given = {"metrics": ["revenue", "buys", "active"], "zero_if_missing": "revenue", **kw}
+    given = {"metrics": ["revenue", "buys", "active"],
+        "zero_if_missing": "revenue", **kw}
     return aa_check(df, "arm", unit_col="user", expected_split=split, alpha=ALPHA, **given)
 
 
 def _run(job):
     name, chunk = job
     split, fault = DESIGNS[name]
-    rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=name)), chunk])
+    rng = np.random.default_rng(
+        [seed_for(cell_id(ENGINE, "design", design=name)), chunk])
     problem = differs = srm = 0
     full, lognormal.DRAWS = lognormal.DRAWS, DRAWS_PER_TEST
     try:
@@ -129,7 +132,8 @@ def _resampled(job):
         df = _user_orders(rng) if metric == "order" else _orders(rng, split)
         r = _check(df, split, metrics=metric, zero_if_missing=metric if metric == "revenue" else (),
                    resamples=2_000, resample_per=per, seed=int(rng.integers(2 ** 31)))
-        out.append((r.resampling[0].rate, RiskFlag.RESAMPLED_RATE_ABOVE_ALPHA in r.risk_flags))
+        out.append(
+            (r.resampling[0].rate, RiskFlag.RESAMPLED_RATE_ABOVE_ALPHA in r.risk_flags))
     return out
 
 
@@ -168,12 +172,14 @@ def _cell(report, claim, kind, nominal, estimate, reps, name):
 
 @pytest.mark.parametrize("name", CORRECT)
 def test_a_correct_setup_is_rarely_called_a_problem(calibration_report, rates, name):
-    _cell(calibration_report, "false_problem", AT_MOST, 0.02, rates[name]["problem"], REPS, name)
+    _cell(calibration_report, "false_problem", AT_MOST,
+          0.02, rates[name]["problem"], REPS, name)
 
 
 @pytest.mark.parametrize("name", CORRECT)
 def test_metrics_of_a_correct_setup_rarely_differ(calibration_report, rates, name):
-    _cell(calibration_report, "false_difference", AT_MOST, ALPHA, rates[name]["differs"], REPS, name)
+    _cell(calibration_report, "false_difference", AT_MOST,
+          ALPHA, rates[name]["differs"], REPS, name)
 
 
 def test_the_detectable_loss_is_found_as_often_as_stated(calibration_report, rates):
@@ -189,14 +195,16 @@ def test_orders_sent_twice_show_in_the_metrics_only(calibration_report, rates):
     found = rates["orders sent twice"]
     _cell(calibration_report, "power_doubled_orders", REFERENCE, ALPHA, found["differs"], REPS,
           "orders sent twice")
-    _cell(calibration_report, "false_problem", AT_MOST, 0.02, found["problem"], REPS, "orders sent twice")
+    _cell(calibration_report, "false_problem", AT_MOST,
+          0.02, found["problem"], REPS, "orders sent twice")
     assert found["differs"] > 2 * ALPHA
 
 
 @pytest.mark.parametrize("design", RESAMPLED[:3], ids=str)
 def test_resampled_rate(calibration_report, resampled, design):
     mean = np.mean([rate for rate, _ in resampled[design]])
-    _cell(calibration_report, "resampled_rate", REFERENCE, ALPHA, mean, DATASETS * 2_000, str(design))
+    _cell(calibration_report, "resampled_rate", REFERENCE,
+          ALPHA, mean, DATASETS * 2_000, str(design))
     assert 0.03 < mean < 0.10
 
 

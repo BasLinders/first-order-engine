@@ -76,7 +76,8 @@ def _level(comparison) -> float:
     settings = comparison.analysis_settings
     alpha_pc = settings.alpha_per_comparison
     if alpha_pc is None:
-        alpha_pc = comparison.alpha if isinstance(comparison, BoschlooResult) else settings.alpha
+        alpha_pc = comparison.alpha if isinstance(
+            comparison, BoschlooResult) else settings.alpha
     return alpha_pc
 
 
@@ -131,11 +132,13 @@ def _estimate(control: _Arm, variant: _Arm, labels: Tuple[str, str], p_value: fl
     rate_variant = num / d_w if d_w != 0 else None
     return ComplierEstimate(
         variant=labels[1], control=labels[0],
-        estimate=estimate, ci=ci, ci_bounded=math.isfinite(ci[0]) or math.isfinite(ci[1]),
+        estimate=estimate, ci=ci, ci_bounded=math.isfinite(
+            ci[0]) or math.isfinite(ci[1]),
         wald_se=wald_se,
         estimate_relative=num / den - 1 if den > 0 else None,
         ci_relative=ci_relative,
-        ci_relative_bounded=math.isfinite(ci_relative[0]) or math.isfinite(ci_relative[1]),
+        ci_relative_bounded=math.isfinite(
+            ci_relative[0]) or math.isfinite(ci_relative[1]),
         complier_share=d_w,
         complier_rate_control=rate_control, complier_rate_variant=rate_variant,
         first_stage_f=d_w * d_w / v_w if v_w > 0 else (math.inf if d_w != 0 else 0.0),
@@ -185,7 +188,8 @@ def attach_exposure(result: AnalysisResult, given: Union[Exposure, dict],
     check = result.plan_check
     if deviation is not None and check is not None:
         update["plan_check"] = PlanCheck(plan=check.plan, plan_hash=check.plan_hash,
-                                         deviations=list(check.deviations) + [deviation],
+                                         deviations=list(
+                                             check.deviations) + [deviation],
                                          follows_plan=False)
         flags.append(deviation.flag)
     update["risk_flags"] = ordered_flags(flags)

@@ -76,7 +76,8 @@ BAYES_DO_NOT_SHIP = 0.10
 
 _A = RecommendedAction
 # Precedence of the overall action after the gating flags (note section 5).
-_PRECEDENCE = (_A.SHIP, _A.STOP_AND_ROLLBACK, _A.CONTINUE_COLLECTING_DATA, _A.DO_NOT_SHIP)
+_PRECEDENCE = (_A.SHIP, _A.STOP_AND_ROLLBACK,
+               _A.CONTINUE_COLLECTING_DATA, _A.DO_NOT_SHIP)
 _FIXED_OR_EXACT = (AnalysisMethod.FIXED, AnalysisMethod.EXACT)
 
 
@@ -123,7 +124,8 @@ def recommend(result: AnalysisResult) -> Recommendation:
         action = next(a for a in _PRECEDENCE if any(r.action == a for r in by_variant))
         variants = [r.variant for r in by_variant if r.action == action]
         if action == _A.SHIP:
-            key = {arm.label: order_key(result, i) for i, arm in enumerate(result.arms[1:])}
+            key = {arm.label: order_key(result, i)
+                                        for i, arm in enumerate(result.arms[1:])}
             variants.sort(key=lambda v: -key[v])
         lead = _lead(action, variants, _inside(result, variants),
                      "estimated mean" if is_mean(result) else "observed rate")
@@ -366,7 +368,8 @@ def _fixed(
     evidence = [
         Evidence(kind=EvidenceKind.P_VALUE, value=c.p_value, threshold=level,
                  field=f"{path}.p_value"),
-        Evidence(kind=EvidenceKind.DIFF_CI_LOW, value=c.ci_diff[0], field=f"{path}.ci_diff[0]"),
+        Evidence(kind=EvidenceKind.DIFF_CI_LOW,
+                 value=c.ci_diff[0], field=f"{path}.ci_diff[0]"),
         Evidence(kind=EvidenceKind.DIFF_CI_HIGH, value=c.ci_diff[1],
                  field=f"{path}.ci_diff[1]"),
     ]
@@ -480,7 +483,8 @@ def _sequential(name: str, path: str, c) -> Tuple[VariantRecommendation, str]:
     look = looks[j]
     at = f"{path}.looks[{j}]"
     status = SequentialStatus(look.status)
-    evidence = [Evidence(kind=EvidenceKind.STATUS, status=status.value, field=f"{at}.status")]
+    evidence = [Evidence(kind=EvidenceKind.STATUS,
+                         status=status.value, field=f"{at}.status")]
     extra, p = _interval_evidence(
         at, look, EvidenceKind.ALWAYS_VALID_P_VALUE, "always_valid_p_value",
         look.always_valid_p_value, c.analysis_settings.alpha_per_comparison, relative=False,

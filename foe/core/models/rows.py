@@ -26,7 +26,8 @@ class LinAdjustmentRow(FoeModel):
     variant: Label
     control: Label
     p_value: float
-    alpha: float = Field(..., description="Level the comparison was decided at (after Dunnett's correction).")
+    alpha: float = Field(...,
+                         description="Level the comparison was decided at (after Dunnett's correction).")
     is_significant: bool
     absolute_lift: float
     relative_lift: Optional[float]

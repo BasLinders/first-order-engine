@@ -195,7 +195,8 @@ def run_lin_adjustment(
     False. The earlier version reported a finite standard error there
     that was round-off noise. Other variants' results are unaffected.
     """
-    names = [pre_period_kpi] if isinstance(pre_period_kpi, str) else list(pre_period_kpi)
+    names = [pre_period_kpi] if isinstance(
+        pre_period_kpi, str) else list(pre_period_kpi)
     if not names:
         raise ValueError("pre_period_kpi names no covariate.")
     if len(set(names)) != len(names):
@@ -284,13 +285,15 @@ def run_lin_adjustment(
         x, y, arm_ids, baseline, challengers, names, d, target_kpi, model, k, p
     )
     imbalance_p = flags_all.pop("imbalance_p")
-    smallest = min((int(arm_sizes.get(v, 0)) for v in [baseline] + challengers), default=0)
+    smallest = min((int(arm_sizes.get(v, 0))
+                   for v in [baseline] + challengers), default=0)
     many = p > math.sqrt(smallest) - 1
 
     results = []
     for j, challenger in enumerate(challengers, start=1):
         ate = float(model.params[j])
-        slopes_chal = slopes_ctrl + model.params[1 + k + p + (j - 1) * p:1 + k + p + j * p]
+        slopes_chal = slopes_ctrl + \
+            model.params[1 + k + p + (j - 1) * p:1 + k + p + j * p]
         # Arm means at the covariate means: control b = beta_0, challenger
         # a = beta_0 + beta_j. Var(a), Var(b), Cov(a, b) from the HC3 matrix
         # plus the covariate means' term.
@@ -299,7 +302,8 @@ def run_lin_adjustment(
         var_ctrl = float(cov[0, 0]) + _quad(slopes_ctrl, spread)
         var_chal = max(float(cov[0, 0] + 2 * cov[0, j] + cov[j, j]), 0.0)
         var_chal += _quad(slopes_chal, spread)
-        cov_arms = float(cov[0, 0] + cov[0, j]) + float(slopes_chal @ spread @ slopes_ctrl)
+        cov_arms = float(cov[0, 0] + cov[0, j]) + \
+                         float(slopes_chal @ spread @ slopes_ctrl)
         se = math.sqrt(max(float(cov[j, j]), 0.0) + _quad(g, spread))
         if not math.isfinite(float(model.bse[j])):
             se = float("nan")

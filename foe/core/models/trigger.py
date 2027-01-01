@@ -24,7 +24,8 @@ class Dilution(FoeModel):
     users' and must fit inside these.
     """
 
-    visitors: List[int] = Field(..., min_length=2, description="Assigned users per arm.")
+    visitors: List[int] = Field(..., min_length=2,
+                                description="Assigned users per arm.")
     conversions: List[int] = Field(
         ..., min_length=2, description="Conversions of all assigned users, per arm."
     )
@@ -35,9 +36,11 @@ class Dilution(FoeModel):
             raise ValueError("visitors and conversions need one entry per arm.")
         for n, x in zip(self.visitors, self.conversions):
             if n <= 0 or x < 0:
-                raise ValueError("every arm needs assigned users and non-negative conversions.")
+                raise ValueError(
+                    "every arm needs assigned users and non-negative conversions.")
             if x > n:
-                raise ValueError(f"conversions {x} exceed the {n} assigned users of their arm.")
+                raise ValueError(
+                    f"conversions {x} exceed the {n} assigned users of their arm.")
         return self
 
 
@@ -60,8 +63,10 @@ class DilutedEstimate(FoeModel):
     estimate: float = Field(
         ..., description="Site-wide absolute effect: triggered_effect times trigger_rate."
     )
-    se: float = Field(..., ge=0.0, description="Delta-method standard error of estimate.")
-    ci: Tuple[float, float] = Field(..., description="Interval for the site-wide absolute effect.")
+    se: float = Field(..., ge=0.0,
+                      description="Delta-method standard error of estimate.")
+    ci: Tuple[float, float] = Field(...,
+                                    description="Interval for the site-wide absolute effect.")
     estimate_relative: Optional[float] = Field(
         default=None,
         description="estimate over the control's all-up conversion rate; None when that is 0.",
@@ -69,7 +74,8 @@ class DilutedEstimate(FoeModel):
     ci_relative: Tuple[float, float] = Field(
         ..., description="Interval for the relative effect (Fieller); (-inf, inf) when unbounded."
     )
-    ci_relative_bounded: bool = Field(..., description="False when ci_relative is (-inf, inf).")
+    ci_relative_bounded: bool = Field(...,
+                                      description="False when ci_relative is (-inf, inf).")
     alpha_side: float = Field(
         ..., gt=0.0, lt=1.0,
         description="One-sided error of each finite end: the primary's per-comparison level, "
@@ -101,11 +107,13 @@ class DilutedEffect(FoeModel):
     between arms, and ``trigger_imbalance`` gates the result.
     """
 
-    trigger_rates: List[float] = Field(..., min_length=2, description="Share triggered per arm.")
+    trigger_rates: List[float] = Field(..., min_length=2,
+                                       description="Share triggered per arm.")
     imbalance_statistic: float = Field(..., ge=0.0)
     imbalance_p_value: float = Field(..., ge=0.0, le=1.0)
     imbalance_alpha: float = Field(..., gt=0.0, lt=1.0)
-    effects: List[DilutedEstimate] = Field(..., min_length=1, description="One per challenger.")
+    effects: List[DilutedEstimate] = Field(...,
+                                           min_length=1, description="One per challenger.")
 
 
 __all__ = ["DilutedEffect", "DilutedEstimate", "Dilution"]

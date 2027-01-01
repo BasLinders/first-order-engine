@@ -20,7 +20,8 @@ def build_variants_seen(p: UnitExtractionParams) -> str:
     column is specific to GA4: a query for another source returns the same two.
     """
     table = table_ref(p.connection.project, p.connection.dataset)
-    suffix = suffix_filter(p.date_range.start_date.isoformat(), p.date_range.end_date.isoformat())
+    suffix = suffix_filter(p.date_range.start_date.isoformat(),
+                           p.date_range.end_date.isoformat())
     exp = p.experiments[0]
     if p.match_strategy == MatchStrategy.LIKE:
         exp_filter = f"AND params.value.string_value LIKE '%{_esc(exp.prefix)}%'"

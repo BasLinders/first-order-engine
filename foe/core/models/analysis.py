@@ -118,7 +118,8 @@ class SensitivityCheck(FoeModel):
     comparisons: List[Comparison] = Field(
         ..., min_length=1, description="One per challenger, in arm order."
     )
-    verdicts: List[Verdict] = Field(..., min_length=1, description="One per challenger.")
+    verdicts: List[Verdict] = Field(..., min_length=1,
+                                    description="One per challenger.")
     agrees: bool = Field(..., description="Every verdict agrees with the primary's.")
     analysis_settings: AnalysisSettings = Field(
         ..., description="The sensitivity method's own settings echo."
@@ -233,7 +234,8 @@ class AnalysisResult(FoeModel):
     def _check_comparisons(self) -> "AnalysisResult":
         results = MEAN_RESULT_FOR if self.metric_kind == MetricKind.MEAN else RESULT_FOR
         if self.method not in results:
-            raise ValueError(f"method {self.method.value!r} has no test of a mean per visitor.")
+            raise ValueError(
+                f"method {self.method.value!r} has no test of a mean per visitor.")
         target = results[self.method]
         _wrong_types(self.method, self.comparisons, (target,))
         if len(self.comparisons) != len(self.arms) - 1:

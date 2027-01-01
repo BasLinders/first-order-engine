@@ -13,7 +13,8 @@ from foe.core.models.settings import AnalysisSettings
 class VariantsSeen(FoeModel):
     """How many units were seen in exactly these variants."""
 
-    variants: List[str] = Field(..., min_length=1, description="In the order of the check's.")
+    variants: List[str] = Field(..., min_length=1,
+                                description="In the order of the check's.")
     units: int = Field(..., ge=0)
 
 
@@ -62,12 +63,15 @@ class BlankOutcomes(FoeModel):
     """
 
     outcome: str
-    units: List[int] = Field(..., description="Units per variant, in the order of ``variants``.")
-    blank_units: List[int] = Field(..., description="Of those, units with a missing value.")
+    units: List[int] = Field(...,
+                             description="Units per variant, in the order of ``variants``.")
+    blank_units: List[int] = Field(...,
+                                   description="Of those, units with a missing value.")
     test: BlankOutcomeTest
     statistic: float = Field(..., ge=0.0, description="Pearson's chi-square statistic.")
     p_value: float = Field(..., ge=0.0, le=1.0)
-    is_imbalanced: bool = Field(..., description="p_value below analysis_settings.alpha.")
+    is_imbalanced: bool = Field(...,
+                                description="p_value below analysis_settings.alpha.")
 
 
 class UnitCheck(FoeModel):
@@ -89,8 +93,10 @@ class UnitCheck(FoeModel):
     seen: List[VariantsSeen] = Field(
         ..., description="Units per combination of variants seen; every unit is in exactly one."
     )
-    cross_arm_units: int = Field(..., ge=0, description="Units seen in two or more variants.")
-    cross_arm_share: float = Field(..., ge=0.0, le=1.0, description="cross_arm_units / units.")
+    cross_arm_units: int = Field(..., ge=0,
+                                 description="Units seen in two or more variants.")
+    cross_arm_share: float = Field(..., ge=0.0, le=1.0,
+                                   description="cross_arm_units / units.")
     duplicate_units: Optional[int] = Field(
         default=None, ge=0, description="Units with more than one row in one variant."
     )

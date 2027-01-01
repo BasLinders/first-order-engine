@@ -79,7 +79,8 @@ def test_vectorised_score_matches_the_scalar_one():
         assert float(score_z_difference_array(x1, n1, x2, n2, theta)) == pytest.approx(
             score_z_difference(x1, n1, x2, n2, theta), rel=1e-12, abs=1e-12)
         p1, p2 = difference_restricted_rates(x1, n1, x2, n2, theta)
-        assert float(p1) - float(p2) == pytest.approx(theta, abs=1e-9) or float(p1) in (0, 1)
+        assert float(p1) - float(p2) == pytest.approx(theta,
+                     abs=1e-9) or float(p1) in (0, 1)
 
 
 # --------------------------------------------------------------------- #
@@ -88,12 +89,14 @@ def test_vectorised_score_matches_the_scalar_one():
 
 def test_llr_at_zero_is_the_engines_statistic():
     rng = np.random.default_rng(2)
-    n_v, n_c = rng.integers(1, 20_000, 50).astype(float), rng.integers(1, 20_000, 50).astype(float)
+    n_v, n_c = rng.integers(1, 20_000, 50).astype(
+        float), rng.integers(1, 20_000, 50).astype(float)
     x_v, x_c = rng.binomial(n_v.astype(int), 0.07), rng.binomial(n_c.astype(int), 0.07)
     engine = SequentialEngine.calculate_llr_vectorized(n_v, x_v, n_c, x_c, tau=1e-4)
     np.testing.assert_allclose(mixture_llr_difference(x_v, n_v, x_c, n_c, 0.0, 1e-4), engine,
                                rtol=1e-10, atol=1e-12)
-    one = SequentialEngine.calculate_llr_vectorized(n_v, x_v, tau=1e-4, fixed_baseline_cr=0.06)
+    one = SequentialEngine.calculate_llr_vectorized(
+        n_v, x_v, tau=1e-4, fixed_baseline_cr=0.06)
     np.testing.assert_allclose(mixture_llr_rate(x_v, n_v, 0.06, 0.0, 1e-4), one,
                                rtol=1e-10, atol=1e-12)
 
@@ -129,10 +132,12 @@ def test_all_looks_at_once_equal_each_look_and_stay_below_the_bound():
         assert (low[i], high[i]) == mixture_interval_difference(x_v[i], n_v[i], x_c[i], n_c[i],
                                                                 tau, bound)
         for end in (low[i], high[i]):
-            assert float(mixture_llr_difference(x_v[i], n_v[i], x_c[i], n_c[i], end, tau)) < bound
+            assert float(mixture_llr_difference(
+                x_v[i], n_v[i], x_c[i], n_c[i], end, tau)) < bound
     low, high = mixture_intervals_rate(x_v, n_v, 0.05, tau, bound)
     for i in range(60):
-        assert (low[i], high[i]) == mixture_interval_rate(x_v[i], n_v[i], 0.05, tau, bound)
+        assert (low[i], high[i]) == mixture_interval_rate(
+            x_v[i], n_v[i], 0.05, tau, bound)
         for end in (low[i], high[i]):
             assert float(mixture_llr_rate(x_v[i], n_v[i], 0.05, end, tau)) < bound
 
@@ -157,7 +162,8 @@ def test_msprt_p_value_and_interval_agree_with_the_first_crossing(k):
             level = traj.analysis_settings.alpha_per_comparison
             llr = np.array([look.llr for look in traj.looks])
             p = np.array([look.always_valid_p_value for look in traj.looks])
-            np.testing.assert_allclose(p, np.minimum.accumulate(np.minimum(1, np.exp(-llr))))
+            np.testing.assert_allclose(
+                p, np.minimum.accumulate(np.minimum(1, np.exp(-llr))))
             crossed = np.maximum.accumulate(llr) >= traj.looks[0].upper_bound
             assert np.array_equal(p <= level, crossed)
             low = np.array([look.ci_diff_low for look in traj.looks])
@@ -198,7 +204,8 @@ def test_msprt_one_sample():
                                                          beta=BETA, baseline_cr=0.1)
     for look in traj.looks:
         assert -0.1 <= look.ci_diff_low <= look.observed_diff <= look.ci_diff_high <= 0.9
-    crossed = np.maximum.accumulate([lk.llr for lk in traj.looks]) >= traj.looks[0].upper_bound
+    crossed = np.maximum.accumulate(
+        [lk.llr for lk in traj.looks]) >= traj.looks[0].upper_bound
     excl = [(lk.ci_diff_low > 0 or lk.ci_diff_high < 0) for lk in traj.looks]
     assert list(crossed) == excl
 
@@ -216,7 +223,8 @@ def test_repeated_p_value_solves_the_boundary_equation():
     t = info / 4
     for k, z in enumerate([1.2, 1.9, 2.3, 2.1]):
         p = repeated_p_value(info[: k + 1], _of(t[: k + 1]), z)
-        assert boundaries(info[: k + 1], _of(t[: k + 1])(p))[-1] == pytest.approx(z, rel=1e-6)
+        assert boundaries(info[: k + 1], _of(t[: k + 1])(p)
+                          )[-1] == pytest.approx(z, rel=1e-6)
     # Worked example of the derivation note, section 3.3.
     got = [repeated_p_value(info[: k + 1], _of(t[: k + 1]), z)
            for k, z in enumerate([1.2, 1.9, 2.3, 2.1])]
@@ -343,8 +351,10 @@ def test_json_round_trip_and_arrays():
     for traj in (seq, gsd):
         assert type(traj).model_validate_json(traj.model_dump_json()) == traj
     arrays = gsd.to_arrays()
-    assert np.isinf(arrays["ci_relative_high"]).all()      # open side of a one-sided test
-    assert arrays["ci_diff_low"].dtype == float and not np.isnan(arrays["ci_diff_low"]).any()
+    # open side of a one-sided test
+    assert np.isinf(arrays["ci_relative_high"]).all()
+    assert arrays["ci_diff_low"].dtype == float and not np.isnan(
+        arrays["ci_diff_low"]).any()
 
 
 def test_results_saved_before_the_fields_still_load():

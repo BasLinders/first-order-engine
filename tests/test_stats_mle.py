@@ -28,14 +28,17 @@ def nb_cases():
     out = {}
     g = np.repeat(["A", "B", "C"], 300)
     mu = np.select([g == "A", g == "B"], [1.5, 2.2], 3.0)
-    out["overdispersed"] = pd.DataFrame({"g": g, "y": rng.negative_binomial(1.2, 1.2 / (1.2 + mu))})
+    out["overdispersed"] = pd.DataFrame(
+        {"g": g, "y": rng.negative_binomial(1.2, 1.2 / (1.2 + mu))})
     g = np.repeat(["A", "B", "C"], 200)
     y = rng.negative_binomial(0.8, 0.8 / (0.8 + np.where(g == "A", 0.4, 0.6)))
     y[g == "C"] = 0
     out["zero variant"] = pd.DataFrame({"g": g, "y": y})
     g = np.repeat(["A", "B"], 150)
-    out["sparse"] = pd.DataFrame({"g": g, "y": rng.poisson(np.where(g == "A", 0.05, 0.12))})
-    out["intercept only"] = pd.DataFrame({"g": "A", "y": rng.negative_binomial(3.0, 3.0 / (3.0 + 4.0), 500)})
+    out["sparse"] = pd.DataFrame(
+        {"g": g, "y": rng.poisson(np.where(g == "A", 0.05, 0.12))})
+    out["intercept only"] = pd.DataFrame(
+        {"g": "A", "y": rng.negative_binomial(3.0, 3.0 / (3.0 + 4.0), 500)})
     return {k: v.assign(y=v["y"].astype(float)) for k, v in out.items()}
 
 
@@ -81,7 +84,8 @@ def test_fit_negbin_dummy_design_params_and_lrt_consistency():
     means = d.groupby("g")["y"].mean()
     np.testing.assert_allclose(
         res.params[:3],
-        [math.log(means["A"]), math.log(means["B"] / means["A"]), math.log(means["C"] / means["A"])],
+        [math.log(means["A"]), math.log(means["B"] / means["A"]),
+                  math.log(means["C"] / means["A"])],
         rtol=1e-12,
     )
     assert res.params[3] == alpha
@@ -90,7 +94,8 @@ def test_fit_negbin_dummy_design_params_and_lrt_consistency():
 
 @pytest.mark.parametrize("exog", [
     np.column_stack([np.ones(6), np.arange(6.0)]),          # continuous covariate
-    np.column_stack([np.ones(6), [0, 0, 1, 1, 1, 1], [0, 0, 0, 0, 1, 1], [0, 0, 1, 1, 0, 0]]),
+    np.column_stack([np.ones(6), [0, 0, 1, 1, 1, 1], [
+                    0, 0, 0, 0, 1, 1], [0, 0, 1, 1, 0, 0]]),
     np.ones(6),                                               # not 2-D
 ])
 def test_fit_negbin_rejects_designs_that_are_not_one_way(exog):
@@ -111,7 +116,8 @@ def test_nb2_poisson_boundary_is_exact_poisson():
     y = rng.poisson(4.6, 2249).astype(float)
     fit = nb2_oneway(y)
     assert fit.alpha == 0.0
-    assert fit.log_lik == pytest.approx(float(poisson.logpmf(y, y.mean()).sum()), rel=1e-14)
+    assert fit.log_lik == pytest.approx(
+        float(poisson.logpmf(y, y.mean()).sum()), rel=1e-14)
 
 
 def test_nb2_grid_maximum_is_global():
@@ -119,7 +125,8 @@ def test_nb2_grid_maximum_is_global():
     d = CASES["overdispersed"]
     fit = nb2_oneway(d["y"], d["g"])
     prof = mle_mod._NB2Profile(d["y"].to_numpy(), fit.group_means[fit.codes])
-    dense = max(prof.loglik(a) for a in np.concatenate([[0.0], np.logspace(-8, 4, 4001)]))
+    dense = max(prof.loglik(a)
+                for a in np.concatenate([[0.0], np.logspace(-8, 4, 4001)]))
     assert fit.log_lik >= dense - 1e-9
 
 
@@ -140,7 +147,8 @@ def test_nb2_all_zero_sample_has_alpha_zero():
 def test_nb2_extends_grid_when_maximum_lies_beyond_it(monkeypatch):
     d = CASES["overdispersed"]
     expected = nb2_oneway(d["y"], d["g"])
-    monkeypatch.setattr(mle_mod, "_ALPHA_GRID", np.logspace(-10.0, -2.0, 9))  # max (0.82) beyond 1e-2
+    # max (0.82) beyond 1e-2
+    monkeypatch.setattr(mle_mod, "_ALPHA_GRID", np.logspace(-10.0, -2.0, 9))
     got = nb2_oneway(d["y"], d["g"])
     assert got.alpha == pytest.approx(expected.alpha, rel=1e-12)
 

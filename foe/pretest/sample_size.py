@@ -162,7 +162,8 @@ def calculate_fixed_sample_size_continuous(
         var_treat = variance
 
     # The continuous engine compares means at Bonferroni's level (multiplicity.md, section 4).
-    z_alpha = get_z_alpha(num_variants, alpha, alternative, correction=Correction.BONFERRONI)
+    z_alpha = get_z_alpha(num_variants, alpha, alternative,
+                          correction=Correction.BONFERRONI)
     z_beta = norm.ppf(power)
 
     n_control = max(
@@ -246,7 +247,8 @@ def calculate_fixed_sample_size_rpv(
             ),
         }
 
-    mean, variance = compound_per_visitor_moments(txn_mean, txn_variance, conversion_rate)
+    mean, variance = compound_per_visitor_moments(
+        txn_mean, txn_variance, conversion_rate)
     return calculate_fixed_sample_size_continuous(
         mean=mean,
         variance=variance,
@@ -383,7 +385,8 @@ def calculate_tail_sample_size(
         planned = max(n_control, int(n_power))
         result["binding"] = binding
         result["n_control_planned"] = planned
-        result["n_per_challenger_planned"] = [_challenger_size(k, planned) for k in ratios]
+        result["n_per_challenger_planned"] = [
+            _challenger_size(k, planned) for k in ratios]
         result["total_n_planned"] = planned + sum(result["n_per_challenger_planned"])
 
     unit_noun = "visitors" if unit == AnalysisUnit.PER_VISITOR else "transactions"

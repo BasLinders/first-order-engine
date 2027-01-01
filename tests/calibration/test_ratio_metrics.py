@@ -110,7 +110,8 @@ def _coverage(args):
     for _ in range(reps):
         a = _sums("A", *_arm(rng, kind, k, sigma_u)[:2])
         b = _sums("B", *_arm(rng, kind, k, sigma_u, scale=LIFT)[:2])
-        r = ContinuousMetricEngine.ratio_test_from_sums([a, b], alpha=ALPHA, control_label="A")
+        r = ContinuousMetricEngine.ratio_test_from_sums(
+            [a, b], alpha=ALPHA, control_label="A")
         mc = r.mean_comparisons[0]
         miss_diff += not (mc.ci_low <= diff_true <= mc.ci_high)
         miss_rel += not (mc.ratio_ci_low <= LIFT <= mc.ratio_ci_high)
@@ -124,7 +125,8 @@ def _arms(args):
     hits = 0
     for _ in range(reps):
         sums = [_sums(lbl, *_arm(rng, "heavy", k, 1.0)[:2]) for lbl in labels]
-        r = ContinuousMetricEngine.ratio_test_from_sums(sums, alpha=ALPHA, control_label="A")
+        r = ContinuousMetricEngine.ratio_test_from_sums(
+            sums, alpha=ALPHA, control_label="A")
         hits += r.p_value < ALPHA
     return hits / reps
 
@@ -138,7 +140,8 @@ def _engine_rows(args):
         frames = []
         for label in ("A", "B"):
             values = _arm(rng, "heavy", k, sigma_u)[2]
-            frames.append(pd.DataFrame({"experience_variant_label": label, "value": values}))
+            frames.append(pd.DataFrame(
+                {"experience_variant_label": label, "value": values}))
         r = ContinuousMetricEngine.run_comparison_suite(pd.concat(frames), config)
         hits += r.p_value < ALPHA
     return hits / reps
@@ -162,16 +165,20 @@ def _run(fn, jobs):
 @pytest.fixture(scope="module")
 def results():
     out = {}
-    tail_ids = [cell_id(ENGINE, "tails", orders=o, sigma_u=s, buyers=k) for o, s, k in TAIL_GRID]
+    tail_ids = [cell_id(ENGINE, "tails", orders=o, sigma_u=s, buyers=k)
+                        for o, s, k in TAIL_GRID]
     cov_ids = [cell_id(ENGINE, "coverage", orders=o, sigma_u=s, buyers=k)
                for o, s, k in COVERAGE_GRID]
     arm_ids = [cell_id(ENGINE, "global_p", arms=m, buyers=k) for m, k in ARMS_GRID]
-    eng_ids = [cell_id(ENGINE, "engine_order_rows", sigma_u=s, buyers=k) for s, k in ENGINE_GRID]
+    eng_ids = [cell_id(ENGINE, "engine_order_rows", sigma_u=s, buyers=k)
+                       for s, k in ENGINE_GRID]
     jobs = (
         [(_tails, (*g, TAIL_REPS, seed_for(c))) for g, c in zip(TAIL_GRID, tail_ids)]
-        + [(_coverage, (*g, COVERAGE_REPS, seed_for(c))) for g, c in zip(COVERAGE_GRID, cov_ids)]
+        + [(_coverage, (*g, COVERAGE_REPS, seed_for(c)))
+            for g, c in zip(COVERAGE_GRID, cov_ids)]
         + [(_arms, (*g, ARMS_REPS, seed_for(c))) for g, c in zip(ARMS_GRID, arm_ids)]
-        + [(_engine_rows, (*g, ENGINE_REPS, seed_for(c))) for g, c in zip(ENGINE_GRID, eng_ids)]
+        + [(_engine_rows, (*g, ENGINE_REPS, seed_for(c)))
+            for g, c in zip(ENGINE_GRID, eng_ids)]
     )
     values = _run(_call, jobs)
     for cid, v in zip(tail_ids + cov_ids + arm_ids + eng_ids, values):
@@ -218,7 +225,8 @@ def test_intervals_cover(results, calibration_report, grid):
 def test_global_p_with_several_arms(results, calibration_report, grid):
     m, k = grid
     cid = cell_id(ENGINE, "global_p", arms=m, buyers=k)
-    row = evaluate(ENGINE, "global_p", AT_MOST, ALPHA, results[cid], ARMS_REPS, seed_for(cid), cid)
+    row = evaluate(ENGINE, "global_p", AT_MOST, ALPHA,
+                   results[cid], ARMS_REPS, seed_for(cid), cid)
     calibration_report.append(row)
     assert row.passed, row.message()
 

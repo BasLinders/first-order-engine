@@ -89,15 +89,18 @@ def _compute(cell):
     engine = BayesianEngine(seed=int(rng.integers(2**32)))
     z = []
     for _ in range(NEW):
-        visitors = np.exp(rng.uniform(math.log(5_000), math.log(100_000), k)).astype(int)
+        visitors = np.exp(rng.uniform(
+            math.log(5_000), math.log(100_000), k)).astype(int)
         x0, x1 = _experiments(_lifts(world, k, rng), visitors, rng)
         keep = (x0 > 0) & (x1 > 0)
         prior = estimate_lift_prior(np.column_stack([x0, visitors, x1, visitors])[keep])
         y0, y1 = (int(v) for v in _experiments(np.array(lift), n, rng))
         data = ExperimentInput(visitors=[n, n], conversions=[y0, y1])
-        r = engine.run_probability_analysis(data, lift_prior=prior, n_samples=N_SAMPLES)[0]
+        r = engine.run_probability_analysis(
+            data, lift_prior=prior, n_samples=N_SAMPLES)[0]
         exact = exact_beat(n, y0, y1, prior)
-        z.append(abs(r.prob_beat_control - exact) / max(r.prob_beat_control_mc_se, 1e-4))
+        z.append(abs(r.prob_beat_control - exact) / \
+                 max(r.prob_beat_control_mc_se, 1e-4))
     return np.array(z)
 
 
@@ -119,8 +122,10 @@ def test_reports_match_the_exact_posterior(results, calibration_report, cell):
     seed = seed_for(cell_id(ENGINE, "cell", world=world, k=k, visitors=n, lift=lift))
     calibration_report.append(evaluate(
         ENGINE, "max_standardised_error", REFERENCE, 0.0, float(z.max()), NEW, seed,
-        cell_id(ENGINE, "max_standardised_error", world=world, k=k, visitors=n, lift=lift),
+        cell_id(ENGINE, "max_standardised_error",
+                world=world, k=k, visitors=n, lift=lift),
     ))
-    row = evaluate(ENGINE, "beyond_4_se", AT_MOST, 0.0, float(np.mean(z > 4.0)), NEW, seed, cid)
+    row = evaluate(ENGINE, "beyond_4_se", AT_MOST, 0.0,
+                   float(np.mean(z > 4.0)), NEW, seed, cid)
     calibration_report.append(row)
     assert row.passed, row.message()

@@ -74,5 +74,6 @@ def factorial_design(
         for rev in itertools.product(*(levels[t][1:] for t in reversed(tests))):
             variants = tuple(reversed(rev))
             columns.append(DesignColumn(tests, variants))
-            data.append(np.prod([indicators[t][v] for t, v in zip(tests, variants)], axis=0))
+            data.append(np.prod([indicators[t][v]
+                        for t, v in zip(tests, variants)], axis=0))
     return np.column_stack(data), columns

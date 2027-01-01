@@ -45,7 +45,8 @@ class BinaryArm:
     n: float
     m: float  # fitted mean at x = 0
     b: np.ndarray  # slopes, one per covariate
-    a00: float  # inverse cross-product matrix: entry (0, 0) and the rest of its first column
+    # inverse cross-product matrix: entry (0, 0) and the rest of its first column
+    a00: float
     a0: np.ndarray
     c: np.ndarray  # weight of each group's rows in m
     mean: float  # the arm's rate
@@ -90,7 +91,8 @@ def _pinv(sxx: np.ndarray) -> np.ndarray:
     if ok.any():
         s = d[ok]
         inner = sxx[np.ix_(ok, ok)] / np.outer(s, s)
-        out[np.ix_(ok, ok)] = np.linalg.pinv(inner, rcond=1e-12, hermitian=True) / np.outer(s, s)
+        out[np.ix_(ok, ok)] = np.linalg.pinv(
+            inner, rcond=1e-12, hermitian=True) / np.outer(s, s)
     return out
 
 

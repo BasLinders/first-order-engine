@@ -29,7 +29,8 @@ def test_under_a_year_no_yearly_terms_and_a_warning():
     out = TrafficForecastingEngine.run_seasonal_forecast(_history(60), periods=14,
                                                          interval_method="map")
     assert out["yearly_seasonality"] == {"count": False, "value": False}
-    assert out["yearly_seasonality_reason"] == {"count": "short_history", "value": "short_history"}
+    assert out["yearly_seasonality_reason"] == {
+        "count": "short_history", "value": "short_history"}
     assert len(out["warnings"]) == 1 and "covers 60 days" in out["warnings"][0]
     assert out["interval_method"] == "map" and out["seed"] == 0
 
@@ -57,10 +58,12 @@ def test_posterior_intervals_follow_the_seed_and_the_result_is_json():
     a = TrafficForecastingEngine.run_seasonal_forecast(df, periods=7)
     b = TrafficForecastingEngine.run_seasonal_forecast(df, periods=7, seed=1)
     assert a["interval_method"] == "posterior"
-    assert [r["count_lower"] for r in a["forecast"]] != [r["count_lower"] for r in b["forecast"]]
+    assert [r["count_lower"] for r in a["forecast"]] != [
+        r["count_lower"] for r in b["forecast"]]
     assert json.loads(json.dumps(a)) == a
 
 
 def test_an_unknown_interval_method_raises():
     with pytest.raises(ValueError):
-        TrafficForecastingEngine.run_seasonal_forecast(_history(30), interval_method="exact")
+        TrafficForecastingEngine.run_seasonal_forecast(
+            _history(30), interval_method="exact")

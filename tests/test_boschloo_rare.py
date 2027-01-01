@@ -11,7 +11,8 @@ def test_fisher_equals_scipy():
     rng = np.random.default_rng(1)
     for _ in range(200):
         n1, n2 = (int(v) for v in 10 ** rng.uniform(0.5, 5, 2))
-        a, b = rng.binomial(n1, 0.3 * rng.random()), rng.binomial(n2, 0.3 * rng.random())
+        a, b = rng.binomial(n1, 0.3 * rng.random()
+                            ), rng.binomial(n2, 0.3 * rng.random())
         low, p = fisher_p_values(a + b, n1, n2)
         expected = fisher_exact([[a, n1 - a], [b, n2 - b]])[1]
         assert p[a - low] == pytest.approx(expected, rel=1e-6, abs=1e-12)
@@ -25,7 +26,8 @@ def test_against_the_definition(x1, n1, x2, n2):
                        for a in range(n1 + 1)])
     region = fisher <= fisher[x1, x2] * (1 + 1e-7)
     x, n = x1 + x2, n1 + n2
-    q = np.linspace(beta.ppf(GAMMA / 2, x, n - x + 1), beta.ppf(1 - GAMMA / 2, x + 1, n - x), 2000)
+    q = np.linspace(beta.ppf(GAMMA / 2, x, n - x + 1),
+                    beta.ppf(1 - GAMMA / 2, x + 1, n - x), 2000)
     size = max(binom.pmf(np.arange(n1 + 1), n1, v) @ region @ binom.pmf(np.arange(n2 + 1), n2, v)
                for v in q)
     assert boschloo_rare_p(x1, n1, x2, n2) == pytest.approx(size + GAMMA, rel=2e-3)
@@ -33,7 +35,8 @@ def test_against_the_definition(x1, n1, x2, n2):
 
 def test_symmetry_and_edges():
     p = boschloo_rare_p(2, 20000, 4, 1000)
-    assert p == boschloo_rare_p(4, 1000, 2, 20000) == boschloo_rare_p(996, 1000, 19998, 20000)
+    assert p == boschloo_rare_p(
+        4, 1000, 2, 20000) == boschloo_rare_p(996, 1000, 19998, 20000)
     assert boschloo_rare_p(0, 10, 0, 1000) == 1.0
     assert 0 < boschloo_rare_p(0, 10**7, 8, 10**7) < 0.01
     with pytest.raises(ValueError, match="impossible"):

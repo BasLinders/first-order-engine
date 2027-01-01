@@ -29,6 +29,7 @@ TABLE_3 = {
 
 @pytest.mark.parametrize("table, limits", TABLE_3.items())
 def test_table_3(table, limits):
-    low, high = eu.interval(table[0], 10, table[1], 10, eu.DIFFERENCE, 0.05, "two-sided")
+    low, high = eu.interval(table[0], 10, table[1], 10,
+                            eu.DIFFERENCE, 0.05, "two-sided")
     assert low == pytest.approx(limits[0], abs=half_unit(3))
     assert high == pytest.approx(limits[1], abs=half_unit(3))

@@ -155,9 +155,11 @@ def test_relative_interval_excludes_zero_iff_significant(alternative):
 
 
 def test_reduction_factor_widens_relative_interval():
-    plain = run_synthesis(ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345]))[0]
+    plain = run_synthesis(ExperimentInput(
+        visitors=[10_000, 10_000], conversions=[300, 345]))[0]
     scaled = run_synthesis(
-        ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345], reduction_factor=2.0)
+        ExperimentInput(visitors=[10_000, 10_000], conversions=[
+                        300, 345], reduction_factor=2.0)
     )[0]
     assert (scaled.ci_relative[1] - scaled.ci_relative[0]) > (
         plain.ci_relative[1] - plain.ci_relative[0]
@@ -172,7 +174,8 @@ def test_reduction_factor_widens_relative_interval():
 def test_synthesis_reports_the_score_interval():
     # C1.10: run_synthesis reports the skewness-corrected score interval for the ratio
     # (Laud 2017, A.2), not Fieller's interval on the Wald variances.
-    r = run_synthesis(ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345]))[0]
+    r = run_synthesis(ExperimentInput(
+        visitors=[10_000, 10_000], conversions=[300, 345]))[0]
     assert r.ci_relative_method == "scas"
     low, high = score_interval_ratio(345, 10_000, 300, 10_000, Z95)
     assert r.ci_relative == pytest.approx((low - 1, high - 1), rel=1e-12)
@@ -221,7 +224,8 @@ def test_synthesis_degenerate_arms_keep_the_score_intervals():
 
 
 def test_result_json_round_trip():
-    r = run_synthesis(ExperimentInput(visitors=[10_000, 10_000], conversions=[300, 345]))[0]
+    r = run_synthesis(ExperimentInput(
+        visitors=[10_000, 10_000], conversions=[300, 345]))[0]
     again = FrequentistResult.model_validate_json(r.model_dump_json())
     assert again.ci_relative == pytest.approx(r.ci_relative)
     assert json.loads(r.model_dump_json())["ci_relative_method"] == "scas"
@@ -238,7 +242,8 @@ def test_json_round_trips_infinite_bounds(visitors, conversions, alternative, fi
     # Roadmap A3: infinite bounds are written as the strings "Infinity" /
     # "-Infinity" and read back, so the JSON validates into an equal model.
     r = run_synthesis(
-        ExperimentInput(visitors=visitors, conversions=conversions, alternative=alternative)
+        ExperimentInput(visitors=visitors, conversions=conversions,
+                        alternative=alternative)
     )[0]
     assert "Infinity" in json.loads(r.model_dump_json())[field]
     assert FrequentistResult.model_validate_json(r.model_dump_json()) == r
@@ -251,7 +256,8 @@ def test_json_round_trips_infinite_bounds(visitors, conversions, alternative, fi
 
 def test_mover_relative_interval_and_one_sided():
     two = compute_mover_relative_interval(112, 841, 6, 22, alpha=0.05)
-    assert two[0] == pytest.approx(mover_log_ratio_interval(6, 22, 112, 841, 0.05).low - 1)
+    assert two[0] == pytest.approx(
+        mover_log_ratio_interval(6, 22, 112, 841, 0.05).low - 1)
     wide = compute_mover_relative_interval(112, 841, 6, 22, alpha=0.10)
     greater = compute_mover_relative_interval(112, 841, 6, 22, 0.05, GREATER)
     assert greater == (pytest.approx(wide[0]), math.inf)
@@ -276,7 +282,8 @@ def test_boschloo_reports_exact_intervals():
     ci_diff, ci_rel = compute_exact_intervals(2, 30, 9, 30, r.alpha)
     assert r.ci_diff == pytest.approx(ci_diff)
     assert r.ci_relative == pytest.approx(ci_rel)
-    assert BoschlooResult.model_validate_json(r.model_dump_json()).ci_relative is not None
+    assert BoschlooResult.model_validate_json(
+        r.model_dump_json()).ci_relative is not None
 
 
 # --------------------------------------------------------------------- #
@@ -294,7 +301,8 @@ def _lin_frame(seed=3, n=4000, effect=0.4):
 
 @pytest.mark.parametrize("effect", [0.0, 0.15, 0.4])
 def test_lin_relative_interval_agrees_with_test(effect):
-    out = run_lin_adjustment(_lin_frame(effect=effect), "y", "pre", control_label="control")[0]
+    out = run_lin_adjustment(_lin_frame(effect=effect), "y",
+                             "pre", control_label="control")[0]
     low, high = out.ci_relative
     assert out.ci_relative_method == "fieller"
     assert (not (low <= 0 <= high)) == out.is_significant

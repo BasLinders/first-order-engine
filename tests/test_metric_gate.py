@@ -89,14 +89,17 @@ def test_guardrails_and_rope_status_are_not_gated():
 
 def test_two_variants():
     arms = ["A", "B"]
-    win = analyze(arms, [20000] * 2, [600, 760], secondary={"s": fixed([300, 380], arms)})
-    lose = analyze(arms, [20000] * 2, [600, 610], secondary={"s": fixed([300, 380], arms)})
+    win = analyze(arms, [20000] * 2, [600, 760],
+                  secondary={"s": fixed([300, 380], arms)})
+    lose = analyze(arms, [20000] * 2, [600, 610],
+                   secondary={"s": fixed([300, 380], arms)})
     assert win.secondary[0].significant == [True] and not win.secondary[0].gated
     assert lose.secondary[0].significant == [False] and lose.secondary[0].gated
 
 
 def test_bayesian_primary_is_ungated():
-    r = analyze(V3, N3, SPLIT, method="bayesian", options={"seed": 1}, secondary=secondaries())
+    r = analyze(V3, N3, SPLIT, method="bayesian", options={
+                "seed": 1}, secondary=secondaries())
     assert r.analysis_settings.metric_gate == MetricGate.NONE
     assert not any(m.gated for m in r.secondary)
     with pytest.raises(ValueError, match="Bayesian"):
@@ -165,7 +168,8 @@ def test_round_trip():
 def test_planner_uses_dunnetts_critical_value(variants, alternative):
     two = alternative == TWO_SIDED
     expected = dunnett_critical(dunnett_loadings(1, [1] * (variants - 1)), 0.05, two)
-    assert get_z_alpha(variants, 0.05, alternative) == pytest.approx(expected, rel=1e-12)
+    assert get_z_alpha(variants, 0.05, alternative) == pytest.approx(
+        expected, rel=1e-12)
     assert get_z_alpha(variants, 0.05, alternative) < holm_bonferroni_correction(
         variants, 0.05, alternative)
     assert get_z_alpha(variants, 0.05, alternative, correction=Correction.BONFERRONI) == \
@@ -175,7 +179,8 @@ def test_planner_uses_dunnetts_critical_value(variants, alternative):
 def test_planner_two_variants_and_allocation():
     assert get_z_alpha(2, 0.05, TWO_SIDED) == pytest.approx(norm.ppf(0.975))
     unequal = get_z_alpha(4, 0.05, TWO_SIDED, allocation=[0.5, 0.5, 0.5])
-    assert unequal == pytest.approx(dunnett_critical(dunnett_loadings(1, [0.5] * 3), 0.05))
+    assert unequal == pytest.approx(
+        dunnett_critical(dunnett_loadings(1, [0.5] * 3), 0.05))
     assert get_z_alpha(4, 0.05, TWO_SIDED, allocation=[0.5]) == unequal
     with pytest.raises(ValueError, match="dunnett or bonferroni"):
         get_z_alpha(4, 0.05, TWO_SIDED, correction=Correction.SIDAK)
@@ -186,7 +191,8 @@ def test_binomial_size_plans_at_dunnett_continuous_at_bonferroni():
     p2 = p1 * (1 + mde)
     z = get_z_alpha(4, 0.05, TWO_SIDED)
     var = p1 * (1 - p1) + p2 * (1 - p2)
-    n = PretestEngine.calculate_fixed_sample_size(p1, mde, num_variants=4)["n_per_variant"]
+    n = PretestEngine.calculate_fixed_sample_size(
+        p1, mde, num_variants=4)["n_per_variant"]
     assert n == pytest.approx((z + norm.ppf(0.8)) ** 2 * var / (p2 - p1) ** 2, abs=1)
     mean, variance = 25.0, 900.0
     zb = holm_bonferroni_correction(4, 0.05, TWO_SIDED)

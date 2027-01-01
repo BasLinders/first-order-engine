@@ -43,7 +43,8 @@ class AnalysisValidation(FoeModel):
         default=None, description="mean: a mean per visitor (values=...); None: a conversion rate."
     )
     variants: List[str] = Field(..., min_length=2, description="Control first.")
-    visitors: List[int] = Field(..., min_length=2, description="Visitors per variant, analysed.")
+    visitors: List[int] = Field(..., min_length=2,
+                                description="Visitors per variant, analysed.")
     srm: SrmCheck
     plan_check: Optional[PlanCheck] = Field(
         default=None, description="The call checked against its plan; None without a plan."

@@ -49,7 +49,8 @@ from foe.core.wording import fmt_p_value
 from foe.stats.distributions import t as t_dist
 from foe.stats.ratio import fieller_interval
 
-TEST_NAMES = {MeanRoute.NORMAL: "Welch's t-test", MeanRoute.LOGNORMAL: "lognormal test of means"}
+TEST_NAMES = {MeanRoute.NORMAL: "Welch's t-test",
+    MeanRoute.LOGNORMAL: "lognormal test of means"}
 _INF = math.inf
 _TWO, _GREATER = AlternativeHypothesis.TWO_SIDED, AlternativeHypothesis.GREATER
 # A sum of squares around the mean at most this fraction of sum_sq is rounding: all totals equal.
@@ -88,7 +89,8 @@ def choose_test(
         route = MeanRoute(route)
         if route == MeanRoute.LOGNORMAL:
             if not logs:
-                raise ValueError("The route 'lognormal' needs the sums of logs (sum_log, ...).")
+                raise ValueError(
+                    "The route 'lognormal' needs the sums of logs (sum_log, ...).")
             for label, a in zip(labels, arms):
                 if a.negative or a.positive < 2 or not a.log_variance > 0:
                     raise ValueError(
@@ -136,10 +138,12 @@ def _welch(a: ArmStats, c: ArmStats, level: float, alternative: AlternativeHypot
     ratio = None
     if has_ratio:
         found = fieller_interval(a.mean, c.mean, va, vc, 0.0, crit)
-        ratio = _sided(found.low, found.high, alternative) if found.bounded else (-_INF, _INF)
+        ratio = _sided(found.low, found.high,
+                       alternative) if found.bounded else (-_INF, _INF)
     return _Pair(
         a.mean, c.mean,
-        _p_value(float(t_dist.sf(diff / se, df)), float(t_dist.sf(-diff / se, df)), alternative),
+        _p_value(float(t_dist.sf(diff / se, df)),
+                 float(t_dist.sf(-diff / se, df)), alternative),
         _sided(diff - crit * se, diff + crit * se, alternative), ratio,
     )
 
@@ -258,7 +262,8 @@ def mean_test_from_sums(
     else:
         pairs = [_welch(a, arms[0], level, alternative) for a in arms[1:]]
     return [
-        _result(kpi, label, labels[0], route, reason, check_p, pair, level, alternative, settings)
+        _result(kpi, label, labels[0], route, reason,
+                check_p, pair, level, alternative, settings)
         for label, pair in zip(labels[1:], pairs)
     ]
 

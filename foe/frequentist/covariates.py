@@ -46,7 +46,8 @@ def covariate_flags(x, y, arm_ids, baseline, challengers, names, d, target_kpi, 
     """covariate_imbalance and covariate_leakage_suspected (regression-adjustment.md section 7),
     and the imbalance check's p-value."""
     arms = [baseline] + [c for c in challengers if (arm_ids == c).any()]
-    imbalance_p = _imbalance_p(x, arm_ids, arms) if (arm_ids == baseline).any() else None
+    imbalance_p = _imbalance_p(x, arm_ids, arms) if (
+        arm_ids == baseline).any() else None
     leak = False
     for name in names:
         covariate = pd.to_numeric(d[name], errors="coerce").to_numpy(dtype=float)

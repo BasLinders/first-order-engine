@@ -107,7 +107,8 @@ def posterior(n: int, mean: float, variance: float, prior: Optional[NormalInvers
     kappa = prior.kappa0 + n
     mu = (prior.kappa0 * prior.mu0 + n * mean) / kappa
     nu = prior.nu0 + n
-    nu_s2 = prior.nu0 * prior.sigma0_sq + ss + prior.kappa0 * n / kappa * (mean - prior.mu0) ** 2
+    nu_s2 = prior.nu0 * prior.sigma0_sq + ss + \
+        prior.kappa0 * n / kappa * (mean - prior.mu0) ** 2
     return mu, kappa, nu, nu_s2
 
 

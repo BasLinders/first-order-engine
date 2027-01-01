@@ -35,9 +35,12 @@ def test_t_distribution_matches_the_reference(df):
 @pytest.mark.parametrize("n,p", [(10, 0.3), (500, 0.01), (7, 0.5), (20, 0.0), (20, 1.0)])
 def test_binomial_matches_the_reference(n, p):
     k = np.arange(-1, n + 2)
-    assert np.allclose(dist.binom.pmf(k, n, p), sps.binom.pmf(k, n, p), rtol=1e-11, atol=1e-300)
-    assert np.allclose(dist.binom.cdf(k, n, p), sps.binom.cdf(k, n, p), rtol=1e-11, atol=1e-300)
-    assert np.allclose(dist.binom.sf(k, n, p), sps.binom.sf(k, n, p), rtol=1e-11, atol=1e-300)
+    assert np.allclose(dist.binom.pmf(k, n, p), sps.binom.pmf(
+        k, n, p), rtol=1e-11, atol=1e-300)
+    assert np.allclose(dist.binom.cdf(k, n, p), sps.binom.cdf(
+        k, n, p), rtol=1e-11, atol=1e-300)
+    assert np.allclose(dist.binom.sf(k, n, p), sps.binom.sf(
+        k, n, p), rtol=1e-11, atol=1e-300)
 
 
 # --------------------------------------------------------------------------------------- #
@@ -57,7 +60,8 @@ def test_tangos_statistic_decreases_in_lambda(n):
     step = max(1, n // 7)
     for b in range(0, n + 1, step):
         for c in range(0, n - b + 1, step):
-            z = [st.tango_z(b, c, n, lam) for lam in np.linspace(-1 + 1e-6, 1 - 1e-6, 801)]
+            z = [st.tango_z(b, c, n, lam)
+                            for lam in np.linspace(-1 + 1e-6, 1 - 1e-6, 801)]
             assert np.all(np.diff(z) <= 1e-9), (b, c, n)
 
 
@@ -66,7 +70,8 @@ def test_tangos_statistic_decreases_in_lambda(n):
 def test_a_rate_test_and_its_interval_agree(method, alternative):
     for x, n in [(0, 12), (3, 12), (12, 12), (17, 230), (115, 230)]:
         for p0 in (0.01, 0.07, 0.3, 0.5, 0.93):
-            r = hyp.test_rate(x, n, null_value=p0, method=method, alternative=alternative)
+            r = hyp.test_rate(x, n, null_value=p0, method=method,
+                              alternative=alternative)
             outside = not r.ci[0] <= p0 <= r.ci[1]
             boundary = min(abs(p0 - r.ci[0]), abs(p0 - r.ci[1])) < 1e-9
             assert boundary or outside == r.is_significant, (x, n, p0)
@@ -93,7 +98,8 @@ def test_tangos_statistic_on_arrays_equals_the_scalar():
 
 def test_tango_at_zero_is_mcnemar():
     for b, c in [(1, 7), (6, 16), (30, 18)]:
-        assert st.tango_z(b, c, 200, 0.0) == pytest.approx((b - c) / math.sqrt(b + c), rel=1e-12)
+        assert st.tango_z(b, c, 200, 0.0) == pytest.approx(
+            (b - c) / math.sqrt(b + c), rel=1e-12)
 
 
 def test_exact_interval_is_clopper_pearson():
@@ -109,7 +115,8 @@ def test_mid_p_interval_has_the_stated_tails():
     x, n = 3, 25
     r = hyp.test_rate(x, n, null_value=0.2, method="mid-p")
     lo, hi = r.ci
-    assert sps.binom.sf(x, n, lo) + 0.5 * sps.binom.pmf(x, n, lo) == pytest.approx(0.025, rel=1e-8)
+    assert sps.binom.sf(x, n, lo) + 0.5 * sps.binom.pmf(x, n,
+                        lo) == pytest.approx(0.025, rel=1e-8)
     assert sps.binom.cdf(x - 1, n, hi) + 0.5 * sps.binom.pmf(x, n, hi) == \
         pytest.approx(0.025, rel=1e-8)
 
@@ -142,8 +149,10 @@ def test_rate_ends_and_one_sided_bounds():
 
 
 def test_rate_flags_sparse_counts():
-    assert hyp.test_rate(4, 1000, null_value=0.01).risk_flags == [RiskFlag.SPARSE_CONVERSIONS]
-    assert hyp.test_rate(996, 1000, null_value=0.99).risk_flags == [RiskFlag.SPARSE_CONVERSIONS]
+    assert hyp.test_rate(4, 1000, null_value=0.01).risk_flags == [
+                         RiskFlag.SPARSE_CONVERSIONS]
+    assert hyp.test_rate(996, 1000, null_value=0.99).risk_flags == [
+                         RiskFlag.SPARSE_CONVERSIONS]
     assert hyp.test_rate(5, 1000, null_value=0.01).risk_flags == []
 
 
@@ -178,7 +187,8 @@ def test_mean_takes_the_lognormal_route_on_lognormal_data():
     assert r.diagnostics["route"] == "lognormal" and r.diagnostics["unit"] == "per_transaction"
     assert r.analysis_settings.n_samples == r.diagnostics["draws"]
     assert r.ci[0] < r.estimate < r.ci[1]
-    assert hyp.test_mean(x, null_value=1.0).p_value == r.p_value  # fixed seed, same answer
+    # fixed seed, same answer
+    assert hyp.test_mean(x, null_value=1.0).p_value == r.p_value
     assert hyp.test_mean(x[::-1], null_value=1.0).p_value == r.p_value  # row order free
 
 
@@ -218,7 +228,8 @@ def test_one_sided_t_bounds():
     x = [2.1, 2.5, 1.9, 2.8, 2.6, 2.2]
     g = hyp.test_mean(x, null_value=2.0, alternative="greater", method="t")
     assert g.ci[1] == math.inf
-    assert g.p_value == pytest.approx(sps.ttest_1samp(x, 2.0, alternative="greater").pvalue)
+    assert g.p_value == pytest.approx(
+        sps.ttest_1samp(x, 2.0, alternative="greater").pvalue)
     le = hyp.test_mean(x, null_value=2.0, alternative="less", method="t")
     assert le.ci[0] == -math.inf
 
@@ -271,7 +282,8 @@ def test_exact_and_mid_p_paired_one_sided():
     r = hyp.test_paired_rates(9, 2, 50, method="exact", alternative="greater")
     assert r.p_value == pytest.approx(sps.binom.sf(8, 11, 0.5), rel=1e-12)
     m = hyp.test_paired_rates(9, 2, 50, method="mid-p", alternative="greater")
-    assert m.p_value == pytest.approx(r.p_value - 0.5 * sps.binom.pmf(9, 11, 0.5), rel=1e-12)
+    assert m.p_value == pytest.approx(
+        r.p_value - 0.5 * sps.binom.pmf(9, 11, 0.5), rel=1e-12)
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -302,7 +314,8 @@ def test_paired_means_is_the_t_test_on_the_differences():
     assert d.p_value == pytest.approx(r.p_value, rel=1e-12)
     assert s.p_value == pytest.approx(r.p_value, rel=1e-12)
     shifted = hyp.test_paired_means(a, b, null_value=-0.5)
-    assert shifted.p_value == pytest.approx(sps.ttest_1samp(a - b, -0.5).pvalue, rel=1e-9)
+    assert shifted.p_value == pytest.approx(
+        sps.ttest_1samp(a - b, -0.5).pvalue, rel=1e-9)
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -333,7 +346,8 @@ def test_results_round_trip_through_json_and_give_arrays():
         assert back == r
         json.loads(to_json(r))
         arrays = r.to_arrays()
-        assert set(arrays) >= {"estimate", "ci_lower", "ci_upper", "p_value", "statistic"}
+        assert set(arrays) >= {"estimate", "ci_lower",
+                   "ci_upper", "p_value", "statistic"}
         assert all(a.shape == (1,) and a.dtype == float for a in arrays.values())
     assert results[2].analysis_settings.look_id == "look-1"
     assert math.isnan(results[1].to_arrays()["p_value"][0])

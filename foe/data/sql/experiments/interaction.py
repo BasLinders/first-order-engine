@@ -45,7 +45,8 @@ def _interaction_cte_chain(p: InteractionExtractionParams, shared: bool) -> str:
         kpi_source, kpi_suffix = table, suffix_filter(start, end, alias="e")
 
     if p.match_strategy == MatchStrategy.LIKE:
-        prefixes = " OR ".join(f"{variant_col} LIKE '%{_esc(exp.prefix)}%'" for exp in p.experiments)
+        prefixes = " OR ".join(
+            f"{variant_col} LIKE '%{_esc(exp.prefix)}%'" for exp in p.experiments)
         exposure_where.append(f"({prefixes})")
     else:
         in_clause = ", ".join(
@@ -93,7 +94,8 @@ def _interaction_cte_chain(p: InteractionExtractionParams, shared: bool) -> str:
     if p.post_exposure_filter:
         extra_variant_cols += ",\n    MIN(event_timestamp) AS first_exposure_timestamp"
 
-    select_cols = ["  experience_variant_label", "  COUNT(DISTINCT variant_user_pseudo_id) AS total_users"]
+    select_cols = ["  experience_variant_label",
+        "  COUNT(DISTINCT variant_user_pseudo_id) AS total_users"]
     ecommerce_cte = ""
     ecommerce_join = ""
     if p.kpi_transactions:
@@ -102,7 +104,8 @@ def _interaction_cte_chain(p: InteractionExtractionParams, shared: bool) -> str:
         if shared:
             rev, txn = "e.purchase_revenue", "e.transaction_id"
         else:
-            rev, txn, _ = revenue_exprs(p.revenue_source.value, p.revenue_param, alias="e")
+            rev, txn, _ = revenue_exprs(
+                p.revenue_source.value, p.revenue_param, alias="e")
         where = [kpi_suffix] if kpi_suffix else []
         where.append(f"e.event_name = '{_esc(p.revenue_event)}'")
         vd_join = ""
@@ -129,7 +132,8 @@ ecommerce_data AS (
 
     # add_to_cart is a built-in event KPI here, so it gets post-exposure and
     # shared-scan handling from the same code path as custom_kpis.
-    kpis = [_kpis.Kpi("add_to_cart_data", "added_to_cart", "add_to_cart", "add_to_cart")] if p.kpi_add_to_cart else []
+    kpis = [_kpis.Kpi("add_to_cart_data", "added_to_cart", "add_to_cart",
+                      "add_to_cart")] if p.kpi_add_to_cart else []
     kpis += _kpis.resolved_kpis(p)
     kpi_ctes, kpi_joins, _ = _kpis.kpi_ctes(
         kpis,

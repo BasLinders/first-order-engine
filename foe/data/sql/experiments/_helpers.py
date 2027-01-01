@@ -101,7 +101,9 @@ def _variant_case_block(
     lines = []
     for v in exp.variants:
         if strategy == MatchStrategy.EXACT:
-            lines.append(f"      WHEN {source_col} = '{_esc(v.string)}' THEN '{_esc(v.label)}'")
+            lines.append(
+                f"      WHEN {source_col} = '{_esc(v.string)}' THEN '{_esc(v.label)}'")
         else:
-            lines.append(f"      WHEN {source_col} LIKE '%{_esc(v.string)}%' THEN '{_esc(v.label)}'")
+            lines.append(
+                f"      WHEN {source_col} LIKE '%{_esc(v.string)}%' THEN '{_esc(v.label)}'")
     return "\n".join(lines)

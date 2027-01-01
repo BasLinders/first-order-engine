@@ -102,6 +102,7 @@ def dunnett_level_r(alpha, sizes, alternative="two-sided"):
 
     if not ro.r("exists('dunnett_level')")[0]:
         ro.r(DUNNETT_R)
-    two = "TRUE" if str(getattr(alternative, "value", alternative)) == "two-sided" else "FALSE"
+    two = "TRUE" if str(getattr(alternative, "value", alternative)
+                        ) == "two-sided" else "FALSE"
     vec = ", ".join(repr(float(n)) for n in sizes)
     return float(ro.r(f"dunnett_level({float(alpha)!r}, c({vec}), {two})")[0])

@@ -20,7 +20,8 @@ run = ContinuousMetricEngine.mean_test_from_sums
 
 
 def revenue(rng, n, spend="lognormal", lift=1.0, conversion=0.05):
-    draw = rng.lognormal(3.5, 1.0, n) if spend == "lognormal" else rng.gamma(2.0, 25.0, n)
+    draw = rng.lognormal(
+        3.5, 1.0, n) if spend == "lognormal" else rng.gamma(2.0, 25.0, n)
     return np.where(rng.random(n) < conversion, draw * lift, 0.0)
 
 
@@ -47,7 +48,8 @@ def test_welch_by_hand():
     (r,) = run(sums({"A": [1, 2, 3], "B": [3, 5, 7]}))
     se, df = math.sqrt(5 / 3), (25 / 9) / (17 / 18)
     crit = stats.t.ppf(0.975, df)
-    assert (r.route, r.route_reason, r.check_p_value) == ("normal", "check_not_possible", None)
+    assert (r.route, r.route_reason, r.check_p_value) == (
+        "normal", "check_not_possible", None)
     assert (r.control_mean, r.mean, r.absolute_diff) == pytest.approx((2.0, 5.0, 3.0))
     assert r.uplift == pytest.approx(1.5)
     assert r.ci_diff == pytest.approx((3 - crit * se, 3 + crit * se))
@@ -55,7 +57,8 @@ def test_welch_by_hand():
 
 
 def test_welch_matches_the_rows():
-    data = arms(np.random.default_rng(1), (8000, 2000, 4000), spend="gamma", lifts=(1, 1.4, 0.9))
+    data = arms(np.random.default_rng(1), (8000, 2000, 4000),
+                spend="gamma", lifts=(1, 1.4, 0.9))
     found = run(sums(data))
     rows = welch_mean_comparisons(list(data), list(data.values()), "A", 0.05 / 2)
     assert [r.route_reason for r in found] == ["check_failed"] * 2
@@ -70,7 +73,8 @@ def test_welch_matches_the_rows():
 def test_lognormal_matches_the_rows_to_monte_carlo_error():
     data = arms(np.random.default_rng(4), (8000, 3000, 8000), lifts=(1, 1.25, 1.1))
     found = run(sums(data))
-    test = lognormal_means_test(list(data), list(data.values()), AnalysisUnit.PER_VISITOR)
+    test = lognormal_means_test(list(data), list(
+        data.values()), AnalysisUnit.PER_VISITOR)
     rows = lognormal_mean_comparisons(test, "A", 0.05 / 2)
     assert [r.route_reason for r in found] == ["check_passed"] * 2
     for r, row in zip(found, rows):
@@ -135,7 +139,8 @@ def test_refunds_take_welch():
 @pytest.mark.parametrize("spend", ["lognormal", "gamma"])
 def test_one_sided(spend):
     data = sums(arms(np.random.default_rng(4), spend=spend, lifts=(1, 1.15)))
-    (two,), (up,), (down,) = (run(data, alternative=a) for a in ("two-sided", "greater", "less"))
+    (two,), (up,), (down,) = (run(data, alternative=a)
+     for a in ("two-sided", "greater", "less"))
     assert up.p_value + down.p_value == pytest.approx(1.0, abs=1e-9)
     assert two.p_value == pytest.approx(2 * min(up.p_value, down.p_value))
     assert up.ci_diff[1] == math.inf and down.ci_diff[0] == -math.inf
@@ -153,7 +158,8 @@ def test_bonferroni_and_the_intervals_agree_with_the_decision():
                          lifts=(1, 1.25, 0.75, 1)))
         for r in run(data):
             s = r.analysis_settings
-            assert (s.correction, s.alpha_per_comparison) == (Correction.BONFERRONI, 0.05 / 3)
+            assert (s.correction, s.alpha_per_comparison) == (
+                Correction.BONFERRONI, 0.05 / 3)
             assert r.is_significant == (r.p_value < 0.05 / 3)
             for low, high in (r.ci_diff, r.ci_relative):
                 assert r.is_significant == (low > 0 or high < 0)
@@ -175,7 +181,8 @@ def test_order_and_names_of_the_challengers_change_nothing():
     assert (c.p_value, c.ci_relative) == (c2.p_value, c2.ci_relative)
     assert b.analysis_settings.input_hash != b2.analysis_settings.input_hash
     renamed = [s.model_copy(update={"label": s.label * 2}) for s in data]
-    assert run(renamed)[0].analysis_settings.input_hash == b.analysis_settings.input_hash
+    assert run(renamed)[
+               0].analysis_settings.input_hash == b.analysis_settings.input_hash
 
 
 @pytest.mark.parametrize("spend", ["lognormal", "gamma"])
@@ -185,7 +192,8 @@ def test_currency(spend):
     (b,) = run(sums({k: 110.0 * v for k, v in data.items()}))
     assert a.route == b.route
     exact = spend == "gamma"
-    assert b.p_value == pytest.approx(a.p_value, **({"rel": 1e-7} if exact else {"abs": 0.01}))
+    assert b.p_value == pytest.approx(
+        a.p_value, **({"rel": 1e-7} if exact else {"abs": 0.01}))
     assert b.uplift == pytest.approx(a.uplift)
     assert np.divide(b.ci_diff, 110) == pytest.approx(
         a.ci_diff, abs=1e-7 if exact else 0.03 * (a.ci_diff[1] - a.ci_diff[0]))
@@ -199,7 +207,8 @@ def test_currency(spend):
 def test_no_variance_is_no_test(values):
     (r,) = run(sums({"A": np.full(1000, values[0]), "B": np.full(1000, values[1])}))
     assert r.risk_flags == [RiskFlag.INSUFFICIENT_VARIANCE]
-    assert (r.p_value, r.is_significant, r.ci_diff) == (1.0, False, (-math.inf, math.inf))
+    assert (r.p_value, r.is_significant, r.ci_diff) == (
+        1.0, False, (-math.inf, math.inf))
     assert (r.uplift is None) == (values[0] == 0) and "No test" in r.conclusion
 
 
@@ -214,7 +223,8 @@ def test_relative_effects_without_a_positive_or_precise_control():
 
 
 def test_look_id_and_json():
-    found = run(sums(arms(np.random.default_rng(4), (4000,) * 3)), look_id="day 7", kpi="revenue")
+    found = run(sums(arms(np.random.default_rng(4), (4000,) * 3)),
+                look_id="day 7", kpi="revenue")
     assert all(r.risk_flags == [RiskFlag.FIXED_HORIZON_PEEKING] for r in found)
     assert "revenue per visitor" in found[0].conclusion
     assert from_json("MeanTestResult", to_json(found)) == found

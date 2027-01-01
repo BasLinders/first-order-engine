@@ -101,7 +101,8 @@ def check_split(split: Optional[Sequence[float]], n_arms: int) -> List[float]:
         return [1.0] * n_arms
     weights = [float(w) for w in split]
     if len(weights) != n_arms:
-        raise ValueError(f"expected_split has {len(weights)} weights for {n_arms} variants.")
+        raise ValueError(
+            f"expected_split has {len(weights)} weights for {n_arms} variants.")
     if not all(w > 0 for w in weights):
         raise ValueError(f"expected_split weights must be positive; got {weights}.")
     return weights
@@ -121,9 +122,11 @@ def looks_frame(
             raise ValueError(f"method {method.value!r} takes no looks.")
         return None
     if not looks:
-        raise ValueError(f"method {method.value!r} needs looks: cumulative counts per date.")
+        raise ValueError(
+            f"method {method.value!r} needs looks: cumulative counts per date.")
     points = [
-        p if isinstance(p, SequentialDataPoint) else SequentialDataPoint.model_validate(p)
+        p if isinstance(
+            p, SequentialDataPoint) else SequentialDataPoint.model_validate(p)
         for p in looks
     ]
     labels = list(data.labels)
@@ -178,7 +181,8 @@ def _check_latest_sums(latest: Dict[str, SequentialDataPoint], sums: Sequence[Me
         for name in ("sum", "sum_sq", "negative_units"):
             seen, given = getattr(last, name), getattr(arm, name)
             # A sum can cancel to near 0 with refunds, so its room is on the scale of its terms.
-            room = _ROUNDING * math.sqrt(arm.units * arm.sum_sq) if name == "sum" else 0.0
+            room = _ROUNDING * \
+                math.sqrt(arm.units * arm.sum_sq) if name == "sum" else 0.0
             if not math.isclose(seen, given, rel_tol=_ROUNDING, abs_tol=room):
                 raise ValueError(
                     f"The latest look of {arm.label!r} ({last.date}) has {name} {seen}, but its "

@@ -42,8 +42,10 @@ ENGINE = "gsd_means"
 REPS = 10_000
 LIFT = 0.10
 
-TAILS = [("lognormal", s) for s in ((0.5, 0.5), (1.0, 1.0), (1.5, 1.5), (0.75, 1.5), (1.5, 0.75))]
-TAILS += [("lomax", s) for s in ((0.2, 0.2), (0.3, 0.3), (0.4, 0.4), (0.2, 0.4), (0.4, 0.2))]
+TAILS = [("lognormal", s)
+          for s in ((0.5, 0.5), (1.0, 1.0), (1.5, 1.5), (0.75, 1.5), (1.5, 0.75))]
+TAILS += [("lomax", s)
+           for s in ((0.2, 0.2), (0.3, 0.3), (0.4, 0.4), (0.2, 0.4), (0.4, 0.2))]
 EQUAL_TAILS = [(f, s) for f, s in TAILS if s[0] == s[1]]
 DAILY = (200, 2_000, 10_000)
 DAYS = (14, 56)
@@ -166,8 +168,10 @@ def _null(family, s0, s1, daily, days, ratio):
     for reps in chunks(REPS):
         looks = visitor_looks(rng, reps, days, daily, ratio, family, (s0, s1))
         if c_of is None:
-            c_of = _bounds(looks.units, looks.control_units, GSDSpendingMethod.OBRIEN_FLEMING)
-            c_pocock = _bounds(looks.units, looks.control_units, GSDSpendingMethod.POCOCK)
+            c_of = _bounds(looks.units, looks.control_units,
+                           GSDSpendingMethod.OBRIEN_FLEMING)
+            c_pocock = _bounds(looks.units, looks.control_units,
+                               GSDSpendingMethod.POCOCK)
         z = _z(looks)
         crossed = np.abs(z) >= c_of
         any_ = crossed.any(1)
@@ -191,7 +195,8 @@ def _coverage(family, s0, s1, daily, days):
     for reps in chunks(REPS):
         looks = visitor_looks(rng, reps, days, daily, 1.0, family, (s0, s1), lift=LIFT)
         if c is None:
-            c = _bounds(looks.units, looks.control_units, GSDSpendingMethod.OBRIEN_FLEMING)
+            c = _bounds(looks.units, looks.control_units,
+                        GSDSpendingMethod.OBRIEN_FLEMING)
         v = looks.variance
         diff_miss = (looks.diff - theta) ** 2 >= c * c * v
         # Fieller's set {rho : (a - rho b)^2 < c^2 (v_a + rho^2 v_b)} misses the true ratio.
@@ -243,7 +248,8 @@ def test_false_positives(calibration_report, family, s0, s1, daily, days, ratio)
                 side=side, **grid)
     _record(calibration_report, "false_positive_rate_pocock", REFERENCE, ALPHA, rates[3], seed,
             **grid)
-    _record(calibration_report, "false_positive_rate", AT_MOST, ALPHA, rates[0], seed, **grid)
+    _record(calibration_report, "false_positive_rate",
+            AT_MOST, ALPHA, rates[0], seed, **grid)
 
 
 @_params("repeated_interval_noncoverage", "family,s0,s1,daily,days", COVERAGE_GRID)
@@ -268,7 +274,8 @@ def test_simulation_matches_the_engine():
     for r in range(6):
         rows = []
         for label, n, est, var in (
-            ("Control", looks.control_units, looks.control_estimate[r], looks.variance_ctrl[r]),
+            ("Control", looks.control_units,
+             looks.control_estimate[r], looks.variance_ctrl[r]),
             ("B", looks.units, looks.estimate[r], looks.variance_var[r]),
         ):
             total = est * n

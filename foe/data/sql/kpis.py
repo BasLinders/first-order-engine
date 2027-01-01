@@ -129,5 +129,6 @@ def kpi_ctes(
 ),
 """
         joins += f"  LEFT JOIN {k.cte} k{i} ON {join_col} = k{i}.kpi_user_pseudo_id\n"
-        flags.append(f"CASE WHEN k{i}.kpi_user_pseudo_id IS NOT NULL THEN 1 ELSE 0 END AS {k.flag}")
+        flags.append(
+            f"CASE WHEN k{i}.kpi_user_pseudo_id IS NOT NULL THEN 1 ELSE 0 END AS {k.flag}")
     return ctes, joins, flags

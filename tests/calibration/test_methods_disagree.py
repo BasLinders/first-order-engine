@@ -84,7 +84,8 @@ def _sum(parts):
 
 def _get(design, lift):
     if (design, lift) not in _RESULTS:
-        _RESULTS[(design, lift)] = _sum([_simulate(design, lift, s, r) for s, r in _chunks()])
+        _RESULTS[(design, lift)] = _sum([_simulate(design, lift, s, r)
+                  for s, r in _chunks()])
     return _RESULTS[(design, lift)]
 
 
@@ -93,7 +94,8 @@ def _precomputed(request):
     """When most of the module runs, compute every design in WORKERS processes first."""
     selected = sum(1 for item in request.session.items if item.module is request.module)
     if WORKERS > 1 and selected > 8:
-        todo = [(d, lift) for d in DESIGNS for lift in LIFTS if (d, lift) not in _RESULTS]
+        todo = [(d, lift)
+                 for d in DESIGNS for lift in LIFTS if (d, lift) not in _RESULTS]
         todo.sort(key=lambda job: -job[0][-1])  # three challengers first: no long tail
         tasks = [(d, lift, s, r) for d, lift in todo for s, r in _chunks()]
         with ProcessPoolExecutor(WORKERS) as pool:

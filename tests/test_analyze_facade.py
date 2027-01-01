@@ -126,7 +126,8 @@ def test_bayesian_default_lift_prior_and_echoed_seed():
     result = analyze(VARIANTS, VISITORS, CONVERSIONS, method="bayesian",
                      options={"n_samples": 10_000})
     settings = result.analysis_settings
-    assert (settings.lift_prior.mean_log_lift, settings.lift_prior.std_log_lift) == (0.0, 1.0)
+    assert (settings.lift_prior.mean_log_lift,
+            settings.lift_prior.std_log_lift) == (0.0, 1.0)
     again = analyze(VARIANTS, VISITORS, CONVERSIONS, method="bayesian",
                     options={"n_samples": 10_000, "seed": settings.seed})
     assert again.comparisons == result.comparisons
@@ -179,7 +180,8 @@ def test_trajectories_follow_arm_order_not_first_appearance():
 
 def test_srm_always_runs_and_gates():
     result = analyze(["a", "b"], [10_000, 10_600], [500, 520])
-    assert result.srm == SRMEngine.calculate_chi_squared([10_000, 10_600], [1.0, 1.0], 0.01)
+    assert result.srm == SRMEngine.calculate_chi_squared(
+        [10_000, 10_600], [1.0, 1.0], 0.01)
     assert result.srm.is_mismatch
     assert result.risk_flags[0] == RiskFlag.SRM_DETECTED
     assert len(result.comparisons) == 1  # the analysis still runs
@@ -324,5 +326,6 @@ def test_import_foe_loads_no_engine():
         "assert callable(foe.analyze); print('ok')"
     )
     root = Path(__file__).resolve().parents[1]
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=root)
+    out = subprocess.run([sys.executable, "-c", code],
+                         capture_output=True, text=True, cwd=root)
     assert out.returncode == 0, out.stderr

@@ -29,7 +29,8 @@ def _pooled_z(x1, n1, x2, n2):
     (50, 1000, 50, 1000, 0.0),
 ])
 def test_two_sample_worked_cases(x1, n1, x2, n2, expected):
-    assert float(two_sample_score_z(x1, n1, x2, n2)) == pytest.approx(expected, abs=1e-6)
+    assert float(two_sample_score_z(x1, n1, x2, n2)
+                 ) == pytest.approx(expected, abs=1e-6)
 
 
 def test_one_sample_worked_case():
@@ -39,7 +40,8 @@ def test_one_sample_worked_case():
 def test_equal_arms_give_the_pooled_z_with_the_variance_factor():
     # mu3 = 0, so only N / (N - 1) remains (Laud 2017, Appendix A.1).
     z = float(two_sample_score_z(60, 1000, 45, 1000))
-    assert z == pytest.approx(_pooled_z(60, 1000, 45, 1000) * math.sqrt(1999 / 2000), rel=1e-12)
+    assert z == pytest.approx(_pooled_z(60, 1000, 45, 1000) * \
+                              math.sqrt(1999 / 2000), rel=1e-12)
 
 
 def test_one_sample_at_half_is_uncorrected():
@@ -63,7 +65,8 @@ def test_correction_shrinks_the_skewed_tail():
 def test_root_solves_laud_eq_3():
     s, v, mu3 = 0.03, 4e-4, 2e-7
     z = float(corrected_score(s, v, mu3))
-    assert z == pytest.approx(s / v ** 0.5 - (z * z - 1) * mu3 / (6 * v ** 1.5), abs=1e-12)
+    assert z == pytest.approx(s / v ** 0.5 - (z * z - 1) * \
+                              mu3 / (6 * v ** 1.5), abs=1e-12)
 
 
 def test_no_real_root_uses_the_vertex():

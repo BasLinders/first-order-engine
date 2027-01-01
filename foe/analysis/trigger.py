@@ -58,7 +58,8 @@ def check_dilution(dilution: Dilution, labels: List[str], visitors: List[int],
     for label, n, x, t, xt in zip(labels, dilution.visitors, dilution.conversions, visitors,
                                   conversions):
         if t > n:
-            raise ValueError(f"arm {label!r}: {t} triggered users exceed its {n} assigned users.")
+            raise ValueError(
+                f"arm {label!r}: {t} triggered users exceed its {n} assigned users.")
         if xt > x:
             raise ValueError(
                 f"arm {label!r}: {xt} triggered conversions exceed its {x} conversions."
@@ -85,7 +86,8 @@ def _level(comparison) -> float:
     settings = comparison.analysis_settings
     alpha_pc = settings.alpha_per_comparison
     if alpha_pc is None:
-        alpha_pc = comparison.alpha if isinstance(comparison, BoschlooResult) else settings.alpha
+        alpha_pc = comparison.alpha if isinstance(
+            comparison, BoschlooResult) else settings.alpha
     return alpha_pc
 
 
@@ -127,7 +129,8 @@ def _estimate(i: int, labels: List[str], t: List[int], xt: List[int], n: List[in
         estimate=estimate, se=se, ci=ci,
         estimate_relative=estimate / y0 if y0 > 0 else None,
         ci_relative=ci_relative,
-        ci_relative_bounded=math.isfinite(ci_relative[0]) or math.isfinite(ci_relative[1]),
+        ci_relative_bounded=math.isfinite(
+            ci_relative[0]) or math.isfinite(ci_relative[1]),
         alpha_side=alpha_pc / 2 if two_sided else alpha_pc,
         complement_effect=complement_effect, complement_p_value=complement_p,
     )
@@ -143,7 +146,8 @@ def diluted_effect(result: AnalysisResult, dilution: Dilution) -> DilutedEffect:
     effects = []
     for i, comparison in enumerate(result.comparisons, start=1):
         alternative = comparison.analysis_settings.alternative or AlternativeHypothesis.TWO_SIDED
-        effects.append(_estimate(i, labels, t, xt, n, x, _level(comparison), alternative))
+        effects.append(_estimate(i, labels, t, xt, n, x,
+                       _level(comparison), alternative))
     stat, p = imbalance(t, n)
     return DilutedEffect(
         trigger_rates=[ti / ni for ti, ni in zip(t, n)], imbalance_statistic=stat,
@@ -176,7 +180,8 @@ def attach_dilution(result: AnalysisResult, given: Union[Dilution, dict],
     check = result.plan_check
     if deviation is not None and check is not None:
         update["plan_check"] = PlanCheck(plan=check.plan, plan_hash=check.plan_hash,
-                                         deviations=list(check.deviations) + [deviation],
+                                         deviations=list(
+                                             check.deviations) + [deviation],
                                          follows_plan=False)
         flags.append(deviation.flag)
     update["risk_flags"] = ordered_flags(flags)

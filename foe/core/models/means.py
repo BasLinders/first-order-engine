@@ -25,7 +25,8 @@ def check_sums(who: str, units: int, positive: int, negative: int, total: float,
     """Refuses a sum and a sum of squares that no data can produce with these visitors."""
     k = positive + negative
     if k > units:
-        raise ValueError(f"{who}: positive_units and negative_units together exceed units.")
+        raise ValueError(
+            f"{who}: positive_units and negative_units together exceed units.")
     if total ** 2 > k * squares * (1.0 + _ROUNDING):
         raise ValueError(
             f"{who}: sum_sq ({squares}) is too small for a sum of {total} over "
@@ -33,7 +34,8 @@ def check_sums(who: str, units: int, positive: int, negative: int, total: float,
             "visitor's total."
         )
     if k == 0 and squares > 0:
-        raise ValueError(f"{who}: a non-zero sum_sq without a visitor with a non-zero total.")
+        raise ValueError(
+            f"{who}: a non-zero sum_sq without a visitor with a non-zero total.")
     if k > 0 and not squares > 0:
         raise ValueError(f"{who}: visitors with a non-zero total but sum_sq 0.")
     if (negative == 0 and positive > 0 and not total > 0) or (
@@ -60,8 +62,10 @@ class ArmValues(FoeModel):
     sum_log: Optional[float] = Field(
         default=None, description="Sum of the natural log of y over y > 0."
     )
-    sum_log_sq: Optional[float] = Field(default=None, description="Sum of log(y)^2 over y > 0.")
-    sum_log_cube: Optional[float] = Field(default=None, description="Sum of log(y)^3 over y > 0.")
+    sum_log_sq: Optional[float] = Field(
+        default=None, description="Sum of log(y)^2 over y > 0.")
+    sum_log_cube: Optional[float] = Field(
+        default=None, description="Sum of log(y)^3 over y > 0.")
     sum_log_fourth: Optional[float] = Field(
         default=None, description="Sum of log(y)^4 over y > 0."
     )
@@ -79,16 +83,21 @@ class MeanSums(FoeModel):
     model_config = ConfigDict(frozen=True, allow_inf_nan=False)
 
     label: str = Field(..., min_length=1, description="The arm's label.")
-    units: int = Field(..., ge=2, description="Every visitor of the arm, also those at 0.")
-    positive_units: int = Field(..., ge=0, description="Visitors with a positive total.")
+    units: int = Field(..., ge=2,
+                       description="Every visitor of the arm, also those at 0.")
+    positive_units: int = Field(..., ge=0,
+                                description="Visitors with a positive total.")
     negative_units: int = Field(
         default=0, ge=0, description="Visitors with a negative total (refunds)."
     )
     sum: float = Field(..., description="Sum of y.")
     sum_sq: float = Field(..., ge=0.0, description="Sum of y^2.")
-    sum_log: Optional[float] = Field(default=None, description="Sum of log(y) over y > 0.")
-    sum_log_sq: Optional[float] = Field(default=None, description="Sum of log(y)^2 over y > 0.")
-    sum_log_cube: Optional[float] = Field(default=None, description="Sum of log(y)^3 over y > 0.")
+    sum_log: Optional[float] = Field(
+        default=None, description="Sum of log(y) over y > 0.")
+    sum_log_sq: Optional[float] = Field(
+        default=None, description="Sum of log(y)^2 over y > 0.")
+    sum_log_cube: Optional[float] = Field(
+        default=None, description="Sum of log(y)^3 over y > 0.")
     sum_log_fourth: Optional[float] = Field(
         default=None, description="Sum of log(y)^4 over y > 0."
     )
@@ -116,7 +125,8 @@ class MeanSums(FoeModel):
         k = self.positive_units
         if k == 0:
             if any((s1, s2, s3, s4)):
-                raise ValueError(f"{who}: sums of logs without a visitor with a positive total.")
+                raise ValueError(
+                    f"{who}: sums of logs without a visitor with a positive total.")
             return
         # Cauchy-Schwarz: (sum l)^2 <= k sum l^2, (sum l^2)^2 <= k sum l^4,
         # (sum l^3)^2 <= sum l^2 sum l^4.
@@ -124,7 +134,8 @@ class MeanSums(FoeModel):
         if s1 * s1 > k * s2 * room or s2 * s2 > k * s4 * room or s3 * s3 > s2 * s4 * room:
             raise ValueError(f"{who}: the sums of logs contradict each other.")
         if self.negative_units == 0:
-            most = math.log(self.sum / k)  # Jensen: the mean log is at most the log of the mean
+            # Jensen: the mean log is at most the log of the mean
+            most = math.log(self.sum / k)
             if s1 / k > most + _ROUNDING * max(1.0, abs(most)):
                 raise ValueError(
                     f"{who}: sum_log is too large for sum: the mean of log(y) cannot exceed the "
@@ -136,7 +147,8 @@ class MeanSums(FoeModel):
         """The sums of one arm's visitors' totals, one value per visitor (0 without one)."""
         x = np.asarray(values, dtype=float)
         if not np.isfinite(x).all():
-            raise ValueError(f"Variant '{label}': values must be finite; give 0 for no total.")
+            raise ValueError(
+                f"Variant '{label}': values must be finite; give 0 for no total.")
         logs = np.log(x[x > 0])
         return cls(
             label=label, units=x.size, positive_units=logs.size,
@@ -203,7 +215,8 @@ class MeanTestResult(FoeModel):
         ),
     )
     mean: float = Field(..., description="The challenger's estimated mean per visitor.")
-    control_mean: float = Field(..., description="The control's estimated mean per visitor.")
+    control_mean: float = Field(...,
+                                description="The control's estimated mean per visitor.")
     absolute_diff: float = Field(..., description="mean - control_mean")
     uplift: Optional[float] = Field(
         ...,
