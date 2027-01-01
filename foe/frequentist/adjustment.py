@@ -87,9 +87,10 @@ def run_lin_adjustment(
     (Lei & Ding 2021, section 4.3; regression-adjustment.md section 4.1).
 
     Binary outcomes (every value 0 or 1): the p-value comes from a
-    skewness-corrected score (Laud 2017, eq. (3)) with the binomial
-    variance and third moment at the regression fitted under the null
-    (least squares, closed form), and ci and ci_relative are the sets of
+    skewness-corrected score (Laud 2017, eq. (3)) with the residual
+    variance and third moment of 0/1 data at the regression fitted under
+    the null (least squares, closed form; regression-adjustment.md
+    section 5.5), and ci and ci_relative are the sets of
     values that score does not reject (root search); ci_relative_method is
     "scas". With a constant covariate the test is the two-sample score
     test of run_synthesis at 0. Other outcomes: a z-test on std_err, the
@@ -167,10 +168,13 @@ def run_lin_adjustment(
     as every test of means does. Binary outcomes keep alpha on the grid
     (at most 5.3%), and each interval tail misses at most 3.1% at a
     nominal 2.5%, with about 3 expected conversions in the smaller arm.
-    With covariates far from linear in the conversion rate (skewed, or
-    strongly predictive at a low rate) the binary score is conservative
-    and can have less power than no adjustment (variance_ratio above 1;
-    roadmap C3.1b, regression-adjustment.md section 5.3).
+    In an arm of only a few rows with skewed covariates, ci can on rare
+    occasions disagree with the p-value about 0.
+
+    Point of interest (C3.1b): before, the binary score's variance took
+    fitted rates below 0 as 0, which overstated it with covariates far
+    from linear in the conversion rate: 1.5-2.4% false positives at a
+    nominal 5%, and less power than no adjustment.
 
     Point of interest (C1.13): before, every outcome used the HC3 z-test
     alone. With unequal arms it was skewed on binary outcomes (up to 19.6%

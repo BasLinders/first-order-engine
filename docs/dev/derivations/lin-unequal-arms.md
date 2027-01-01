@@ -81,6 +81,11 @@ estimate of C1.9's test.
 
 ### 3.2 Binary outcomes: skewness-corrected score
 
+*Changed by C3.1b (2027-01-01): V below took fitted values outside [0, 1] as 0 or 1, which
+overstates the variance with skewed covariates. The variance and third moment per arm are now those of
+[regression-adjustment.md §5.5](regression-adjustment.md#residual-variance); the restricted fit and
+eq. (3) are as here.*
+
 When every outcome value is 0 or 1, the restricted fitted value of row i is
 μ̃ᵢ = m̃ₐ + b̃ₐ(xᵢ − x̄), clipped to [0, 1]. Its binomial variance and third central moment give
 
@@ -149,7 +154,7 @@ conservative.
   p = 1. Away from 0 the restricted fit has rates inside (0, 1), so `ci` is finite and symmetric,
   as Laud's interval is for 0/n against 0/n. A limit that is not crossed is the end of the range,
   −1 or 1.
-- **μ̃ outside [0, 1]**: clipped in V and μ₃ only. With a strong covariate the linear fit can leave
+- **μ̃ outside [0, 1]**: clipped in μ₃ only since C3.1b (before, in V too). With a strong covariate the linear fit can leave
   [0, 1] at extreme x.
 - **Covariate constant within an arm** (Sₐ = 0): bₐ = 0 and cᵢ = 1/nₐ, as now.
 - **Rows fit exactly** (leverage 1): continuous outcomes keep the current nan rule. The binary

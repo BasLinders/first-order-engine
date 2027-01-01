@@ -434,7 +434,7 @@ Done in full as C4.1.
 | ID | Item | Status |
 |---|---|---|
 | C3.1 ✱ | **Generalised regression adjustment**: many covariates, HC2/HC3, Lin's interacted form. Supersedes single-covariate CUPED (absorbs B5). [Derivation note](derivations/regression-adjustment.md); decisions made (§12), the lead option in each. Implemented (§13): `run_lin_adjustment(df, y, [covariates])`. | ☑ |
-| C3.1b | **Power of the binary score test with skewed covariates**: the score's binomial variance at a linear fit exceeds the estimator's variance when the conversion rate is not linear in the covariates (1.5–2.4% at a nominal 5%, and less power than no adjustment), with one covariate as with several. [Derivation note](derivations/regression-adjustment.md) §5.3–§5.4. | ☐ |
+| C3.1b | **Power of the binary score test with skewed covariates**: the score's binomial variance at a linear fit exceeds the estimator's variance when the conversion rate is not linear in the covariates (1.5–2.4% at a nominal 5%, and less power than no adjustment), with one covariate as with several. [Derivation note](derivations/regression-adjustment.md) §5.5. Done: the variance of a linear fit to 0/1 data without clipping negative fitted rates. | ☑ |
 | C3.2 ✱ | **Cross-fitted ML adjustment** with a pluggable learner and the B5 leakage check. | ☐ |
 | C3.3 | **AIPW / double ML for the ATE in experiments**, reporting the variance gain over the unadjusted estimate. | ☐ |
 
@@ -513,7 +513,7 @@ forecasting and seasonal MDE; BigQuery/GA4 extraction; R validation.
 | 3b. Tests on samples | C8.1 ☑ (outside A/B; started 2026-12-19 while C1.14 is in review; does not block A4b) | ☑ |
 | 4. A/B core | B2 ☑ → B3 ☑ + B4 ☑ → C2.1 ☑ → C2.2 ☑ → C2.4 ☑ → C2.5 ☑ | ☑ |
 | 4b. Revenue and gates | C1.21 ☑ → release 3.9.0 ☑ → A12 ☑ → A7 ☑ + A8 ☑ → release 3.10.0 ☑; A7 and A8 in one design note (before the rest of stage 5: they decide what a caller can safely do, and covariate adjustment gains most on continuous outcomes, which A12 brings into the facade; B5/C3.1 landed before it) | ☑ |
-| 5. Variance reduction | B5/C3.1 ☑ → C3.1b → C3.2 → C3.3 | ☐ |
+| 5. Variance reduction | B5/C3.1 ☑ → C3.1b ☑ → C3.2 → C3.3 | ☐ |
 | 6. Looks and data quality | A6, A10 (A7 and A8 moved to stage 4b) | ☐ |
 | 6b. Typed API surface | A11 (a) → (b) → (c) → (d) → (e) (issue #46; breaking parts wait for a major release or ship next to the old methods; can start any time, as it changes no statistics) | ☐ |
 | 7. A/B breadth | C2.6–C2.12, B6–B8, B10 | ☐ |
@@ -807,6 +807,7 @@ One row per PR, newest first.
 
 | Date | Branch | Items | What changed |
 |---|---|---|---|
+| 2027-01-01 | `methods/binary-adjustment-power` | C3.1b | Power of the binary score in `run_lin_adjustment`: its variance took fitted rates below 0 as 0, which overstated it with skewed covariates. It is now the residual variance of the linear fit at the restricted slopes, never below the arm's mean residual variance ([note](derivations/regression-adjustment.md) §5.5). Estimate, `std_err` and continuous outcomes unchanged. Prototype: 62 designs, largest two-sided error 5.4%; power at a 30% lift, 1% base rate, 50/50: 36% with five covariates (was 9%, unadjusted 30%); at 10/90 and 1% no gain over the unadjusted test. Calibration `test_adjustment_rates`: 19 designs (about 2 minutes), the 1% designs now gated, size 3.65–5.1%. R notebooks 17 (291 checks) and 29 (954) updated. Next: C3.2. |
 | 2026-12-31 | `release/3.10.0` | Release | Version 3.10.0: revenue per visitor as the primary of `analyze()` (A12), the dry run and `aa_check()` (A7) and unit-level checks (A8). A minor release: no export, argument, schema field or enum value removed, seven results and a plan saved by 3.9.0 load unchanged and the plan keeps its hash, `schema_version` unchanged; 14 analyses give the same numbers as 3.9.0. Changelog built from eight fragments with a summary; version 3.10.0 in pyproject and `foe/core/version.py`; README pins v3.10.0. The downstream consumer's tests fail only on the one expectation already known from 3.9.0 (`interval_method` "delta"). Next: C3.1b. |
 | 2026-12-30 | `feat/aa-check` | A7 (`aa_check`) | `aa_check()` (`foe/analysis/aa.py`) reads an A/A test or pre-period data in one call: `check_units`, the SRM check, every metric per user with the existing tests and Holm's correction, and the smallest loss of users that the SRM check would have found. Three statuses keep a fault in the setup apart from a metric that differs, which chance does in 5% of correct setups. On request the users are reassigned at random to estimate each test's false-positive rate (`foe/stats/reassignment.py`; flag `resampled_rate_above_alpha`). Calibration module `test_aa_check_rates`; R notebook 32 (496 checks), which also covers `check_units`. Next: release 3.10.0, then C3.1b. |
 | 2026-12-30 | `feat/unit-check-from-counts` | A8 (from counts) | `check_unit_counts()` finds units in several variants from the number of units per combination (`VariantsSeen`), which any warehouse can supply. `DataEngine.extract_variants_seen` (`foe/data/sql/experiments/units.py`) supplies it for GA4 in one scan of its own. Next: `aa_check()`. |

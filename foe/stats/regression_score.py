@@ -6,15 +6,21 @@ Each arm is fitted on its own in the parameters (m, b) for the regressors (1, x)
 covariates centred at the centring point of the regression (one or several; roadmap C3.1,
 docs/dev/derivations/regression-adjustment.md, section 5.1), so m is the arm's fitted mean there.
 Under H0: m1 - R m0 = theta the least-squares fit moves both arms along the first column of their
-inverse cross-product matrix (closed form, section 3.1). At the restricted fit, row i has the
-fitted value mu_i, clipped to [0, 1], and
+inverse cross-product matrix (closed form, section 3.1). The statistic needs each arm's variance
+v_a and third moment k_a of m_a at the restricted fit:
 
-    V   = N/(N - 1) [sum_1 c_i^2 q_i + R^2 sum_0 c_i^2 q_i] + P,   q_i = mu_i (1 - mu_i),
-    mu3 = sum_1 c_i^3 q_i (1 - 2 mu_i) - R^3 sum_0 c_i^3 q_i (1 - 2 mu_i),
+    V   = N/(N - 1) [v_1 + R^2 v_0] + P,    mu3 = k_1 - R^3 k_0,
 
 with c_i the weights that give m = sum c_i y_i, N the rows of the two arms, and
 P = g' S g the variance of the covariate mean (Ye, Shao, Yi & Zhao 2023, section 3.4), g = b1 - R b0
 and S = sum over all rows of (x_i - xbar)(x_i - xbar)' / N_all^2. Z is Laud's (2017) corrected score, eq. (3).
+
+v_a (docs/dev/derivations/regression-adjustment.md, section 5.5) is the residual variance of a linear
+fit to 0/1 data. For a least-squares fit, sum mu_i (1 - mu_i) over the rows is the residual sum of
+squares exactly, as long as fitted values outside [0, 1] are not clipped: clipping counts each
+negative one as 0 and overstates the variance. Away from the observed rate the slopes shrink
+so that the variance explained stays below M (1 - M), M the arm's restricted mean. k_a uses clipped
+fitted values, as a third moment has no such identity.
 
 With a constant covariate and theta = 0 (R = 1), Z equals two_sample_score_z. The restricted fit
 is least squares, not the restricted maximum likelihood of Laud's Appendix A.1, so away from the
@@ -42,6 +48,8 @@ class BinaryArm:
     a00: float  # inverse cross-product matrix: entry (0, 0) and the rest of its first column
     a0: np.ndarray
     c: np.ndarray  # weight of each group's rows in m
+    mean: float  # the arm's rate
+    dx: np.ndarray  # x less the arm's covariate means
 
 
 def binary_arm(x, y) -> BinaryArm:
@@ -69,7 +77,7 @@ def binary_arm(x, y) -> BinaryArm:
     a0 = -sxx_inv @ xa
     a00 = 1.0 / n - float(xa @ a0)
     c = 1.0 / n + dx @ a0
-    return BinaryArm(gx, gy, w, n, ya - float(b @ xa), b, a00, a0, c)
+    return BinaryArm(gx, gy, w, n, ya - float(b @ xa), b, a00, a0, c, ya, dx)
 
 
 def _pinv(sxx: np.ndarray) -> np.ndarray:
@@ -87,9 +95,32 @@ def _pinv(sxx: np.ndarray) -> np.ndarray:
 
 
 def _moments(arm: BinaryArm, m: float, b: np.ndarray):
-    mu = np.clip(m + arm.x @ b, 0.0, 1.0)
-    q = arm.w * mu * (1.0 - mu)
-    return float((arm.c**2 * q).sum()), float((arm.c**3 * q * (1.0 - 2.0 * mu)).sum())
+    """
+    The variance and third moment of the arm's fitted mean, at the restricted mean ``m`` and slopes
+    ``b``.
+
+    With M the restricted mean at the arm's own covariate means and e_i = b' dx_i, the fitted values
+    are u_i = M + s e_i. s is 1, or sqrt(M (1 - M) / (ya (1 - ya))) when that is smaller: then M is
+    further from 1/2 than the arm's rate, and unshrunk slopes would explain more variance than an
+    arm with mean M has. The variance is the larger of
+
+        sum c_i^2 u_i (1 - u_i)    and    sum c_i^2 [M (1 - M) - s^2 mean(e_i^2)].
+
+    The first weights each row's variance by its own c_i^2 and can fall too low, even below 0, when
+    a small arm has a conversion far out in the covariates; the second is the arm's mean residual
+    variance for every row.
+    """
+    centre = min(max(m + float((arm.x[0] - arm.dx[0]) @ b), 0.0), 1.0)
+    total, own = centre * (1.0 - centre), arm.mean * (1.0 - arm.mean)
+    e = arm.dx @ b
+    if own > total:
+        e = e * math.sqrt(total / own)
+    u = centre + e
+    c2 = arm.w * arm.c**2
+    residual = max(total - float((arm.w * e * e).sum()) / arm.n, 0.0)
+    v = max(float((c2 * u * (1.0 - u)).sum()), float(c2.sum()) * residual)
+    u = np.clip(u, 0.0, 1.0)
+    return v, float((arm.w * arm.c**3 * u * (1.0 - u) * (1.0 - 2.0 * u)).sum())
 
 
 def _quadratic(g: np.ndarray, spread) -> float:
