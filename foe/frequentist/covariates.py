@@ -10,10 +10,36 @@ import numpy as np
 import pandas as pd
 
 from foe.core.models import RiskFlag
+from foe.core.validators import check_float_range
 from foe.stats.distributions import chi2
 
 IMBALANCE_ALPHA = 0.001
 LEAKAGE_R2 = 0.99
+
+
+def check_covariates(df: pd.DataFrame, names: List[str], target_kpi: str, argument: str) -> None:
+    """Refuses an empty list, a repeated column, the outcome among the covariates, and values
+    outside the range of floats."""
+    if not names:
+        raise ValueError(f"{argument} names no covariate.")
+    if len(set(names)) != len(names):
+        raise ValueError(f"{argument} names a column twice: {names}.")
+    if target_kpi in names:
+        raise ValueError(f"the outcome '{target_kpi}' is also given as a covariate.")
+    for name in [target_kpi] + names:
+        check_float_range(pd.to_numeric(df[name], errors="coerce"), name)
+
+
+def equals_outcome(d: pd.DataFrame, names: List[str], target_kpi: str, arm_ids, arms) -> bool:
+    """Whether some covariate equals the outcome on every row of an arm."""
+    target = d[target_kpi].to_numpy(dtype=float)
+    for name in names:
+        covariate = pd.to_numeric(d[name], errors="coerce").to_numpy(dtype=float)
+        for a in arms:
+            rows = arm_ids == a
+            if rows.any() and np.array_equal(covariate[rows], target[rows]):
+                return True
+    return False
 
 
 def covariate_columns(df: pd.DataFrame, d: pd.DataFrame, names: List[str],
@@ -46,15 +72,8 @@ def covariate_flags(x, y, arm_ids, baseline, challengers, names, d, target_kpi, 
     """covariate_imbalance and covariate_leakage_suspected (regression-adjustment.md section 7),
     and the imbalance check's p-value."""
     arms = [baseline] + [c for c in challengers if (arm_ids == c).any()]
-    imbalance_p = _imbalance_p(x, arm_ids, arms) if (arm_ids == baseline).any() else None
-    leak = False
-    for name in names:
-        covariate = pd.to_numeric(d[name], errors="coerce").to_numpy(dtype=float)
-        target = d[target_kpi].to_numpy(dtype=float)
-        for a in arms:
-            rows = arm_ids == a
-            if rows.any() and np.array_equal(covariate[rows], target[rows]):
-                leak = True
+    imbalance_p = covariate_imbalance_p(x, arm_ids, arms) if (arm_ids == baseline).any() else None
+    leak = equals_outcome(d, names, target_kpi, arm_ids, arms)
     ctrl = arm_ids == baseline
     if ctrl.sum() > p + 1:
         yc = y[ctrl]
@@ -69,7 +88,7 @@ def covariate_flags(x, y, arm_ids, baseline, challengers, names, d, target_kpi, 
     }
 
 
-def _imbalance_p(x: np.ndarray, arm_ids: np.ndarray, arms: list) -> Optional[float]:
+def covariate_imbalance_p(x: np.ndarray, arm_ids: np.ndarray, arms: list) -> Optional[float]:
     """Mahalanobis distance of each challenger's covariate means from the control's, stacked,
     with the covariance of all rows (Morgan & Rubin 2012, eqs. (5)-(6)):
     M = d' (C kron S)^+ d, C = diag(1/n_j) + 1/n_0, chi-square with rank(S) * k degrees of
@@ -94,4 +113,5 @@ def _imbalance_p(x: np.ndarray, arm_ids: np.ndarray, arms: list) -> Optional[flo
     return float(chi2.sf(stat, rank * (len(arms) - 1)))
 
 
-__all__ = ["IMBALANCE_ALPHA", "LEAKAGE_R2", "covariate_columns", "covariate_flags"]
+__all__ = ["IMBALANCE_ALPHA", "LEAKAGE_R2", "check_covariates", "covariate_columns",
+           "covariate_flags", "covariate_imbalance_p", "equals_outcome"]

@@ -102,6 +102,8 @@ def all_results():
         continuous_frame(), ContinuousMetricConfig(kpi="rev", group_col="g")
     )
     yield "lin", FrequentistEngine.run_lin_adjustment(lin_frame(), "y", "pre", control_label="ctrl")[0]
+    yield "ml", FrequentistEngine.run_ml_adjustment(
+        lin_frame(), "y", "pre", "ridge", control_label="ctrl")[0]
     yield "srm", SRMEngine.calculate_chi_squared([500, 520], [1, 1])
     yield "segments", SRMEngine().diagnose_segments(
         pd.DataFrame({"v": np.repeat(["A", "B"], 50), "dev": np.tile(["m", "d"], 50)}),
@@ -135,6 +137,8 @@ EXPECTED_FIELDS = {
     "continuous": {"alpha", "alpha_per_comparison", "correction", "approach", "unit",
                    "count_max_unique", "count_max_unique_ratio", "zero_inflation_threshold"},
     "lin": {"alpha", "alpha_per_comparison", "correction", "alternative"},
+    "ml": {"alpha", "alpha_per_comparison", "correction", "alternative", "learner", "folds", "repeats",
+           "seed"},
     "srm": {"alpha", "alpha_per_comparison", "correction", "expected_ratio"},
     "segments": {"alpha", "alpha_per_comparison", "correction", "expected_ratio"},
     "interaction": {"alpha", "alpha_per_comparison", "correction"},

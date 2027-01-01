@@ -16,6 +16,7 @@ from foe.frequentist import adjustment as _adjustment
 from foe.frequentist import conclusions as _conclusions
 from foe.frequentist import decision_risk as _decision_risk
 from foe.frequentist import inference as _inference
+from foe.frequentist import ml_adjustment as _ml_adjustment
 from foe.frequentist import monetary as _monetary
 from foe.frequentist import power as _power
 
@@ -165,6 +166,7 @@ class FrequentistEngine:
 
     apply_cuped = staticmethod(_adjustment.apply_cuped)
     run_lin_adjustment = staticmethod(_adjustment.run_lin_adjustment)
+    run_ml_adjustment = staticmethod(_ml_adjustment.run_ml_adjustment)
     calculate_aggregate_variance_factor = staticmethod(_adjustment.calculate_aggregate_variance_factor)
 
     # ------------------------------------------------------------------ #

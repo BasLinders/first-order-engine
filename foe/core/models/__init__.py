@@ -25,6 +25,7 @@ from foe.core.models.rows import (
     InteractionScreenTerm,
     InteractionTerm,
     LinAdjustmentRow,
+    MLAdjustmentRow,
     SrmCheck,
     SrmSegmentRow,
 )
@@ -203,6 +204,7 @@ __all__ = [
     "HistorySettings",
     "MeanPriorSettings",
     "LinAdjustmentRow",
+    "MLAdjustmentRow",
     "SrmCheck",
     "SrmSegmentRow",
     "InteractionTerm",

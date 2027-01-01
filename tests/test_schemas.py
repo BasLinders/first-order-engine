@@ -86,7 +86,7 @@ def test_registry_covers_every_public_model_and_the_priors():
         n for n in models.__all__
         if inspect.isclass(getattr(models, n)) and issubclass(getattr(models, n), BaseModel)
     }
-    row_results = {"LinAdjustmentRow", "SrmCheck", "SrmSegmentRow",
+    row_results = {"LinAdjustmentRow", "MLAdjustmentRow", "SrmCheck", "SrmSegmentRow",
                    "InteractionTerm", "InteractionScreenTerm"}
     trajectories = {"SequentialTrajectory", "GroupSequentialTrajectory"}
     assert row_results | trajectories <= public_models

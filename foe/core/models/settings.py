@@ -194,6 +194,20 @@ class AnalysisSettings(FoeModel):
         default=None,
         description="Seed that reproduces this call when passed back as seed=.",
     )
+    learner: Optional[str] = Field(
+        default=None,
+        description=(
+            "Cross-fitted adjustment: the prediction model, boosting or ridge for FOE's own and "
+            "the class name for the caller's."
+        ),
+    )
+    folds: Optional[int] = Field(
+        default=None, description="Cross-fitted adjustment: folds of each random split."
+    )
+    repeats: Optional[int] = Field(
+        default=None,
+        description="Cross-fitted adjustment: random splits whose predictions were averaged.",
+    )
     power: Optional[float] = Field(
         default=None, description="Planned power at the pre-specified MDE."
     )

@@ -203,6 +203,7 @@ jobs:
           - test_boschloo_exact
           - test_continuous_metrics
           - test_adjustment_rates
+          - test_ml_adjustment_rates
           - test_compliance_rates
           - test_dunnett_rates
           - test_fixed_horizon
