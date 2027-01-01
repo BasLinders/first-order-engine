@@ -11,7 +11,6 @@ from foe.core.models import AlternativeHypothesis, RiskFlag
 from foe.core.models.flags import ordered_flags
 from foe.core.models.rows import LinAdjustmentRow
 from foe.core.models.settings import echo
-from foe.core.validators import check_float_range
 from foe.core.settings_echo import correction_for, peeking_flags
 from foe.stats.regression import ols_hc3
 from foe.stats.regression_score import binary_arm, lin_score_variance, lin_score_z
@@ -22,7 +21,7 @@ from foe.frequentist.confidence import (
     compute_lin_score_intervals,
     compute_relative_interval,
 )
-from foe.frequentist.covariates import covariate_columns, covariate_flags
+from foe.frequentist.covariates import check_covariates, covariate_columns, covariate_flags
 from foe.frequentist.flags import relative_interval_flags
 from foe.frequentist.inference import apply_dunnett, p_value_from_z, run_ztest
 
@@ -196,17 +195,9 @@ def run_lin_adjustment(
     that was round-off noise. Other variants' results are unaffected.
     """
     names = [pre_period_kpi] if isinstance(pre_period_kpi, str) else list(pre_period_kpi)
-    if not names:
-        raise ValueError("pre_period_kpi names no covariate.")
-    if len(set(names)) != len(names):
-        raise ValueError(f"pre_period_kpi names a column twice: {names}.")
-    if target_kpi in names:
-        raise ValueError(f"the outcome '{target_kpi}' is also given as a covariate.")
+    check_covariates(df, names, target_kpi, "pre_period_kpi")
     if missing not in ("indicator", "drop"):
         raise ValueError(f"missing must be 'indicator' or 'drop'; got {missing!r}.")
-    check_float_range(pd.to_numeric(df[target_kpi], errors="coerce"), target_kpi)
-    for name in names:
-        check_float_range(pd.to_numeric(df[name], errors="coerce"), name)
 
     variants = sorted(df[variant_col].dropna().unique())
     if control_label is None:

@@ -115,6 +115,7 @@ PUBLIC_API = {
         "LiftPriorSettings",
         "HistorySettings",
         "LinAdjustmentRow",
+        "MLAdjustmentRow",
         "ArmValues",
         "MeanSums",
         "MeanTestResult",

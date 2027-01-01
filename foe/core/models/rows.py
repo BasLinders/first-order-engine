@@ -65,6 +65,30 @@ class LinAdjustmentRow(FoeModel):
     schema_version: SchemaVersion = SCHEMA_VERSION
 
 
+class MLAdjustmentRow(LinAdjustmentRow):
+    """
+    One challenger of ``run_ml_adjustment``: the fields of ``LinAdjustmentRow`` for the regression on
+    the out-of-fold prediction. ``covariates`` names the regression's covariates (the prediction
+    first) and ``covariate_imbalance_p_value`` is the check on the model's inputs.
+    """
+
+    model_inputs: List[str] = Field(
+        ...,
+        description=(
+            "The prediction model's inputs: the columns given, each followed by a '<column> "
+            "missing' indicator when it has missing values."
+        ),
+    )
+    prediction_r2: Optional[float] = Field(
+        ...,
+        description=(
+            "Share of the outcome's variance the out-of-fold predictions explain, over all rows "
+            "used: 1 - SSE / SST. Near or below 0 the model found nothing that carries over to new "
+            "users. The same on every row. None when the outcome does not vary."
+        ),
+    )
+
+
 class SrmCheck(FoeModel):
     """``SRMEngine.calculate_chi_squared``."""
 

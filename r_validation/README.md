@@ -44,6 +44,7 @@ Scope so far: the engines that a Streamlit toolkit built on FOE uses in producti
 | [30_mean_comparisons](30_mean_comparisons.ipynb) | `run_comparison_suite` → `mean_comparisons` (`ci_low`, `ci_high`, `ratio_ci_low`, `ratio_ci_high`, `p_value`) on the Welch, pooled and Gamma routes; the lognormal pairs' `p_value`; `analyze(secondary=...)` → `adjusted_p_values` | each challenger's mean against the control's (C1.21) | base R only: `t.test`, `lm` with `confint`, intercept-only `glm` fits per variant, Fieller's limits by `uniroot`, the generalized variable from `rnorm` and `rchisq`, `p.adjust` | 1275 |
 | [31_mean_test_from_sums](31_mean_test_from_sums.ipynb) | `ContinuousMetricEngine.mean_test_from_sums` → `p_value`, `is_significant`, `ci_diff`, `ci_relative`, `check_p_value`, `route` | a mean per visitor tested from sums (A12) | base R only: values drawn and summed in R; `t.test` one-sided and two-sided at Bonferroni's level, Fieller's limits by `uniroot`, D'Agostino's K² written out, the generalized variable from `rnorm` and `rchisq` (10⁶ draws) | 1645 |
 | [32_aa_checks](32_aa_checks.ipynb) | `aa_check` → `srm`, `metrics` (Welch's test, Holm), `smallest_detectable_loss`, `resampling`; `check_units` → `blank_outcomes` | checking an A/A test (A7, A8) | base R only: rows drawn and summed in R; `chisq.test`, `t.test`, `p.adjust`, Boschloo's test written out from `dhyper` and `dbinom`, `pchisq(ncp = )` by `uniroot` and `rmultinom`, `prop.test`, `binom.test`, and R's own reassignments with `sample` | 496 |
+| [33_cross_fitted_adjustment](33_cross_fitted_adjustment.ipynb) | `run_ml_adjustment` → `MLAdjustmentRow` (`absolute_lift`, `std_err`, `p_value`, `ci`, `variance_ratio`, `prediction_r2`, `covariate_imbalance_p_value`); `foe.stats.learners` (`RidgeRegression`, `GradientBoosting`) | cross-fitted machine-learning adjustment (C3.2) | base R only: ridge regression by `solve` with the cross-validation score from the fit's matrix; boosted trees grown by recursion over every split point on the raw values; the out-of-fold predictions on FOE's folds, centred and averaged in R; the regression, HC3 and the binary score as in notebook 29 | 228 |
 
 All 32630 checks pass on the committed runs (R 4.6.2, rpy2 3.6.9, scipy 1.18.1, statsmodels 0.15.0,
 FOE at commit `904170a`; notebook 03 re-run after the mean-AOV uncertainty change; notebook 04
@@ -109,7 +110,8 @@ versions) notebook 28 added and run the same way (2057 checks, about 1 s); for B
 versions) notebook 29 added and run the same way (882 checks, about 1 s); for C1.21 (R 4.6.1) notebook 30 added and
 run the same way (1275 checks, about 25 s), and notebooks 12 (209), 23 (254) and 25 (12979) re-run
 without a change; for A7 (R 4.6.1) notebook 32 added and run the same way (496 checks, about 15 s); for C3.1b (R 4.6.1) notebooks 17
-(291 checks) and 29 (954 checks, 72 of them new, at a low conversion rate) re-run with the new variance of the binary score.
+(291 checks) and 29 (954 checks, 72 of them new, at a low conversion rate) re-run with the new variance of the binary score;
+for C3.2 (R 4.6.1) notebook 33 added and run the same way (228 checks, about 2 s).
 
 ### Tolerances
 

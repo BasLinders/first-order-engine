@@ -7,7 +7,7 @@ What FOE promises between releases, and how its results are written as JSON.
 - **Package-level names**: what each package exports in its `__all__` (see the
   [API reference](reference/index.md)). Modules inside a package are an implementation detail.
 - **Result fields**: the fields of every result model in `foe.core.models`. Since FOE 3.0 every
-  result is a model: the row results (`LinAdjustmentRow`, `SrmCheck`, `SrmSegmentRow`,
+  result is a model: the row results (`LinAdjustmentRow`, `MLAdjustmentRow`, `SrmCheck`, `SrmSegmentRow`,
   `InteractionTerm`, `InteractionScreenTerm`) and the trajectories (`SequentialTrajectory`,
   `GroupSequentialTrajectory`, and for means and ratio metrics `SequentialMeanTrajectory`,
   `GroupSequentialMeanTrajectory`) included.
@@ -97,13 +97,14 @@ field. It records how the result was computed:
   `n_samples`, the continuous engine's routing thresholds, the SRM `expected_ratio` (and
   `srm_alpha`, the level of the SRM check `analyze()` runs first), and the sequential settings (`tau`, `type_ii_error`, `max_visitors`, `spending_function`,
   `baseline_rate`). A field is `null` when the method does not use that setting. `plan_hash` is
-  the SHA-256 of the analysis plan given to `analyze(plan=...)`, `null` without one. Fields for
-  later methods (folds, ROPE, margin, estimand) are added, as optional fields, when those methods
+  the SHA-256 of the analysis plan given to `analyze(plan=...)`, `null` without one. The
+  cross-fitted adjustment adds `learner`, `folds`, `repeats` and its `seed`. Fields for
+  later methods (margin, estimand) are added, as optional fields, when those methods
   arrive.
 - **`seed`** (Bayesian): pass it back as `run_probability_analysis(..., seed=...)` to reproduce the
   result exactly, on any engine.
 - **`look_id`:** your identifier for this look at the data, echoed unchanged. Set it on
-  `ExperimentInput`, or pass it to `analyze`, `run_lin_adjustment`, `run_comparison_suite` and
+  `ExperimentInput`, or pass it to `analyze`, `run_lin_adjustment`, `run_ml_adjustment`, `run_comparison_suite` and
   the two `process_test_trajectory` methods. A fixed-horizon result with a `look_id` gets the
   `fixed_horizon_peeking` flag; a sequential one does not.
 - **`foe_version`:** the release that computed the result.
@@ -144,7 +145,7 @@ The data become one table of float64 values, written after a JSON header:
 | Entry point | Columns (roles) |
 |---|---|
 | `ExperimentInput` (frequentist, Boschloo, Bayesian) | `visitors`, `conversions`; one row per arm |
-| `run_lin_adjustment` | `arm`, `outcome`, `covariate` |
+| `run_lin_adjustment`, `run_ml_adjustment` | `arm`, `outcome`, `covariate`; with several covariates `covariate 1`, `covariate 2`, … in the order given |
 | `run_comparison_suite` | `arm`, `outcome`; with `unit_col`, then `unit`: each unit id's position in the sorted list of distinct ids (as strings), the list itself excluded |
 | `ContinuousMetricEngine.ratio_test_from_sums` | `units`, `sum_numerator`, `sum_denominator`, `sum_numerator_sq`, `sum_denominator_sq`, `sum_cross`; one row per arm, in the order given |
 | `ContinuousMetricEngine.mean_test_from_sums` | `units`, `positive_units`, `negative_units`, `sum`, `sum_sq`, `sum_log`, `sum_log_sq`, `sum_log_cube`, `sum_log_fourth` (the last four NaN when not given); one row per arm, in the order given |
