@@ -301,7 +301,7 @@ def _binary_arm(counts, xbar):
     c = 1.0 / n[:, None] - np.where(ok, xa / sxx_safe, 0.0)[:, None] * dx
     return {"nx": nx, "xc": xc, "n": n, "m": ya - b * xa, "b": b,
             "a00": 1.0 / n + np.where(ok, xa * xa / sxx_safe, 0.0),
-            "a01": np.where(ok, -xa / sxx_safe, 0.0), "c": c}
+            "a01": np.where(ok, -xa / sxx_safe, 0.0), "c": c, "xa": xa, "ya": ya}
 
 
 def _score_z(arm1, arm0, theta, ratio, spread):
@@ -313,10 +313,18 @@ def _score_z(arm1, arm0, theta, ratio, spread):
             (arm0, arm0["m"] + r * arm0["a00"] * lam, arm0["b"] + r * arm0["a01"] * lam))
     sums = []
     for arm, m, b in fits:
-        mu = np.clip(m[:, None] + b[:, None] * arm["xc"], 0.0, 1.0)
-        q = arm["nx"] * mu * (1.0 - mu)
-        sums.append(((arm["c"] ** 2 * q).sum(axis=1),
-                     (arm["c"] ** 3 * q * (1.0 - 2.0 * mu)).sum(axis=1)))
+        # foe.stats.regression_score._moments
+        centre = np.clip(m + b * arm["xa"], 0.0, 1.0)
+        total, own = centre * (1.0 - centre), arm["ya"] * (1.0 - arm["ya"])
+        shrink = np.sqrt(np.where(own > total, total / np.where(own > 0, own, 1.0), 1.0))
+        e = (shrink * b)[:, None] * (arm["xc"] - arm["xa"][:, None])
+        u = centre[:, None] + e
+        c2 = arm["nx"] * arm["c"] ** 2
+        residual = np.maximum(total - (arm["nx"] * e * e).sum(axis=1) / arm["n"], 0.0)
+        variance = np.maximum((c2 * u * (1.0 - u)).sum(axis=1), c2.sum(axis=1) * residual)
+        u = np.clip(u, 0.0, 1.0)
+        third = arm["nx"] * arm["c"] ** 3 * u * (1.0 - u) * (1.0 - 2.0 * u)
+        sums.append((variance, third.sum(axis=1)))
     (v1, k1), (v0, k0) = sums
     big_n = arm1["n"] + arm0["n"]
     v = (v1 + r * r * v0) * big_n / (big_n - 1.0) + (fits[0][2] - r * fits[1][2]) ** 2 * spread

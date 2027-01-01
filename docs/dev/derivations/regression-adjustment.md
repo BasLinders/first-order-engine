@@ -28,7 +28,7 @@ Several things are missing:
   that is the outcome under another name, biases the estimate. Nothing flags it.
 - **No power found in the single-covariate score test.** With a skewed covariate the shipped
   binary score test is conservative: 2.0–2.4% at a nominal 5% with a 1% conversion rate (§5.3).
-  Adjusting then costs power against not adjusting.
+  Adjusting then costs power against not adjusting. (Repaired by C3.1b, §5.5.)
 
 `apply_cuped` (one pooled coefficient, Deng et al. 2013) writes an adjusted column and runs no
 test. The per-arm-sums form (`foe.stats.adjusted_mean`, B2) serves the sequential and continuous
@@ -142,8 +142,92 @@ same with one lognormal covariate: 2.0–2.4% at a nominal 5% with a 1% rate (20
   r_i² − μ_i(1 − μ_i)): closer to nominal with equal arms (3.2–3.8% against the score's
   1.5–2.8%), but 6.7% with 2,000 rows, 10/90 and skewed covariates.
 
-Neither is ready. The decision (§12, decision 4) is between keeping the valid but conservative
-score, and further work before binary outcomes get several covariates.
+Neither was ready when several covariates landed, so the valid but conservative score was kept (§12,
+decision 4). §5.5 replaces it.
+
+### 5.5 The cause and the repair (C3.1b) { #residual-variance }
+
+**Status: implemented 2027-01-01.**
+
+The cause is not the misspecification itself but the clipping of fitted values to [0, 1]. For a
+least-squares fit μ̂ of y ∈ {0, 1} with an intercept, Σy = Σμ̂ and Σyμ̂ = Σμ̂², so
+
+  Σ(y_i − μ̂_i)² = Σy_i − Σμ̂_i² = Σ μ̂_i(1 − μ̂_i).
+
+The binomial variance at the linear fit *is* the residual variance, whether or not E[y | x] is linear,
+as long as negative fitted values keep their negative terms. Clipping sets those terms to 0. At a 1%
+rate with lognormal covariates (10,000 rows, 10/90) this made V 1.77 times the unadjusted variance,
+where the estimator's variance is 0.77 times.
+
+Without clipping V can become negative away from the null, where the restricted mean approaches 0
+while the slopes stay. So per arm, with m̃ and b̃ the restricted fit, x̄_a the arm's covariate means,
+M = m̃ + b̃′x̄_a clipped to [0, 1], ȳ_a the arm's rate and e_i = b̃′(x_i − x̄_a):
+
+  s = min{1, √[M(1 − M) / (ȳ_a(1 − ȳ_a))]},  u_i = M + s e_i,
+
+  v_a = max{ Σ c_i² u_i(1 − u_i),  Σ c_i² · max(M(1 − M) − s² mean(e_i²), 0) },
+
+  V = N/(N − 1) · (v_1 + R² v_0) + (b̃_1 − R b̃_0)′ S (b̃_1 − R b̃_0).
+
+- **The shrinkage s** keeps the variance explained a fixed share of M(1 − M) when the arm's restricted
+  mean is further from ½ than its rate.
+- **The second term in the maximum** gives every row the arm's mean residual variance. The first
+  weights rows by their own c_i² and can fall below 0 in a small arm with a conversion far out.
+- **The third moment** keeps clipped values, now of u_i. No identity like the one above holds for it,
+  and the unclipped form rejects more often (8.1% against 6.5% with 20 covariates, 2,000 rows, 10/90).
+- **With a constant covariate** nothing changes: the score is still the two-sample score test.
+
+Size at a nominal 5%, 10,000 rows, 10/90 (prototype, 4,000 experiments a design, MC SE 0.34%):
+
+| Covariates, base rate | No adjustment | Before | Now |
+|---|---|---|---|
+| 5, two of them lognormal, 1% | 5.2% | 0.7% | 3.7% |
+| 1 lognormal, 1% | 5.5% | 1.4% | 3.8% |
+| 5 normal, 1% | 5.6% | 3.7% | 5.4% |
+| 5, two of them lognormal, 5% | 4.7% | 2.8% | 4.5% |
+| 5 binary, 2% | 4.9% | 4.0% | 4.3% |
+
+Power at a 30% lift, 20,000 rows (2,000 experiments a design, MC SE at most 1.1%):
+
+| Covariates, base rate | Split | No adjustment | Before | Now |
+|---|---|---|---|---|
+| 5, two of them lognormal, 1% | 50/50 | 30.0% | 9.2% | 36.0% |
+| | 10/90 | 14.5% | 1.9% | 14.2% |
+| 1 lognormal, 1% | 50/50 | 36.9% | 19.8% | 45.8% |
+| | 10/90 | 15.8% | 3.6% | 15.4% |
+| 5 normal, 1% | 50/50 | 51.0% | 46.1% | 51.0% |
+| | 10/90 | 24.2% | 17.4% | 23.6% |
+| 5, two of them lognormal, 5% | 50/50 | 96.5% | 99.0% | 99.2% |
+| | 10/90 | 63.0% | 66.4% | 77.6% |
+| 5 binary, 2% | 50/50 | 81.2% | 81.7% | 82.0% |
+| | 10/90 | 43.5% | 40.9% | 43.0% |
+
+Adjusting no longer costs power beyond the simulation error. Where it gains nothing, either the
+covariates explain little (normal and binary, 1–2%) or the small arm has few conversions (1% with
+10/90): there the second term of the maximum keeps V above the estimator's variance, 0.80 against 0.76
+times the unadjusted one in the second row. With about two conversions expected in the small arm
+(2,000 rows, 10/90, 1%) the score stays conservative, 1.1–2.0%, as the unadjusted test is (2.7–3.3%).
+
+Over 62 designs without the power ones (250 to 10,000 rows, splits 10/90 to 90/10, rates 1–70%, 1 to
+20 covariates, slopes in one arm only, effects of 0 and 30%, difference and ratio; 4,000 experiments
+each) the largest two-sided error is 5.4% and the largest single tail 2.9%. Variants on the same
+designs:
+
+| Variance | Largest error | Largest tail |
+|---|---|---|
+| clipped (before) | 5.2% | 3.0% |
+| unclipped, no bound | 5.9% | 3.6% |
+| unrestricted slopes, shrunk | 8.6% | 6.8% |
+| restricted slopes, shrunk, without the maximum | 5.8% | 3.5% |
+| **the same with the maximum (implemented)** | **5.4%** | **2.9%** |
+
+The restricted slopes matter: with the unrestricted ones a small arm's own conversions drive V, as in
+the Wald test. In a separate run the mean residual variance M(1 − M)(1 − R²) for every row, with the
+unrestricted slopes' R², reached 8.4% with 20 covariates.
+
+Z is not always decreasing in θ. On 4,000 data sets made to be hard, with arms down to 8 rows, it crosses the
+critical value more than once in 161, of which 156 have an arm of 8 rows; the test and the interval
+disagree about 0 in 3, all with 8 rows.
 
 ## 6. Missing covariate values
 
@@ -278,7 +362,7 @@ Made 2026-12-27: the lead option in each. Each states what was chosen, then the 
    visible; it never switches the analysis. Alternative: not reported.
 4. **Binary outcomes with several covariates: the generalised score test (§5.1)**, valid in every
    design, with its conservatism documented and `variance_ratio` showing the power cost; better
-   power is a follow-up item (C3.1b) that also fixes the single-covariate case (§5.3).
+   power is a follow-up item (C3.1b, done: §5.5) that also fixes the single-covariate case (§5.3).
    Alternatives:
    - one covariate only for binary outcomes until the follow-up;
    - the HC3 z-test when the smaller arm expects enough conversions, the score otherwise (needs a
@@ -357,8 +441,12 @@ Made 2026-12-27: the lead option in each. Each states what was chosen, then the 
   - The imbalance check's size 0–0.3% at 0.1%.
   - Reference rows: `variance_ratio` 0.21–0.32 on the continuous designs, 0.48–0.51 with the
     strongest covariate partly missing, 0.84–0.89 on binary outcomes at 5%, and 1.10–1.13 at
-    1%. At 1% the score rejects 1.65–1.9% at a nominal 5% (§5.3; C3.1b).
-- **R notebook 29**: 882 checks in base R, about 1 s.
+    1%. At 1% the score rejects 1.65–1.9% at a nominal 5% (§5.3). C3.1b changed these binary
+    values, and the module now has 19 designs (about 2 minutes on 12 processes). The score rejects
+    4.0–4.5% at a 5% rate, 3.9–5.1% at 1%, and 3.65–4.5% with slopes in the control only; these are
+    gated. `variance_ratio` is 0.73–0.79 at 5% and 0.74–0.87 at 1%. With a 30% lift at a 1% base rate
+    (20,000 rows, 50/50) the adjusted test rejects 95.9% and the unadjusted one 86.8%.
+- **R notebook 29**: 882 checks in base R, about 1 s (954 since C3.1b).
   - Continuous outcomes: the interacted regression by `lm.fit`, with HC3 and the covariate
     means' term written out, Fieller by `polyroot`, and the indicators built in R.
   - Binary outcomes: the score's restricted fit as constrained least squares, evaluated at FOE's

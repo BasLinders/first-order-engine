@@ -15,6 +15,7 @@ from foe.stats.regression_score import (
     binary_arm,
     lin_score_interval_difference,
     lin_score_interval_ratio,
+    lin_score_variance,
     lin_score_z,
 )
 from foe.stats.score import two_sample_score_z
@@ -117,6 +118,71 @@ def test_challenger_without_conversions_has_ratio_lower_limit_zero():
     a0 = binary_arm(rng.normal(size=120), (rng.random(120) < 0.2).astype(float))
     low, high = lin_score_interval_ratio(a1, a0, Z975)
     assert low == 0.0 and 0 < high < math.inf
+
+
+def _skewed(seed, n=(4000, 4000), slope=0.5, intercept=-5.0):
+    """One lognormal covariate and a low rate: many fitted values are negative."""
+    rng = np.random.default_rng(seed)
+    x = rng.lognormal(0, 1, sum(n))
+    y = (rng.random(x.size) < 1 / (1 + np.exp(-(intercept + slope * x)))).astype(float)
+    return x - x.mean(), y
+
+
+def test_variance_is_the_residual_variance_despite_negative_fitted_values():
+    """With one arm's rate restricted to itself, V is its residual sum of squares over n^2, up to
+    the weights c_i; clipped fitted values gave far more."""
+    x, y = _skewed(1)
+    a = binary_arm(x, y)  # every row, so xbar is the arm's mean and c_i = 1/n
+    slope, intercept = np.polyfit(x, y, 1)
+    fitted = intercept + slope * x
+    assert (fitted < 0).mean() > 0.2
+    n = len(y)
+    expected = ((y - fitted) ** 2).sum() / n**2
+    got = lin_score_variance(a, a) * (2 * n - 1) / (2 * n) / 2
+    assert got == pytest.approx(expected, rel=1e-9)
+    clipped = np.clip(fitted, 0, 1)
+    assert (clipped * (1 - clipped)).sum() / n**2 > 1.2 * expected
+
+
+def test_variance_never_falls_below_the_mean_residual_variance():
+    """An arm with its conversions far out: the row-weighted variance alone can be negative."""
+    worst = np.inf
+    for seed in range(300):
+        x, y = _skewed(seed, (20, 400), slope=1.0, intercept=-4.0)
+        a1, a0 = binary_arm(x[:20], y[:20]), binary_arm(x[20:], y[20:])
+        for theta in (-0.3, -0.02, 0.0, 0.02, 0.3):
+            v = lin_score_variance(a1, a0, theta)
+            assert v >= 0.0 and math.isfinite(lin_score_z(a1, a0, theta))
+            worst = min(worst, v)
+    assert worst < 1e-3
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_limits_and_test_agree_with_skewed_covariates(seed):
+    x, y = _skewed(seed, (300, 1500))
+    a1, a0 = binary_arm(x[:300], y[:300]), binary_arm(x[300:], y[300:])
+    spread = (x**2).sum() / x.size**2
+    low, high = lin_score_interval_difference(a1, a0, Z975, spread)
+    assert low <= a1.m - a0.m <= high
+    assert (abs(lin_score_z(a1, a0, 0.0, 1.0, spread)) > Z975) == (low > 0 or high < 0)
+
+
+def test_swapping_outcomes_mirrors_the_score():
+    """Counting the users who did not convert gives the opposite score."""
+    x, y = _skewed(5)
+    spread = (x**2).sum() / x.size**2
+    a1, a0 = binary_arm(x[:4000], y[:4000]), binary_arm(x[4000:], y[4000:])
+    b1, b0 = binary_arm(x[:4000], 1 - y[:4000]), binary_arm(x[4000:], 1 - y[4000:])
+    for theta in (0.0, 0.01):
+        assert lin_score_z(b1, b0, -theta, 1.0, spread) == pytest.approx(
+            -lin_score_z(a1, a0, theta, 1.0, spread), rel=1e-7)
+
+
+def test_engine_adjustment_gains_precision_at_a_low_rate():
+    x, y = _skewed(7)
+    df = pd.DataFrame({"variant": ["control"] * 4000 + ["B"] * 4000, "pre": x, "y": y})
+    (r,) = FrequentistEngine.run_lin_adjustment(df, "y", "pre", control_label="control")
+    assert r.variance_ratio < 1.0
 
 
 def _frame(seed=0, n=3000):

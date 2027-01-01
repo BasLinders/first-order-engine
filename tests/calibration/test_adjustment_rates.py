@@ -14,19 +14,24 @@ covariates half lognormal (centred at their mean) and half normal.
   by the missingness indicator.
 - Binary designs, under no effect: conversion through a logistic link of three covariates at a 5%
   base rate; 2,000 or 5,000 rows; 5 covariates; 50/50 or 10/90.
-- Skewed binary designs (reference only): 5,000 rows at a 1% base rate, where the score is
-  conservative (section 5.3).
+- Skewed binary designs: the same at a 1% base rate with 5,000 rows, where many fitted rates are
+  negative; and one lognormal covariate at 1%, 50/50 or 10/90.
+- Uneven binary designs, under no effect on the mean: the covariates matter in the control only,
+  so the arms' slopes and residual variances differ. 2,000 rows, 10/90 or 90/10.
+- A power design: 20,000 rows at a 1% base rate, conversion raised by 30%.
 
 Gated (two-sided 95%): non-coverage of the effect at most alpha (continuous and missing); the
 binary score's two-sided size at most alpha; the covariate imbalance check's size at most its
-level (0.001). Reference rows: the adjusted over the unadjusted variance (`variance_ratio`) and
-the binary score's size at a 1% rate.
+level (0.001). In the power design the adjusted test must reject more often than the unadjusted score
+test (section 5.5, roadmap C3.1b). Reference rows: the adjusted over the unadjusted variance
+(`variance_ratio`) and both tests' power.
 
 Designs run in FOE_CALIBRATION_WORKERS processes, each with one BLAS thread: the fits use
 matrix routines that otherwise start a thread per core in every process, and the oversubscribed
 threads slow the module many times over on a CI runner.
 """
 
+import functools
 import os
 from concurrent.futures import ProcessPoolExecutor
 
@@ -37,6 +42,7 @@ import pytest
 from _cells import AT_MOST, REFERENCE, cell_id, evaluate, seed_for
 from foe.core.models import RiskFlag
 from foe.frequentist.adjustment import run_lin_adjustment
+from foe.stats.score import two_sample_score_z
 
 pytestmark = pytest.mark.calibration
 
@@ -47,6 +53,7 @@ IMBALANCE_ALPHA = 0.001
 REPS = 2_000
 CHUNK = 250
 EFFECT = 0.2
+Z_CRITICAL = 1.959963984540054
 LN_MEAN = float(np.exp(0.5))
 BLAS_THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
@@ -55,23 +62,39 @@ CONTINUOUS = [("continuous", n, p, share, 0.0) for n in (500, 2000) for p in (5,
 MISSING = [("missing", 2000, 5, share, 0.0) for share in (0.5, 0.2)]
 BINARY = [("binary", n, 5, share, 0.05) for n in (2000, 5000) for share in (0.5, 0.1)]
 SKEWED = [("binary", 5000, 5, share, 0.01) for share in (0.5, 0.1)]
-ALL = CONTINUOUS + MISSING + BINARY + SKEWED
+SKEWED += [("binary", 5000, 1, share, 0.01) for share in (0.5, 0.1)]
+UNEVEN = [("uneven", 2000, 5, share, 0.02) for share in (0.1, 0.9)]
+POWER = [("power", 20_000, 5, 0.5, 0.01)]
+LIFT = 0.3
+NO_EFFECT = BINARY + SKEWED + UNEVEN
+ALL = CONTINUOUS + MISSING + NO_EFFECT + POWER
 
 
 def _covariates(rng, n, p):
-    half = p // 2
+    half = max(p // 2, 1)
     return np.column_stack([rng.lognormal(0, 1, (n, half)) - LN_MEAN,
                             rng.standard_normal((n, p - half))])
+
+
+def _conversion(x, rate):
+    return 1 / (1 + np.exp(-(np.log(rate / (1 - rate)) + 0.5 * x[:, :3].sum(axis=1))))
+
+
+@functools.lru_cache(maxsize=None)
+def _mean_conversion(p, rate):
+    return float(_conversion(_covariates(np.random.default_rng(1), 1_000_000, p), rate).mean())
 
 
 def _frame(rng, kind, n, p, share, rate):
     x = _covariates(rng, n, p)
     z = np.zeros(n, dtype=int)
     z[rng.permutation(n)[: int(round(share * n))]] = 1
-    if kind == "binary":
-        beta = np.zeros(p)
-        beta[:3] = 0.5
-        prob = 1 / (1 + np.exp(-(np.log(rate / (1 - rate)) + x @ beta)))
+    if kind in ("binary", "uneven", "power"):
+        prob = _conversion(x, rate)
+        if kind == "uneven":
+            prob = np.where(z == 1, _mean_conversion(p, rate), prob)
+        if kind == "power":
+            prob = np.where(z == 1, np.minimum(prob * (1 + LIFT), 1), prob)
         y = (rng.random(n) < prob).astype(float)
     else:
         b0, b1 = np.zeros(p), np.zeros(p)
@@ -91,8 +114,8 @@ def _simulate(design, start, reps):
     kind, n, p, share, rate = design
     rng = np.random.default_rng([seed_for(cell_id(ENGINE, "design", design=design)), start])
     names = [f"x{j}" for j in range(p)]
-    truth = 0.0 if kind == "binary" else EFFECT
-    out = {"miss": 0, "reject": 0, "imbalance": 0, "ratio": 0.0}
+    truth = EFFECT if kind in ("continuous", "missing") else 0.0
+    out = {"miss": 0, "reject": 0, "imbalance": 0, "ratio": 0.0, "unadjusted": 0}
     for _ in range(reps):
         df = _frame(rng, kind, n, p, share, rate)
         (row,) = run_lin_adjustment(df, "y", names, control_label="A")
@@ -100,6 +123,10 @@ def _simulate(design, start, reps):
         out["reject"] += bool(row.p_value < ALPHA)
         out["imbalance"] += RiskFlag.COVARIATE_IMBALANCE in row.risk_flags
         out["ratio"] += row.variance_ratio if row.variance_ratio is not None else np.nan
+        if kind == "power":
+            arms = [df.loc[df["variant"] == v, "y"] for v in "BA"]
+            score = two_sample_score_z(*(f(a) for a in arms for f in (np.sum, len)))
+            out["unadjusted"] += bool(abs(score) > Z_CRITICAL)
     return out
 
 
@@ -144,7 +171,7 @@ def _precomputed(request):
 def _grid(design):
     kind, n, p, share, rate = design
     grid = {"outcome": kind, "n": n, "covariates": p, "treated_share": share}
-    if kind == "binary":
+    if rate:
         grid["rate"] = rate
     return grid
 
@@ -173,7 +200,7 @@ def test_coverage(calibration_report, design):
     assert not failed, "\n".join(failed)
 
 
-@pytest.mark.parametrize("design", BINARY, ids=str)
+@pytest.mark.parametrize("design", NO_EFFECT, ids=str)
 def test_binary_score_size(calibration_report, design):
     out = _get(design)
     rows = [_cell(calibration_report, "size", AT_MOST, out["reject"] / REPS, **_grid(design)),
@@ -182,8 +209,11 @@ def test_binary_score_size(calibration_report, design):
     assert not failed, "\n".join(failed)
 
 
-@pytest.mark.parametrize("design", SKEWED, ids=str)
-def test_binary_score_conservative_at_a_low_rate(calibration_report, design):
+@pytest.mark.parametrize("design", POWER, ids=str)
+def test_adjusting_a_low_rate_gains_power(calibration_report, design):
     out = _get(design)
-    _cell(calibration_report, "size", REFERENCE, out["reject"] / REPS, **_grid(design))
+    adjusted, unadjusted = out["reject"] / REPS, out["unadjusted"] / REPS
+    _cell(calibration_report, "power", REFERENCE, adjusted, **_grid(design))
+    _cell(calibration_report, "power_unadjusted", REFERENCE, unadjusted, **_grid(design))
     _common(calibration_report, design, out)
+    assert adjusted > unadjusted
